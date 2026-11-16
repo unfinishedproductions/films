@@ -2,7 +2,9 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chicago 1928</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #a9c3d6; font: 13px system-ui, sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font: 13px system-ui, sans-serif; }
+  /* (c28, Nov 16) black from the first byte until the showroom's spotlight: only the game's layer and the picture show while it boots (90_main: bootHide; ?editor and ?lab take it off at once) */
+  body.twboot>*:not(#game):not(canvas):not(script):not(style){visibility:hidden!important}
   canvas { display: block; }
   #c28hud { position: fixed; left: 10px; top: 10px; background: rgba(255,255,255,.85); padding: 6px 10px; border-radius: 6px; color: #222; line-height: 1.5; }
 </style>
@@ -246,7 +248,7 @@ body.touch #twAct kbd{display:none}
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
   "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js",
   "ez-tree": "https://cdn.jsdelivr.net/npm/@dgreenheck/ez-tree@1.1.0/build/ez-tree.es.js" } }</script>
-</head><body><div id="c28hud">Chicago 1928 · drag: orbit · right drag: pan · wheel: zoom · WASD: move · N: day / night</div>
+</head><body class="twboot"><div id="c28hud">Chicago 1928 · drag: orbit · right drag: pan · wheel: zoom · WASD: move · N: day / night</div>
 <div id="game">
 <div id="hud">
   <button id="menuBtn" aria-label="Menu"><i></i><i></i><i></i></button>
@@ -9478,6 +9480,9 @@ function* texShellG(items) {                                // (a generator: the
     if (/^Art Institute of Chicago \(Allerton/.test(it.b.name || '')) try { const Bk = {}; TWH.artFront(Bk, -259.6, z0, 793.65); texModel(Bk, S, it.bid); } catch (e) { console.warn("the Art Institute's front", e); }
   }
   const nBig = texThinLast(S);                                // (the thin triangles last: left off from afar, texView)
+  // (c28, Nov 16: a phone keeps only the big run (roofs, walls, towers): the far models' thin pieces are four fifths of their 230 MB, and close
+  // by the full buildings stand in for them anyway)
+  if (PHONE && nBig < S.p.length / 3) { S.p = S.p.slice(0, nBig * 3); S.n = S.n.slice(0, nBig * 3); S.c = S.c.slice(0, nBig * 3); S.id = S.id.slice(0, nBig); }
   // (once on the card the far models' big arrays are let go: nothing here reads them again)
   const free = function () { this.array = null; }, w = S.w, out = [], far = texFarMats(), add = (g, m, name) => { g.computeBoundingSphere(); for (const k in g.attributes) g.attributes[k].onUpload(free); if (g.index) g.index.onUpload(free); const o = new THREE.Mesh(g, m); o.name = name; o.layers.set(TEX_LAYER); o.userData.noCollide = true; out.push(o); return o; };
   if (w.vc) {
@@ -10340,7 +10345,9 @@ function propsBuildMeshes(scene) {
   // the always-standing pieces, a mesh for each 700 m
   const st = new Map(), sk = new Map(); for (const r of T.recs) if (r.D.st) { const S = r.D.stock ? sk : st, k = Math.floor(r.x / 700) + ',' + Math.floor(r.y / 700); if (!S.has(k)) S.set(k, []); S.get(k).push(r); }
   // (73_stock: the rolling stock's plain models, cut away near the camera where its full ones are drawn)
-  for (const L of sk.values()) { const g = stockMerge(L); if (!g) continue; const m = new THREE.Mesh(g, stockMats().far); m.name = 'props_stock'; m.userData.noCollide = true; m.layers.set(TEX_LAYER); root.add(m); }
+  // (c28, Nov 16: not on a phone: the yards' parked cars merged are 8.7 million vertices, some 1 GB with their copy in memory, more than a
+  // phone's browser gives the page, which then loses its 3D. A phone draws the full cars near the camera only (73_stock stockTick))
+  if (!PHONE) for (const L of sk.values()) { const g = stockMerge(L); if (!g) continue; const m = new THREE.Mesh(g, stockMats().far); m.name = 'props_stock'; m.userData.noCollide = true; m.layers.set(TEX_LAYER); root.add(m); }
   for (const L of st.values()) { const g = propMerge(L); if (!g) continue; const m = new THREE.Mesh(g, T.mats.far); m.name = 'props_st'; m.userData.noCollide = true; m.layers.set(TEX_LAYER); root.add(m); }
   if (T.campGeo) { const m = new THREE.Mesh(T.campGeo, T.mats.near); m.name = 'props_camps'; m.userData.noCollide = true; m.layers.set(TEX_NEAR); root.add(m); }
   // lamps at night: one point of light each, near and far, in the water too
@@ -25257,7 +25264,7 @@ function shadowFollow() {
 // (an opaque canvas: taxi_wars draws into its post buffer, here the frame goes straight to the page; with an alpha channel the trees' soft edges, alpha-to-coverage, let the white page show through)
 const rendererCanvas = document.createElement('canvas'); rendererCanvas.style.display = 'block';
 const renderer = new THREE.WebGLRenderer({ antialias: true, canvas: rendererCanvas, context: rendererCanvas.getContext('webgl2', { alpha: false, depth: true, stencil: false, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'default' }) });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, PHONE ? 1.5 : 2)); renderer.setSize(innerWidth, innerHeight);   // (c28, Nov 16: a phone at 1.5: its picture's buffers a little over half the memory of 2)
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.45;   // (c28, Nov 7: film-like highlights and depth, not flat)
 // (whatever renders, the editor's, the water's mirror, the game's: the sun's shadow map is drawn before its first use, as a lit
@@ -25390,6 +25397,8 @@ const twHost = { scene, camera, renderer, sun, hemi, G: () => G, fail: m => cons
 const twCM = f => { THREE.ColorManagement.enabled = false; try { return f(); } finally { THREE.ColorManagement.enabled = true; } };
 const playMsg = document.createElement('div'); playMsg.style.cssText = 'position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);z-index:40;color:#f1e7cf;background:rgba(27,23,18,.85);padding:14px 22px;border-radius:10px;font:600 16px system-ui,sans-serif;display:none;pointer-events:none';
 document.body.appendChild(playMsg);
+// (c28, Nov 16) a phone that runs out of graphics memory takes the page's 3D away, which left only the buttons on a blank page: say so instead
+renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); console.error('the 3D context was lost (graphics memory)'); bootHide(false); playMsg.style.display = 'block'; playMsg.textContent = 'This device ran out of graphics memory for the city. Close other tabs and apps, then reload.'; });
 // (c28, Nov 14) the game's showroom first: the cabs under the spotlight a moment after the page opens (the cab model and the
 // garage only), the city built behind it with its progress on the showroom's yellow route, DRIVE once the city and the game are
 // ready. Its own frames (BOOT.tick) until the game takes over (playStart); the map's frame waits meanwhile. Not on ?editor or ?lab.
@@ -25419,6 +25428,7 @@ async function showroomBoot() {
     if (BOOT.on) twCM(() => PLAY.api.loading(0.75 * Math.min(i, names.length) / names.length, i < names.length ? 'Building the city · ' + names[i] : 'Compiling the city'));   // (the showroom's yellow route: the city is three quarters of it)
   };
   const breathe = () => framesStalled() ? msgTick() : new Promise(r => { let d = false; const go = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = go; c.port2.postMessage(0); }); setTimeout(go, 250); });   // (hidden: no frame will come; c28 Nov 7)
+  if (new URLSearchParams(location.search).has('editor') || LAB) bootHide(false);   // (the page starts black and hidden (page.html twboot): the editor and the lab have no showroom, they show at once)
   el.textContent = 'loading ...'; await new Promise(r => setTimeout(r, 30));
   if (!new URLSearchParams(location.search).has('editor') && !LAB && await showroomBoot()) { el.style.display = 'none'; show(); }   // (the step log stays behind the showroom)
   await pcLoad();
