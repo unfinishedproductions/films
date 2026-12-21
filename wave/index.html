@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mavericks Wave Lab</title>
+<meta name="claude:search" content="A real-time 3D big-wave simulator. Breaking barrels at Mavericks, Peʻahi (Jaws) and Pipeline are computed from fluid equations over real NOAA seafloor surveys. Change swell, wind, tide and sun, fly a camera into the barrel or under water, and run new swells on your own device.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..110,400..700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f3f7f6;--dim:#b9c8c6;--sea:#0b1f22;--panel:rgba(9,26,29,.86);--line:rgba(220,240,236,.16);--hot:#ffb35c}
+*{box-sizing:border-box;min-width:0}html,body{margin:0;height:100%;background:var(--sea);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+button,select,input{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer}:focus-visible{outline:2px solid var(--hot);outline-offset:2px;border-radius:6px}
+header{position:fixed;left:0;right:0;top:0;padding:calc(12px + env(safe-area-inset-top)) 16px 28px;display:flex;gap:12px;align-items:flex-start;justify-content:space-between;pointer-events:none;background:linear-gradient(rgba(5,16,19,.55),transparent)}
+header>*{pointer-events:auto}h1{margin:0;font-size:21px;line-height:1.1;font-weight:650;font-stretch:88%}header p{margin:4px 0 0;font-size:14px;color:var(--dim);line-height:1.35}
+.spot{flex:1;background:none;border:0;padding:0;text-align:left}
+.icon{min-height:44px;padding:0 14px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:15px;font-weight:550;white-space:nowrap;flex:none}
+footer{position:fixed;left:0;right:0;bottom:0;padding:34px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(5,16,19,.72));pointer-events:none}footer>*{pointer-events:auto}
+.views{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 6px;padding:2px 16px}.views::-webkit-scrollbar{display:none}
+.views button{flex:none;min-height:44px;padding:0 14px;border-radius:10px;font-size:15px;color:var(--dim)}.views button[aria-pressed=true]{background:var(--ink);color:#0a1c1f;font-weight:600}
+.bar{display:flex;align-items:center;gap:10px}.bar button{min-width:44px;min-height:44px;border-radius:10px;font-weight:600;font-size:15px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;background:none;margin:0;cursor:pointer}input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:rgba(230,244,241,.38)}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--ink);margin-top:-8.5px}input[type=range]::-moz-range-track{height:3px;background:rgba(230,244,241,.38)}input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--ink)}
+.sheet{position:fixed;right:0;bottom:0;width:min(420px,100%);max-height:min(78vh,720px);overflow:auto;overscroll-behavior:contain;background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:18px 18px 0 0;padding:16px 18px calc(20px + env(safe-area-inset-bottom));z-index:5}
+@media(min-width:760px){.sheet{right:16px;bottom:16px;border-radius:18px}}
+.sheet[hidden]{display:none}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}.sheet h2{font-size:20px;margin:0;font-stretch:88%}.sheet h3{font-size:16px;margin:18px 0 2px}.sheet p,.sheet li{font-size:15px;color:#d7e3e1;margin:6px 0}.sheet ul{padding-left:18px;margin:6px 0}.sheet a{color:var(--hot)}
+.row{display:grid;grid-template-columns:1fr auto;column-gap:12px;font-size:15px}.row output{font-variant-numeric:tabular-nums;font-weight:600}.row input{grid-column:1/-1}
+.go{width:100%;min-height:48px;border-radius:12px;background:var(--hot);color:#1d1204;font-weight:650;margin-top:10px}.go[disabled]{opacity:.6}
+.spots{display:grid;gap:6px;margin-top:10px}.spots button{text-align:left;padding:12px 14px;border-radius:12px;border:1px solid var(--line);min-height:44px}.spots button[aria-pressed=true]{border-color:var(--hot)}.spots b{display:block}.spots span{color:var(--dim);font-size:14px}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;background:linear-gradient(#17343a,#071518);z-index:9;transition:opacity .6s}#load.off{opacity:0;pointer-events:none}#load b{font-size:26px;font-stretch:88%;font-weight:650}#load span{color:var(--dim);max-width:34ch}
+.meter{width:min(280px,70vw);height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--hot)}
+#live{font-size:14px;color:var(--dim);margin-top:8px;min-height:20px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<canvas id="c" aria-label="3D breaking wave. Drag to look around, pinch or scroll to zoom."></canvas>
+<header><button class="spot" id="spotBtn" aria-haspopup="dialog"><h1 id="name">Mavericks</h1><p id="facts">Loading</p></button><div style="display:flex;gap:8px;flex:none"><button class="icon" id="condBtn">Conditions</button><button class="icon" id="aboutBtn" aria-label="How it works">Info</button></div></header>
+<footer><div class="views" id="views" role="group" aria-label="Camera"></div><div class="bar"><button id="play" aria-label="Pause">Pause</button><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the wave"><button id="speed" aria-label="Playback speed">1×</button></div></footer>
+
+<section class="sheet" id="spots" role="dialog" aria-label="Choose a wave" hidden><div class="top"><h2>Choose a wave</h2><button class="icon" data-close>Close</button></div><div class="spots" id="spotList"></div></section>
+
+<section class="sheet" id="cond" role="dialog" aria-label="Conditions" hidden><div class="top"><h2>Conditions</h2><button class="icon" data-close>Close</button></div>
+<h3>Day</h3><div class="views days" id="days" role="group" aria-label="Kind of day"></div><h3>Wind and light</h3>
+<div class="row"><label for="wind">Wind speed</label><output id="windO"></output><input id="wind" type="range" min="0" max="25" step=".5"></div>
+<div class="row"><label for="wdir">Wind direction</label><output id="wdirO"></output><input id="wdir" type="range" min="0" max="355" step="5"></div>
+<div class="row"><label for="sunE">Sun height</label><output id="sunEO"></output><input id="sunE" type="range" min="3" max="75" step="1"></div>
+<div class="row"><label for="sunA">Sun direction</label><output id="sunAO"></output><input id="sunA" type="range" min="0" max="355" step="5"></div>
+<h3>Swell</h3><p>These change the wave itself, so the full physics has to run again.</p>
+<div class="row"><label for="sH">Height before the reef</label><output id="sHO"></output><input id="sH" type="range" min="3" max="10" step=".25"></div>
+<div class="row"><label for="sT">Period</label><output id="sTO"></output><input id="sT" type="range" min="11" max="22" step=".5"></div>
+<div class="row"><label for="sD">Tide</label><output id="sDO"></output><input id="sD" type="range" min="-1" max="2.5" step=".1"></div>
+<button class="go" id="go">Run the physics</button><div id="live" role="status"></div></section>
+
+<section class="sheet" id="about" role="dialog" aria-label="How it works" hidden><div class="top"><h2>How it works</h2><button class="icon" data-close>Close</button></div>
+<p>No wave shape is drawn or animated by hand. A swell is sent over the surveyed seabed, and the barrel is what the water equations produce.</p>
+<h3>Seafloor</h3><p>NOAA NCEI elevation mosaic at 1/9 arc-second, about 3 m, resampled to a 3 m grid. Checked against spot soundings, it reproduces the source to about 0.1 m, with one point 0.3 m out on a ledge. Texture finer than 3 m on the reef is generated, because no survey resolves it.</p>
+<h3>Water</h3><ul><li>A refraction and diffraction model finds where the reef focuses the swell.</li><li>48 slices are solved with a fully nonlinear potential-flow boundary-integral method, which carries the lip through overturning to impact.</li><li>From impact on, a FLIP particle solver computes the splash-up, later plunges and foam.</li><li>Wind chop uses the deep-water dispersion relation with Cox and Munk slope statistics. Spray leaves with the solved water velocity, then flies with gravity, drag and wind.</li></ul>
+<h3>How it checks out</h3><ul><li>A 9 m steady wave travels a full period with under 0.0001 m of shape error.</li><li>Against a side-on photo of a real Mavericks barrel, the best simulated slice follows the traced inner edge to 2.7% of the barrel height. The typical slice is within 10%. Camera angle and scale were fitted, because the photo does not record them.</li><li id="val"></li></ul>
+<h3>Known limits</h3><ul><li>Slices are solved in 2D and joined, so flow along the crest is not computed.</li><li id="rep"></li><li>Water colour, foam texture and the mist look are matched by eye to still frames from real footage.</li></ul>
+<h3>Real footage used for comparison</h3><ul><li><a href="https://www.youtube.com/watch?v=4SzNlJCHBU0">Channel view, January 8, 2021</a>, Powerlines Productions</li><li><a href="https://www.youtube.com/watch?v=jFILgMy1TaA">Drone view, January 10, 2021</a>, Jamy Donaldson</li><li><a href="https://www.youtube.com/watch?v=H8EGsF4KUyw">Cliff view, January 8, 2021</a>, The Surf Station</li><li><a href="https://commons.wikimedia.org/wiki/File:2010_mavericks_competition.jpg">2010 contest photo</a> for the barrel outline, Wikimedia Commons</li><li><a href="https://www.youtube.com/watch?v=U6OCGKOri_I">December 19, 2026 swell</a>, Jamy Donaldson</li></ul></section>
+
+<div id="load"><b>Mavericks Wave Lab</b><div class="meter"><i id="lm"></i></div><span id="lt">Loading the seafloor and the solved wave</span></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<script type="module" src="js/ui.js"></script></body></html>
