@@ -1,0 +1,5 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font: 13px system-ui, sans-serif; }
+  /* (c28, Nov 16) black from the first byte until the showroom's spotlight: only the game's layer and the picture show while it boots (90_main: bootHide; ?editor and ?lab take it off at once) */
+  body.twboot>*:not(#game):not(canvas):not(script):not(style){visibility:hidden!important}
+  canvas { display: block; }
+  #c28hud { position: fixed; left: 10px; top: 10px; background: rgba(255,255,255,.85); padding: 6px 10px; border-radius: 6px; color: #222; line-height: 1.5; }
