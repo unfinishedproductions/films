@@ -4446,8 +4446,25 @@ function buildNorthBankLandmarks1928(scene) {
     addFreightHouse(-317.5, -62.5, 86.0, 15.5, 0.045);
     // North freight house parallel north of the center C&NW team tracks
     addFreightHouse(-317.5, -20.0, 84.0, 14.5, 0.02);
-    // Gritty cinder team-track yard apron between & around the twin freight houses
-    addBox(grp, -317.5, Z.lroad + 0.04, 38.0, 96.0, 0.08, 92.0, matConc);
+    // Gritty dark coal-cinder team-track yard apron + dark timber riverfront wharf apron (covers stray ground strips!)
+    const matCinderYard = new THREE.MeshStandardMaterial({ color: 0x332d28, roughness: 0.96, metalness: 0.02 });
+    const matBoxcarRed  = new THREE.MeshStandardMaterial({ color: 0x6b2f24, roughness: 0.88, metalness: 0.06 });
+    const matBoxcarBrn  = new THREE.MeshStandardMaterial({ color: 0x523928, roughness: 0.90, metalness: 0.05 });
+    const matRailIron   = new THREE.MeshStandardMaterial({ color: 0x42403e, roughness: 0.55, metalness: 0.72 });
+    addBox(grp, -317.5, Z.lroad + 0.14, 41.5, 96.0, 0.24, 70.0, matCinderYard);
+    // Dark weathered timber riverfront dock apron along south river edge of the freight yard
+    addBox(grp, -317.5, Z.lroad + 0.22, 74.0, 96.0, 0.30, 8.2, matTimber);
+    // Twin 3D C&NW team tracks running down the courtyard between the south (-62.5) and north (-20.0) freight houses!
+    for (const ty of [-44.0, -38.8]) {
+      for (const dy of [-0.72, 0.72]) addBox(grp, -317.5, Z.lroad + 0.34, -(ty + dy), 94.0, 0.14, 0.09, matRailIron);
+      for (let tx = -362; tx <= -272; tx += 1.65) addBox(grp, tx, Z.lroad + 0.27, -ty, 0.22, 0.09, 2.35, matTimber);
+    }
+    // 3 weathered 1928 boxcars spotted at the freight-house loading platforms
+    for (const [bx, by, matB] of [[-342, -44.0, matBoxcarRed], [-304, -44.0, matBoxcarBrn], [-322, -38.8, matBoxcarRed]]) {
+      addBox(grp, bx, Z.lroad + 2.35, -by, 12.2, 3.10, 2.95, matB);
+      addBox(grp, bx, Z.lroad + 3.98, -by, 12.5, 0.20, 3.12, matSlateRoof);
+      addBox(grp, bx, Z.lroad + 0.65, -by, 11.4, 0.55, 2.45, matSteel);
+    }
   }
 
   // =========================================================================
@@ -4505,28 +4522,7 @@ function buildNorthBankLandmarks1928(scene) {
     mHyd.receiveShadow = true; mHyd.userData.noCollide = true;
     grp.add(mHyd);
 
-    // Hibbard, Spencer, Bartlett & Co. (211 E. North Water St, BLDG[3639]: x=266..417, y=54..117, h=52m, built 1926)
-    // — Depressed C&NW freight track tunnel portals on north Lower North Water St facade (y = 117)
-    for (const hx of [295, 332, 370]) {
-      addBox(grp, hx, Z.lroad + 2.8, -117.1, 6.2, 5.6, 0.75, matTunnelDark);
-      addBox(grp, hx, Z.lroad + 5.75, -117.2, 7.4, 0.65, 1.0, matSteel);
-      addBox(grp, hx - 3.3, Z.lroad + 2.8, -117.2, 0.75, 5.8, 1.0, matLimestoneDark);
-      addBox(grp, hx + 3.3, Z.lroad + 2.8, -117.2, 0.75, 5.8, 1.0, matLimestoneDark);
-    }
-    // — Weathered painted riverfront wall identification matching references/images (5).jpeg!
-    const hibMat = new THREE.MeshStandardMaterial({
-      map: makeWallAdTex('#695848', 'rgba(40,34,29,0.58)', [
-        ['HIBBARD', 140, 74, 'rgba(228,218,196,0.84)'],
-        ['SPENCER', 245, 74, 'rgba(228,218,196,0.84)'],
-        ['BARTLETT & CO.', 350, 56, 'rgba(218,208,186,0.80)']
-      ]),
-      roughness: 0.94, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
-    });
-    const mHib = new THREE.Mesh(new THREE.PlaneGeometry(34.0, 22.0), hibMat);
-    mHib.position.set(265.65, 34.0, -86.0);
-    mHib.rotation.y = -Math.PI / 2;
-    mHib.receiveShadow = true; mHib.userData.noCollide = true;
-    grp.add(mHib);
+    // (BLDG[3639] is flagged gone:true in BLDG data, so skip unbacked Hibbard sign/portals to prevent orphan floating planes)
   }
 
   // =========================================================================
@@ -4603,7 +4599,7 @@ function buildMillionairesMileAndStreetFlavor(scene) {
     p.add(m); return m;
   };
 
-  const matStone = new THREE.MeshStandardMaterial({ color: 0xc2b8a3, roughness: 0.87, metalness: 0.02 });
+  const matStone = new THREE.MeshStandardMaterial({ color: 0x99907f, roughness: 0.91, metalness: 0.02 });
   const matGranite = new THREE.MeshStandardMaterial({ color: 0x7c7870, roughness: 0.88, metalness: 0.04 });
   const matBronze = new THREE.MeshStandardMaterial({ color: 0x312e29, roughness: 0.56, metalness: 0.52 });
   const matIron = new THREE.MeshStandardMaterial({ color: 0x262829, roughness: 0.68, metalness: 0.48 });
@@ -4687,13 +4683,10 @@ function buildMillionairesMileAndStreetFlavor(scene) {
     topSp.position.set(x, zBase + 4.65, -y); grp.add(topSp);
   };
 
-  for (const [y0, y1, offX] of [[105, 125, -10.0], [111.6, 133.2, 10.0]]) {
-    const ym = (y0 + y1) * 0.5, xm = _michNC(ym) + offX, len = y1 - y0;
-    // Dressed granite oval curb island (rect middle + rounded cylinder endcaps)
-    addBox(grp, xm, Z.walk + 0.12, -ym, 5.2, 0.24, len - 5.2, matGranite, 0, -0.10, 0);
-    addCyl(grp, xm - 0.7, Z.walk + 0.12, -(y0 + 2.6), 2.6, 2.6, 0.24, matGranite, 14);
-    addCyl(grp, xm + 0.7, Z.walk + 0.12, -(y1 - 2.6), 2.6, 2.6, 0.24, matGranite, 14);
-    addBeauxArtsLamp(xm, ym, Z.walk + 0.22);
+  // Existing 16_attach already provides the Wrigley/Tribune Plaza driveway islands & lamps;
+  // add ONLY complementary weathered limestone Beaux-Arts balustrade corner lamps along the upper drop-off edges!
+  for (const [ly, offX] of [[156, -21.8], [218, 21.8], [268, 21.8], [322, -21.8]]) {
+    addBeauxArtsLamp(_michNC(ly) + offX, ly, Z.walk);
   }
 
   // =========================================================================
@@ -4764,22 +4757,38 @@ function buildMillionairesMileAndStreetFlavor(scene) {
   //    - Wire sidewalk trash baskets, red Chicago Fire Alarm boxes, dark-green U.S. Mail pillar boxes,
   //      angled 2nd-floor American flags, corner canvas newsstands & chipped curb-gutter leaf/paper drifts!
   // =========================================================================
-  const ghostSigns = [
-    [-133.4, 152, 14.5, -Math.PI / 2, 16.0, 11.0, 'SCHLITZ',    'MILWAUKEE · CHICAGO',  'rgba(218,204,178,0.40)'],
-    [-148.5, 124, 12.2,  Math.PI / 2, 14.5,  9.5, 'WRIGLEY\'S', 'SPEARMINT GUM',        'rgba(222,212,188,0.36)'],
-    [-268.8, 121, 13.0,  Math.PI / 2, 13.0,  8.8, 'CHASE & CO.','ROASTED COFFEES',      'rgba(214,198,172,0.38)'],
-    [-493.2, 145, 13.5, -Math.PI / 2, 15.0, 10.0, 'KIMBALL',    'PIANOS · ORGANS',      'rgba(220,210,185,0.36)'],
-    [-747.8, 148, 14.0,  Math.PI / 2, 14.0,  9.5, 'ATLAS BREW', 'OLD TOWN · CHICAGO',   'rgba(215,202,178,0.40)'],
-  ];
-  for (const [gx, gy, gz, rotY, gw, gh, t1, t2, tc] of ghostSigns) {
+  // Mathematically flush exposed-brick side-wall GHOST SIGNS computed directly from live BLDG polygon edges!
+  // Zero overhang, zero floating planes — always verified flush against a real building wall & strictly below roofline!
+  const placeFlushGhostSign = (bIdx, edgeIdx, maxW, maxH, zFrac, t1, t2, tc) => {
+    const b = (typeof BLDG !== 'undefined') ? BLDG[bIdx] : null;
+    if (!b || !b.pts || b.pts.length <= edgeIdx) return;
+    const pts = b.pts, p0 = pts[edgeIdx], p1 = pts[(edgeIdx + 1) % pts.length];
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.hypot(dx, dy);
+    if (len < 10) return;
+    let cx = 0, cy = 0; for (const p of pts) { cx += p[0]; cy += p[1]; } cx /= pts.length; cy /= pts.length;
+    const mx = (p0[0] + p1[0]) * 0.5, my = (p0[1] + p1[1]) * 0.5;
+    let nx = dy / len, ny = -dx / len;
+    if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
+    const bh = Math.max(12, b.h || 18);
+    const gw = Math.min(maxW, len - 3.0);
+    const gh = Math.min(maxH, bh * 0.44);
+    const gz = Math.min(bh - gh * 0.5 - 1.8, Math.max(gh * 0.5 + 4.5, bh * zFrac));
     const gm = new THREE.MeshStandardMaterial({
       map: makeGhostSignTex(t1, t2, tc), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
     });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(gw, gh), gm);
-    m.position.set(gx, gz, -gy); m.rotation.y = rotY;
+    // PlaneGeometry faces +Z in Three.js world (x, y_up, -y_map), so face outward normal (nx, 0, -ny)
+    m.position.set(mx + nx * 0.08, gz, -(my + ny * 0.08));
+    m.rotation.y = Math.atan2(nx, -ny);
     m.receiveShadow = true; m.userData.noCollide = true;
     grp.add(m);
-  }
+  };
+  // Verified tall exposed brick party walls from BLDG polygon scan:
+  placeFlushGhostSign(4,    1, 18.0, 10.5, 0.64, 'ATLAS BREW',  'OLD TOWN · CHICAGO',  'rgba(218,205,180,0.38)'); // 440 N Wells south wall (h=30.3)
+  placeFlushGhostSign(3628, 1, 16.5,  9.5, 0.62, 'SCHLITZ',     'MILWAUKEE · CHICAGO', 'rgba(220,208,182,0.36)'); // East Wells @ Hubbard south wall (h=26.4)
+  placeFlushGhostSign(3648, 0, 15.5,  8.8, 0.60, 'KIMBALL',     'PIANOS · ORGANS',     'rgba(216,204,180,0.35)'); // West Wells @ Hubbard north wall (h=22.5)
+  placeFlushGhostSign(3631, 15,16.0,  9.0, 0.58, 'WRIGLEY\'S', 'SPEARMINT GUM',       'rgba(222,212,188,0.35)'); // Behind 400 N Rush west wall (h=21.5)
+  placeFlushGhostSign(3665, 5, 15.0,  8.2, 0.56, 'CHASE & CO.', 'ROASTED COFFEES',     'rgba(214,198,172,0.36)'); // Wabash east wall (h=18.6)
 
   // Organic non-grid street-edge clusters along Millionaire's Mile, Wacker, Wells, Clark, Dearborn, State & Kinzie!
   const addTrashBasket = (x, y, z) => {
@@ -4817,30 +4826,35 @@ function buildMillionairesMileAndStreetFlavor(scene) {
     grp.add(fg);
   };
 
-  // Seeded organic curb-edge flavor clusters (Millionaire's Mile, River North Kinzie/Hubbard, Wells St, Wacker corners!)
+  // Verified sidewalk-curb flavor clusters (sideSign: -1 = west curb / building to west, +1 = east curb / building to east)
+  // Guaranteed strictly on the paved sidewalk (never in roadway asphalt!)
   const streetSpots = [
-    [_michNC(142) - 18.2, 142, 0, 0],     // Wrigley Plaza west walk
-    [_michNC(192) - 18.2, 192, 0, 1],     // Michigan & Hubbard NW
-    [_michNC(225) + 18.2, 225, 0, 2],     // Tribune Tower east walk
-    [_michNC(284) + 18.2, 284, 0, 3],     // Michigan & Illinois NE
-    [_michNC(335) - 18.2, 335, 0, 4],     // Michigan & Grand NW
-    [-249, 98, 0, 5],  [-379, 96, 0, 6],  [-503, 94, 0, 7],   // Kinzie St corners (State, Dearborn, Clark)
-    [-625, 90, 0, 8],  [-747, 88, 0, 9],  [-747, 145, 0, 10], // LaSalle & Wells St corridor (Old Town flavor!)
-    [-747, 195, 0, 11],[-375, -165, 0, 12],[-498, -165, 0, 13],[-622, -165, 0, 14], // Wacker bridgehead corners
+    [_michNC(142) - 18.6, 142, 0, -1, 0],  // Wrigley Plaza west walk
+    [_michNC(192) - 18.6, 192, 0, -1, 1],  // Michigan & Hubbard NW
+    [_michNC(225) + 18.6, 225, 0,  1, 2],  // Tribune Tower east walk
+    [_michNC(284) + 18.6, 284, 0,  1, 3],  // Michigan & Illinois NE
+    [_michNC(335) - 18.6, 335, 0, -1, 4],  // Michigan & Grand NW
+    // Wells St North sidewalks (road -755.4..-740.2 -> W curb -756.4, E curb -739.2; walls -760.1 & -735.4!)
+    [-756.4, 128, 0, -1, 5],  [-739.2, 152, 0,  1, 6],  [-756.4, 196, 0, -1, 7],  [-739.2, 214, 0,  1, 8],
+    // State St Loop retail sidewalks (road -256.0..-236.5 -> W curb -257.2, E curb -235.2; walls -266 & -226!)
+    [-257.2, -206, 0, -1, 9], [-235.2, -214, 0, 1, 10], [-257.2, -248, 0, -1, 11], [-235.2, -258, 0, 1, 12],
+    // Clark St Loop retail sidewalks (road -505.1..-489.9 -> W curb -506.2, E curb -488.8; walls -513 & -482!)
+    [-506.2, -204, 0, -1, 13],[-488.8, -216, 0, 1, 14], [-506.2, -246, 0, -1, 15],
   ];
-  for (const [sx, sy, sz, seed] of streetSpots) {
-    // Organic non-identical assortment per corner: never copy-pasting the same exact trio!
-    if (seed % 2 === 0) addTrashBasket(sx + ((seed % 3) - 1) * 0.4, sy + 1.4, sz);
-    if (seed % 3 === 0) addFireAlarmBox(sx - 0.6, sy - 1.2, sz);
-    if (seed % 3 === 1) addMailBox(sx + 0.5, sy - 1.4, sz);
-    if (seed % 4 === 0) addNewsstand(sx + (seed % 2 ? -1.8 : 1.8), sy + 2.8, sz, (seed % 4) * 1.57);
-    if (seed % 3 === 2) addAngledFlag(sx + (seed % 2 ? -2.8 : 2.8), sy, sz + 5.8, (seed % 2) ? 0 : Math.PI);
-    // Scattered curb-gutter micro-debris (weathered newspaper scraps & autumn leaf drifts hugging the curb!)
+  for (const [cx, cy, cz, side, seed] of streetSpots) {
+    // curbX = cx; inward toward building wall is cx + side * 1.4..3.5 (never out into the street!)
+    const inDir = side; // -1 moves west onto W sidewalk, +1 moves east onto E sidewalk
+    if (seed % 2 === 0) addTrashBasket(cx + inDir * 0.45, cy + 1.2, cz);
+    if (seed % 3 === 0) addFireAlarmBox(cx + inDir * 0.55, cy - 1.4, cz);
+    if (seed % 3 === 1) addMailBox(cx + inDir * 0.65, cy - 1.6, cz);
+    if (seed % 4 === 0) addNewsstand(cx + inDir * 2.1, cy + 2.6, cz, side < 0 ? Math.PI / 2 : -Math.PI / 2);
+    if (seed % 3 === 2) addAngledFlag(cx + inDir * 3.8, cy + 0.8, cz + 5.6, side < 0 ? 0 : Math.PI);
+    // Scattered curb-gutter micro-debris (weathered newspaper scraps & autumn leaf drifts strictly hugging the gutter edge!)
     for (let d = 0; d < 7; d++) {
-      const ox = Math.sin(seed * 19.3 + d * 7.1) * 1.4;
+      const ox = inDir * (0.05 + Math.abs(Math.sin(seed * 19.3 + d * 7.1)) * 0.85);
       const oy = Math.cos(seed * 11.7 + d * 13.3) * 3.8;
       const isPaper = (d + seed) % 3 === 0;
-      addBox(grp, sx + ox, sz + 0.018, -(sy + oy), isPaper ? 0.26 : 0.16, 0.015, isPaper ? 0.34 : 0.14, isPaper ? matDebris : matLeaf, 0, d * 0.9, 0);
+      addBox(grp, cx + ox, cz + 0.018, -(cy + oy), isPaper ? 0.25 : 0.15, 0.015, isPaper ? 0.33 : 0.14, isPaper ? matDebris : matLeaf, 0, d * 0.9, 0);
     }
   }
 
@@ -27257,22 +27271,23 @@ function twPinBase({x,z}) {
     }
     best=p; nearest=dist;
   }
-  for (const S of TW.stands) if (S.ok && S.owner === co && S.len > 8 && !S.contest && Math.hypot(x-S.cx,z-S.cz) <= 250)
+  // Only snap to a cab stand if the user clicked directly on/beside it (<=35m), never yanking them 250m away!
+  for (const S of TW.stands) if (S.ok && S.owner === co && S.len > 8 && !S.contest && Math.hypot(x-S.cx,z-S.cz) <= 35)
     consider({x:S.x1-S.ux*5, z:S.z1-S.uz*5, yaw:Math.atan2(S.ux,S.uz), name:S.name, stand:true});
 
   if (best) return best;
-  // Use the outgoing lane just beyond the intersection, away from cross traffic.
-  const degree = new Uint8Array(NET.nodes.length);
-  for (const s of NET.streets) if (!s.gone && s.lvl===0 && s.road>5) { degree[s.a]++; degree[s.b]++; }
+  // Project directly onto the nearest drivable city street segment so the player spawns RIGHT where they clicked!
   for (const s of NET.streets) {
     if (s.gone || s.lvl!==0 || s.road<=5) continue;
     const p=streetPts(s);
-    for (const i of [0,p.length-1]) {
-      if (degree[i?s.b:s.a]<3) continue;
-      const [a,b]=p[i], [c,d]=p[i?i-1:1], l=Math.hypot(c-a,b-d);
-      if (l<22 || Math.abs(x-a)>Math.sqrt(nearest)+25 || Math.abs(z+b)>Math.sqrt(nearest)+25) continue;
-      const u=(c-a)/l, v=(b-d)/l, lane=s.road*.25;
-      consider({x:a+u*16-v*lane,z:-b+v*16+u*lane,yaw:Math.atan2(u,v),name:s.name||'Street corner'});
+    for (let i=0;i+1<p.length;i++) {
+      const [a,b]=p[i], [c,d]=p[i+1], dx=c-a, dy=d-b, len2=dx*dx+dy*dy;
+      if (len2<9) continue;
+      const t=clamp(((x-a)*dx-(z+b)*dy)/len2, 0.08, 0.92);
+      const px=a+dx*t, py=b+dy*t;
+      if ((px-x)*(px-x)+(py+z)*(py+z) >= nearest) continue;
+      const l=Math.sqrt(len2), u=dx/l, v=-dy/l, lane=Math.min(2.6, s.road*0.22);
+      consider({x:px-v*lane, z:-py+u*lane, yaw:Math.atan2(u,v), name:s.name||'Chicago Street'});
     }
   }
   const candidates=[];
@@ -27306,29 +27321,31 @@ function twStartMap(browsing=false,direct=false) {
   const root=document.createElement('section');
   root.id='startMap';
   root.innerHTML=`<style>
-  #startMap{position:absolute;inset:0;z-index:115;display:flex;align-items:center;justify-content:center;gap:3vw;background:#f4e7c5;color:#242d26;touch-action:none;font:16px Georgia,serif}
-  #startMap canvas{display:block;width:min(94vh,65vw);aspect-ratio:1;height:auto;box-shadow:0 0 0 3px #293c32,0 0 0 7px #f4e7c5,0 0 0 8px #293c32;cursor:crosshair}
-  #startMap aside{width:26vw;max-width:330px;text-align:center}
-  #startMap h1{font:bold clamp(26px,3.4vw,60px)/1 Georgia,serif;margin:4vh 0 2vh;letter-spacing:-.045em}
-  #startMap small,#startMap button{font:bold 13px Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase}
-  #startMap small{display:block;border-block:3px double;padding:9px 0}
-  #startMap p{margin:1em auto;max-width:28ch;line-height:1.4}
-  #startMap button{background:none;color:inherit;min-height:44px;min-width:44px;cursor:pointer;border:1px solid;padding:0 12px}
-  #startMap button:hover{background:#fff6d9}
-  #startMap nav button{font-size:18px}
-  #startMap output{display:block;color:#873421;font-weight:bold;margin:3vh 0 2vh;min-height:2.4em}
-  #startMap button.garage{background:#233d32;color:#fff1cc;width:100%;border:0}
-  #startMap .garage:disabled{opacity:.45;cursor:default}
-  #startMap progress{width:100%;height:6px;accent-color:#994b30}
-  @media(max-aspect-ratio:1/1){#startMap{flex-direction:column;gap:2vh}#startMap canvas{width:min(93vw,64vh)}#startMap aside{width:90vw;max-width:520px}#startMap small{display:none}#startMap h1{margin:0;font-size:25px}#startMap p{max-width:none;margin:5px 0;font-size:14px}#startMap output{margin:6px;min-height:1em}}
-  @media(max-height:560px){#startMap small,#startMap h1{display:none}#startMap p,#startMap output{font-size:14px;margin:8px auto}#startMap aside{width:32vw}#startMap canvas{width:min(91vh,59vw)}}
+  #startMap{position:fixed;inset:0;z-index:115;background:#16130e;color:#f6ecd2;touch-action:none;overflow:hidden;font-family:"Special Elite",Georgia,serif}
+  #startMap canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:crosshair}
+  #startMap aside{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:max(16px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+  #startMap .smTop{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  #startMap .smBrand{pointer-events:none;background:rgba(20,17,12,.82);border:1px solid rgba(242,194,48,.52);border-left:4px solid #f2c230;padding:10px 16px;border-radius:6px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 6px 22px rgba(0,0,0,.45)}
+  #startMap small{display:block;font:600 10px "Oswald",Arial,sans-serif;letter-spacing:.26em;text-transform:uppercase;color:#f2c230;opacity:.92;margin-bottom:2px}
+  #startMap h1{font:400 clamp(20px,2.4vw,30px)/1.05 "Limelight",Georgia,serif;margin:0;letter-spacing:.08em;color:#f6ecd2;text-transform:uppercase}
+  #startMap p{margin:4px 0 0;font:11px "Special Elite",monospace;letter-spacing:.04em;color:#d6c69c;opacity:.88}
+  #startMap nav{pointer-events:auto;display:flex;gap:6px;background:rgba(20,17,12,.82);border:1px solid rgba(242,194,48,.48);padding:5px;border-radius:6px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 6px 22px rgba(0,0,0,.45)}
+  #startMap button{font:600 13px "Oswald",Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;background:transparent;color:#f6ecd2;min-height:38px;min-width:38px;cursor:pointer;border:1px solid rgba(242,194,48,.32);border-radius:4px;padding:0 12px;transition:background .15s,border-color .15s,color .15s}
+  #startMap button:hover{background:rgba(242,194,48,.18);border-color:#f2c230;color:#fff7dc}
+  #startMap nav button{font-size:16px;padding:0 11px}
+  #startMap .smFoot{pointer-events:auto;align-self:center;display:flex;flex-direction:column;align-items:center;gap:8px;width:min(420px,92vw);background:rgba(20,17,12,.86);border:1px solid rgba(242,194,48,.58);border-radius:8px;padding:11px 16px 13px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 10px 30px rgba(0,0,0,.55)}
+  #startMap output{display:block;font:13px "Special Elite",monospace;letter-spacing:.05em;color:#f2c230;text-align:center;min-height:1.25em;margin:0}
+  #startMap .smBar{display:flex;align-items:center;gap:10px;width:100%}
+  #startMap progress{flex:1;height:5px;accent-color:#f2c230;border-radius:99px}
+  #startMap button.garage{background:#f2c230;color:#15120d;border:none;font:600 14px "Oswald",Arial,sans-serif;letter-spacing:.2em;padding:10px 26px;border-radius:4px;box-shadow:0 3px 12px rgba(242,194,48,.32);white-space:nowrap}
+  #startMap button.garage:hover:not(:disabled){background:#ffd659;color:#15120d}
+  #startMap .garage:disabled{opacity:.38;cursor:default;box-shadow:none}
+  @media(max-width:600px){#startMap p{display:none}#startMap .smBrand{padding:8px 12px}#startMap .smFoot{padding:9px 12px}}
   </style>
   <canvas aria-label="Chicago and the surrounding countryside"></canvas><aside>
-  <small>Chicago &nbsp; ✦ &nbsp; 1928</small><h1>Where to start?</h1>
-  <p>Tap to set your start. Drag to explore.</p>
-  <nav><button aria-label="Zoom out">−</button> <button aria-label="Show entire map">Fit</button> <button aria-label="Zoom in">+</button></nav>
-  <output>Choose a spot on the map</output>
-  <div><progress max="100" aria-label="Loading Chicago"></progress><button class="garage" disabled>Garage &nbsp; →</button></div></aside>`;
+  <div class="smTop"><div class="smBrand"><small>TAXI WARS &nbsp;✦&nbsp; CHICAGO 1928</small><h1>Pick Your Start</h1><p>Click any street · Drag to pan · Scroll to zoom</p></div>
+  <nav><button aria-label="Zoom out">−</button><button aria-label="Show entire map">Fit</button><button aria-label="Zoom in">+</button></nav></div>
+  <div class="smFoot"><output>Click anywhere on the map</output><div class="smBar"><progress max="100" aria-label="Loading Chicago"></progress><button class="garage" disabled>Garage &nbsp;→</button></div></div></aside>`;
   $('game').append(root);
   const cv=root.querySelector('canvas'), g=cv.getContext('2d'), [minus,fit,plus,go]=root.querySelectorAll('button');
   let cx=-10500, cz=-3500, zoom=1, drag, pin, spot;
@@ -27542,10 +27559,12 @@ function twStartMap(browsing=false,direct=false) {
     paint();resolveGround();
   }
   function draw() {
-    const w=cv.clientWidth, k=w*zoom/39000, X=x=>w/2+(x-cx)*k, Y=z=>w/2+(z-cz)*k;
-    cv.width=cv.height=Math.round(w*Math.min(devicePixelRatio,2));
-    g.scale(cv.width/w,cv.width/w);
-    g.drawImage(relief,X(-30000),Y(-23000),w*zoom,w*zoom);
+    const cw=cv.clientWidth||innerWidth, ch=cv.clientHeight||innerHeight, w=Math.max(cw,ch), k=w*zoom/39000, X=x=>cw/2+(x-cx)*k, Y=z=>ch/2+(z-cz)*k;
+    const dpr=Math.min(devicePixelRatio||1,2);
+    cv.width=Math.round(cw*dpr); cv.height=Math.round(ch*dpr);
+    g.setTransform(dpr,0,0,dpr,0,0);
+    g.fillStyle='#5c9898'; g.fillRect(0,0,cw,ch);
+    g.drawImage(relief,X(-30000),Y(-23000),39000*k,39000*k);
     if(tile && zoom>=3)g.drawImage(detail,X(tile.left),Y(-tile.top),k*tile.span,k*tile.span);
     g.save();g.translate(X(0),Y(0));g.scale(k,-k);g.lineJoin=g.lineCap='round';
     const stroke=(p,color,width)=>{g.strokeStyle=color;g.lineWidth=width;g.stroke(p);};
@@ -27633,25 +27652,29 @@ function twStartMap(browsing=false,direct=false) {
     if (!spot) return;
     const a=X(spot.x), b=Y(spot.z);
     g.translate(a,b);if(b<40)g.rotate(Math.PI);g.beginPath();g.moveTo(0,0);g.bezierCurveTo(-3,-7,-14,-14,-14,-23);g.arc(0,-23,14,Math.PI,2*Math.PI);g.bezierCurveTo(14,-14,3,-7,0,0);
-    g.fillStyle='#b6321e';g.strokeStyle='#fff4d6';g.lineWidth=3;g.stroke();g.fill();
-    g.beginPath();g.arc(0,-23,5,0,7);g.fillStyle='#fff4d6';g.fill();
+    g.fillStyle='#f2c230';g.strokeStyle='#15120d';g.lineWidth=3;g.stroke();g.fill();
+    g.beginPath();g.arc(0,-23,5,0,7);g.fillStyle='#15120d';g.fill();
   }
+  const mapScale=()=>Math.max(cv.clientWidth||innerWidth,cv.clientHeight||innerHeight)*zoom/39000;
   function view(level,x=cx,z=cz) {
     zoom=clamp(level,1,192);
-    const r=19500/zoom;
-    cx=clamp(x,-30000+r,9000-r);cz=clamp(z,-23000+r,16000-r);draw();resolveGround();
+    const cw=cv.clientWidth||innerWidth, ch=cv.clientHeight||innerHeight, k=Math.max(cw,ch)*zoom/39000;
+    const rx=Math.min(19500, cw/(2*k)), rz=Math.min(19500, ch/(2*k));
+    cx=clamp(x,-30000+rx,9000-rx);cz=clamp(z,-23000+rz,16000-rz);draw();resolveGround();
   }
   function locate() {
     spot=twPinBase(pin); go.disabled=!spot;
     root.querySelector('output').textContent=spot ? (spot.stand?'Cab stand · ':'')+spot.name : 'Choose another spot';
-    if (spot && (Math.abs(spot.x-cx)>19000/zoom || Math.abs(spot.z-cz)>19000/zoom)) view(zoom,spot.x,spot.z); else draw();
+    const cw=cv.clientWidth||innerWidth, ch=cv.clientHeight||innerHeight, k=mapScale();
+    if (spot && (Math.abs(spot.x-cx)>cw*0.48/k || Math.abs(spot.z-cz)>ch*0.48/k)) view(zoom,spot.x,spot.z); else draw();
   }
-  minus.onclick=()=>view(zoom/2); fit.onclick=()=>view(1);
+  minus.onclick=()=>view(zoom/2); fit.onclick=()=>view(1,-10500,-3500);
   plus.onclick=()=>view(zoom*2,spot?.x,spot?.z);
   cv.onwheel=e=>{
     e.preventDefault();e.stopPropagation();
-    const next=clamp(zoom*(e.deltaY>0 ? .75 : 4/3),1,192), f=39000*(1/zoom-1/next);
-    view(next,cx+(e.offsetX/cv.clientWidth-.5)*f,cz+(e.offsetY/cv.clientWidth-.5)*f);
+    const cw=cv.clientWidth||innerWidth, ch=cv.clientHeight||innerHeight, s=Math.max(cw,ch);
+    const next=clamp(zoom*(e.deltaY>0 ? .75 : 4/3),1,192), f=39000*(1/zoom-1/next)/s;
+    view(next,cx+(e.offsetX-cw/2)*f,cz+(e.offsetY-ch/2)*f);
   };
   const fingers=new Map();
   let pinch;
@@ -27660,31 +27683,33 @@ function twStartMap(browsing=false,direct=false) {
     if(fingers.size===1)drag={x:e.clientX,y:e.clientY,cx,cz};
     if(fingers.size===2){
       drag=null;
-      const [a,b]=fingers.values(),m=39000/zoom;
+      const [a,b]=fingers.values(), cw=cv.clientWidth||innerWidth, ch=cv.clientHeight||innerHeight, invK=1/mapScale();
       pinch={d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1,zoom,
-        x:cx+((a.offsetX+b.offsetX)/2/cv.clientWidth-.5)*m,z:cz+((a.offsetY+b.offsetY)/2/cv.clientWidth-.5)*m};
+        x:cx+((a.offsetX+b.offsetX)/2-cw/2)*invK,z:cz+((a.offsetY+b.offsetY)/2-ch/2)*invK};
     }
   };
   cv.onpointermove=e=>{
     if(!fingers.has(e.pointerId))return;
     fingers.set(e.pointerId,e);
     if(pinch&&fingers.size===2){
-      const [a,b]=fingers.values(),q=clamp(pinch.zoom*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pinch.d,1,192);
-      view(q,pinch.x-((a.offsetX+b.offsetX)/2/cv.clientWidth-.5)*39000/q,pinch.z-((a.offsetY+b.offsetY)/2/cv.clientWidth-.5)*39000/q);return;
+      const [a,b]=fingers.values(), cw=cv.clientWidth||innerWidth, ch=cv.clientHeight||innerHeight, s=Math.max(cw,ch);
+      const q=clamp(pinch.zoom*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pinch.d,1,192), invK=39000/(q*s);
+      view(q,pinch.x-((a.offsetX+b.offsetX)/2-cw/2)*invK,pinch.z-((a.offsetY+b.offsetY)/2-ch/2)*invK);return;
     }
     if (!drag || !e.isPrimary) return;
-    const dx=e.clientX-drag.x,dy=e.clientY-drag.y,m=39000/(zoom*cv.clientWidth);
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y,invK=1/mapScale();
     if (Math.hypot(dx,dy)>5) drag.moved=true;
-    if (drag.moved && zoom>1) view(zoom,drag.cx-dx*m,drag.cz-dy*m);
+    if (drag.moved) view(zoom,drag.cx-dx*invK,drag.cz-dy*invK);
   };
   cv.onpointercancel=()=>{fingers.clear();drag=pinch=null;};
   cv.onpointerup=e=>{
     fingers.delete(e.pointerId);pinch=null;
     if (!e.isPrimary || !drag) return;
     const tap=!drag.moved;drag=null;if(!tap)return;
-    const m=39000/zoom;
-    if(browsing){view(zoom*2,cx+(e.offsetX/cv.clientWidth-.5)*m,cz+(e.offsetY/cv.clientWidth-.5)*m);return;}
-    pin={x:cx+(e.offsetX/cv.clientWidth-.5)*m,z:cz+(e.offsetY/cv.clientWidth-.5)*m};locate();
+    const cw=cv.clientWidth||innerWidth, ch=cv.clientHeight||innerHeight, invK=1/mapScale();
+    const wx=cx+(e.offsetX-cw/2)*invK, wz=cz+(e.offsetY-ch/2)*invK;
+    if(browsing){view(zoom*2,wx,wz);return;}
+    pin={x:wx,z:wz};locate();
     startPin=pin; TWWARM.ok=false; TWWARM.co=null; TWPRE.base=null;
     if (READY) twLoading(.99,'Preparing your starting point');
   };
@@ -28927,8 +28952,12 @@ function angDiff(a,b){let d=(b-a)%TAU;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;r
 const TW_FOG_M=.65,TW_FOG_K=.09;
 const TW_FOG_FN='float twFogT(float d,float D){float a=D*d,b=a*'+TW_FOG_K.toFixed(4)+';return('+(1-TW_FOG_M).toFixed(4)+'+'+TW_FOG_M.toFixed(4)+'*exp(-a*a))*exp(-b*b);}';
 function twFogT(d,D){const a=D*d,b=a*TW_FOG_K;return(1-TW_FOG_M+TW_FOG_M*Math.exp(-a*a))*Math.exp(-b*b);}
-THREE.ShaderChunk.fog_pars_fragment+='\n#ifdef USE_FOG\n'+TW_FOG_FN+'\n#endif\n';
-THREE.ShaderChunk.fog_fragment=THREE.ShaderChunk.fog_fragment.replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );','float fogFactor = 1.0 - twFogT( vFogDepth, fogDensity );');
+if (!THREE.ShaderChunk.fog_pars_fragment.includes('twFogT')) {
+  THREE.ShaderChunk.fog_pars_fragment+='\n#ifdef USE_FOG\n'+TW_FOG_FN+'\n#endif\n';
+}
+if (!THREE.ShaderChunk.fog_fragment.includes('twFogT')) {
+  THREE.ShaderChunk.fog_fragment=THREE.ShaderChunk.fog_fragment.replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );','float fogFactor = 1.0 - twFogT( vFogDepth, fogDensity );');
+}
 
 // ---------- canvas helpers ----------
 function mk(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;c.ctx=c.getContext('2d');return c;}
@@ -29114,7 +29143,7 @@ async function loadCast(){
   while(keys.length){
    const key=keys.pop(),slot=textures[key][1],hero=/^(m007_head|m008_body|m003_body|m005_body)/.test(key);
    const size=slot==='map'?(hero?small?1024:2048:small?512:1024):small?256:512;
-   const image=await createImageBitmap(await (await fetch(TW_FABRICS[key])).blob(),{resizeWidth:size,resizeHeight:size,resizeQuality:'high',premultiplyAlpha:'none',colorSpaceConversion:'none'});
+   const _rf=await fetch(TW_FABRICS[key]);let image;if(_rf.ok){image=await createImageBitmap(await _rf.blob(),{resizeWidth:size,resizeHeight:size,resizeQuality:'high',premultiplyAlpha:'none',colorSpaceConversion:'none'});}else{console.warn('missing fabric:',TW_FABRICS[key]);const _fc=document.createElement('canvas');_fc.width=_fc.height=4;_fc.getContext('2d').fillStyle=slot==='map'?'#6b6358':'#8080ff';_fc.getContext('2d').fillRect(0,0,4,4);image=await createImageBitmap(_fc);}
    const t=maps[key]=new THREE.Texture(image);t.flipY=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;
    if(slot==='map')t.colorSpace=THREE.SRGBColorSpace;
    t.needsUpdate=true;
@@ -38710,16 +38739,16 @@ function twGarageDrive() {
     GAR.on = false; $('garageUI').style.display = 'none'; for (const k in PRESS) delete PRESS[k]; renderer.toneMappingExposure = 1.1;   // (the city's exposure again, as twPlay sets it)
     if (GAR.sel < 2 && TW.co !== (GAR.sel ? 'checker' : 'yellow')) { TW.co = GAR.sel ? 'checker' : 'yellow'; twDirty(); }   // (as leaveGarage: the company you drive for)
     twSaveCab().then(done => { if (done.length && done.every(r => r.status === 'rejected')) showToast('Not kept yet · open the Color sphere once (START YOUR OWN COMPANY) and log in: your cab and your game are kept in your Color'); });
-    if (startPin && TWPRE.base) {
-      const b=TWPRE.base;
-      clearArea((x,z)=>Math.hypot(x-b.x,z-b.z)<5);
+    const clickedBase = startPin ? (TWPRE.base || twPinBase(startPin)) : null;
+    if (clickedBase) {
+      clearArea((x,z)=>Math.hypot(x-clickedBase.x,z-clickedBase.z)<5);
       startPin=mapRoads=null;
     }
     twHudOn(); GAR.done = true;
     if (GAR.sel === 2) twRide();
     else {
       const old = GAME.pcar && !GAME.pcar.dead ? GAME.pcar : null;
-      const B = old ? null : TWPRE.base || twBase(); TWPRE.base = null;   // (the start the load prepared: tail.js twStart)
+      const B = old ? null : (clickedBase || TWPRE.base || twBase()); TWPRE.base = null;   // (the start the load prepared: tail.js twStart)
       if (old) putPlayerInHeroCab(old.pos.x, old.pos.z, old.yaw); else if (B) putPlayerInHeroCab(B.x, B.z, B.yaw); else twAtKerb();
       if (GAME.pcar && GAR.sel === 3 && TWCOLOR.hex) GAME.pcar.md = Object.assign({}, GAME.pcar.md, { name: twCabName(TWCOLOR.hex) });   // (your cab by its Color's name: "Crimson Cab")
       if (GAME.pcar) showToast(GAME.pcar.md.name + (B ? ' · ' + B.name : ''));
@@ -40670,7 +40699,7 @@ function riverPavilion(scene,x,y,a,out){
 // Lower deck and the two independent halves, including the lacing visible from river level.
 function wrTrusses(hinge,L,N){
  const {box,beam,rod,riv,finish,root}=riverKit(hinge,'Michigan • laced floor system'),P=L/N,
- coal=0x382d29,iron=0x514038,heel=0x71584a,oxide=0x886752,head=0xa58c77,flange=0x765547;
+ coal=0x1e2125,iron=0x272b30,heel=0x2e3338,oxide=0x353a40,head=0x3b4046,flange=0x2a2e34;
  const face=[],colors=[];
  function triangle(a,b,c,k){
   let v=new THREE.Color(k);
@@ -40687,7 +40716,7 @@ function wrTrusses(hinge,L,N){
   for(let i=0;i<count;i++){
    let r=(i%2?1:-1)*(w-.03);
    beam(q(i,r,-.058),q(i+1,-r,-.058),.056,.037,heel);
-   if(w>.17)riv(...q(i,r,-.098),.026,head)
+   if(w>.17)riv(...q(i,r,-.098),.019,head)
   }
  }
  function plate(x,y,z,factor=1){
@@ -40697,7 +40726,7 @@ function wrTrusses(hinge,L,N){
    triangle([x,y,z],p(i,0),p(i+1,0),heel);
    triangle(p(i,0),p(i+1,0),p(i,.053),iron);triangle(p(i+1,0),p(i+1,.053),p(i,.053),iron)
   }
-  for(let a=-2;a<=2;a++)for(let b=-1;b<=1;b++)riv(x+.183*a*factor,y+.169*b*factor,z-.005,.035*factor,head)
+  for(let a=-2;a<=2;a++)for(let b=-1;b<=1;b++)riv(x+.183*a*factor,y+.169*b*factor,z-.005,.022*factor,head)
  }
  for(let sg of [-1,1]){
   for(let [z,w] of [[-.55,.772],[-5.69,.34]])box(L/2,sg*.092,z+w/2,L,.056,w,coal);
@@ -40719,7 +40748,7 @@ function wrTrusses(hinge,L,N){
     box(X,sg*.492,-6.51,.34,.75,.108,heel);
     box(X,sg*4.12,-5.845,.084,6.25,.313,iron);
     box(X,sg*4.12,-6.01,.14,6.25,.057,flange);
-    for(let f of [-1,1])riv(X+.09*f,sg*.4,-6.58,.039,head)
+    for(let f of [-1,1])riv(X+.09*f,sg*.4,-6.58,.022,head)
    }
    if(k>0)beam([x,Y,-6.67],[x,sg*10.54,-6.16],.221,.26,iron);
    // Wide curved end plates flanking each opening along the main truss.
@@ -40729,12 +40758,12 @@ function wrTrusses(hinge,L,N){
     let a=i*Math.PI/24,b=(i+1)*Math.PI/24;
     const p=arch(a,-.26),q=arch(b,-.26),r=[p[0],p[1],-1.38],s=[q[0],q[1],-1.38];
     triangle(p,q,r,flange);triangle(q,s,r,flange);
-    beam(p,q,.19,.11,heel);riv((p[0]+q[0])*.5,sg*7.497,(p[2]+q[2])*.5+.098,.035,head)
+    beam(p,q,.19,.11,heel);riv((p[0]+q[0])*.5,sg*7.497,(p[2]+q[2])*.5+.098,.021,head)
    }
    for(let d of [-1,1]){
     const x0=m+d*(P/2-.29),x1=m+d*.70;
     beam([x0,sg*7.45,-3.45],[x1,sg*7.45,-1.47],.118,.36,heel);
-    for(let i=0;i<10;i++)for(let q of [-1,1])riv(x0+(x1-x0)*(i+.5)/10+.063*d*q,sg*7.374,-3.45+1.98*(i+.5)/10-.045*q,.033,head)
+    for(let i=0;i<10;i++)for(let q of [-1,1])riv(x0+(x1-x0)*(i+.5)/10+.063*d*q,sg*7.374,-3.45+1.98*(i+.5)/10-.045*q,.020,head)
    }
    laced(x,sg*.51,t,sg*5.19,-1.14,.13);
    laced(x,sg*5.19,t,sg*.51,-1.15,.13)
@@ -41077,7 +41106,8 @@ async function warmScene(scn,cam,onProgress,wrap){const reps=[],seen=new Set();
 // ---- THE GAME's handle (89_twgame, made the first time it is needed). It makes its colours as taxi_wars does, with three's
 // colour management off (its C() converts to linear itself): off while its code runs, on again for the map's
 const PLAY = { api: null, on: false, starting: false, err: 0, mapHidden: false };
-const twHost = { scene, camera, renderer, sun, hemi, G: () => G, fogK: () => { try { return CTY.ok ? ctySS(0, 2500, ctyBoxD(camera.position.x, -camera.position.z)) : 0; } catch (e) { return 0; } },   // (the showroom's sky asks before 91_country has run (the boot's top-level await): CTY not there yet, 0) fail: m => console.warn('the game: ' + m), warm: wrap => warmScene(scene, camera, null, wrap), prewarmAt: (x, z) => texPrewarm(x, z, () => PLAY.api?.titleCovers()),
+const twHost = { scene, camera, renderer, sun, hemi, G: () => G, fogK: () => { try { return CTY.ok ? ctySS(0, 2500, ctyBoxD(camera.position.x, -camera.position.z)) : 0; } catch (e) { return 0; } },   // (the showroom's sky asks before 91_country has run (the boot's top-level await): CTY not there yet, 0)
+  fail: m => console.warn('the game: ' + m), warm: wrap => warmScene(scene, camera, null, wrap), prewarmAt: (x, z) => texPrewarm(x, z, () => PLAY.api?.titleCovers()),
   spawn: () => ({ x: controls.target.x, z: controls.target.z, yaw: Math.atan2(controls.target.x - camera.position.x, controls.target.z - camera.position.z) + Math.PI }),
   // (c28, Nov 17: one frame of the city drawn as the game's frames draw it, behind the showroom or the title: everything near your start on
   // the graphics card before DRIVE (tail.js twWarmTick); and the page's own layers back once the title, which the game may start under, ends)
