@@ -1,0 +1,1829 @@
+{
+ "version": "1.0 cited pass; anything named in a species' 'inferred' list has no source we opened",
+ "units": "metres, kg, m/s; trail and flee distance in feet; density individuals per square mile averaged over suitable habitat",
+ "species": {
+  "bison": {
+   "shoulder_m": {
+    "m": 1.8,
+    "f": 1.5
+   },
+   "mass_kg": {
+    "m": 850,
+    "f": 450
+   },
+   "length_m": {
+    "m": 3.3,
+    "f": 2.5
+   },
+   "group": [
+    1,
+    20,
+    300
+   ],
+   "density_per_sqmi": 0.5,
+   "habitat": {
+    "prairie": 1,
+    "wet_prairie": 0.6,
+    "savanna": 0.45,
+    "forest": 0.1,
+    "marsh": 0.25,
+    "river": 0.35,
+    "dune": 0.05,
+    "beach": 0.05
+   },
+   "active_hours": [
+    [
+     5,
+     10
+    ],
+    [
+     15,
+     20
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 1.2,
+    "trot": 3.3,
+    "run": 15
+   },
+   "flee_distance_ft": 290,
+   "trail": {
+    "width_ft": 1.5,
+    "depth_ft": 0.5
+   },
+   "diet": "grasses, some sedge; almost no browse",
+   "predators": [
+    "gray_wolf",
+    "human"
+   ],
+   "sources": [
+    "https://cdn.citl.illinois.edu/courses/aiiopcmpss/Essays/marquette/marquette-2-1.htm",
+    "https://museum.state.il.us/exhibits/midewin/bison.html",
+    "https://museum.state.il.us/exhibits/midewin/bison02.html",
+    "https://ielc.libguides.com/sdzg/factsheets/americanbison/behavior",
+    "https://www.nps.gov/yell/learn/nature/bison.htm?pubDate=20261015",
+    "https://kaneforest.com/upload/Bison_FAQs.pdf",
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC6070204",
+    "https://www.fs.usda.gov/r09/hoosier/recreation/discover-history/buffalo-trace",
+    "https://buffalofieldcampaign.org/images/get-involved/students-resource-about-bison/bison-conservation-papers/Knapp-et-al-The-Keystone-Role-of-Bison-in-North-American-Tallgrass-Prairie-1999.pdf"
+   ],
+   "confidence": "medium",
+   "inferred": [
+    "shoulder_m",
+    "length_m",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds.walk, speeds.trot",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "partly_sourced": "bull height 6 ft and length to 11 ft from Kane County; cow height/length inferred. Flee distance is European bison in the open (89 m). trail is ONE rut; a trace is 12-20 ft overall.",
+   "trace": {
+    "width_ft": [
+     12,
+     20
+    ],
+    "parallel_ruts": [
+     2,
+     6
+    ],
+    "rut_spacing_ft": [
+     4,
+     8
+    ],
+    "inferred": [
+     "parallel_ruts",
+     "rut_spacing_ft"
+    ]
+   },
+   "present_years": [
+    1550,
+    1795
+   ],
+   "year_note": "absent from play after about 1790-1800; density is for prairie west and south of the city. Within about 5 mi of the lake use a quarter of it and groups of 1-10.",
+   "wallow_ft": {
+    "diameter": [
+     10,
+     16
+    ],
+    "depth": [
+     0.33,
+     1
+    ]
+   },
+   "rut_months": [
+    7,
+    8
+   ],
+   "calving_months": [
+    4,
+    5
+   ],
+   "daily_travel_mi": 1.9
+  },
+  "elk": {
+   "shoulder_m": {
+    "m": 1.45,
+    "f": 1.3
+   },
+   "mass_kg": {
+    "m": 320,
+    "f": 235
+   },
+   "length_m": {
+    "m": 2.4,
+    "f": 2.1
+   },
+   "group": [
+    1,
+    12,
+    60
+   ],
+   "density_per_sqmi": 1.5,
+   "habitat": {
+    "prairie": 0.8,
+    "wet_prairie": 0.5,
+    "savanna": 1,
+    "forest": 0.5,
+    "marsh": 0.35,
+    "river": 0.4,
+    "dune": 0.1,
+    "beach": 0.05
+   },
+   "active_hours": [
+    [
+     4,
+     9
+    ],
+    [
+     17,
+     22
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 1.4,
+    "trot": 4,
+    "run": 15
+   },
+   "flee_distance_ft": 400,
+   "trail": {
+    "width_ft": 1.6,
+    "depth_ft": 0.3
+   },
+   "diet": "grasses, forbs, browse",
+   "predators": [
+    "gray_wolf",
+    "cougar",
+    "human"
+   ],
+   "sources": [
+    "https://outdoor.wildlifeillinois.org/articles/wapiti-walkabout",
+    "https://museum.state.il.us/muslink/prairie/htmls/popups/mammals_elk.html",
+    "https://iopn.library.illinois.edu/journals/inhs/article/download/395/326/1506",
+    "https://www.reconnectwithnature.org/headlines/news/animals-of-our-recent-past"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "present_years": [
+    1650,
+    1825
+   ],
+   "rut_months": [
+    9,
+    10
+   ],
+   "antler_months": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "antler_note": "inferred: velvet grows Apr-Aug"
+  },
+  "white_tailed_deer": {
+   "shoulder_m": {
+    "m": 0.95,
+    "f": 0.85
+   },
+   "mass_kg": {
+    "m": 90,
+    "f": 60
+   },
+   "length_m": {
+    "m": 1.8,
+    "f": 1.6
+   },
+   "group": [
+    1,
+    3,
+    12
+   ],
+   "density_per_sqmi": 12,
+   "habitat": {
+    "prairie": 0.3,
+    "wet_prairie": 0.3,
+    "savanna": 1,
+    "forest": 0.8,
+    "marsh": 0.4,
+    "river": 0.6,
+    "dune": 0.35,
+    "beach": 0.15
+   },
+   "active_hours": [
+    [
+     5,
+     8
+    ],
+    [
+     17,
+     21
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 1.2,
+    "trot": 4,
+    "run": 15
+   },
+   "flee_distance_ft": 200,
+   "trail": {
+    "width_ft": 1.2,
+    "depth_ft": 0.15
+   },
+   "diet": "browse, forbs, acorns",
+   "predators": [
+    "gray_wolf",
+    "cougar",
+    "human"
+   ],
+   "sources": [
+    "https://cdn.citl.illinois.edu/courses/aiiopcmpss/Essays/marquette/marquette-2-1.htm",
+    "https://www.csu.edu/cerc/researchreports/documents/MAMMALSOFTHEGRANDCALUMETRIVERREGION2000.pdf",
+    "https://calvin.edu/sites/default/files/migrated/academics-departments-programs-fyres-files-research-ceap-posters-FYRES-2014-Damsteegt-CEAPposter.pdf"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "trail_note": "measured mean 1.67 ft (50.8 cm, 11 trails) in Lake Michigan dunes: use 1.7 on bare sand; 1.2 in grass is inferred",
+   "rut_months": [
+    10,
+    11,
+    12
+   ],
+   "antler_months": [
+    9,
+    10,
+    11,
+    12
+   ],
+   "fawn_months": [
+    5,
+    6,
+    7,
+    8
+   ],
+   "lakeshore_winter": "Marquette 20 Feb 1675: plentiful near the lake shore, very lean. Raise dune and beach weight in Jan-Mar"
+  },
+  "gray_wolf": {
+   "shoulder_m": 0.78,
+   "mass_kg": 42,
+   "length_m": 1.6,
+   "group": [
+    1,
+    6,
+    12
+   ],
+   "density_per_sqmi": 0.08,
+   "habitat": {
+    "prairie": 0.8,
+    "wet_prairie": 0.5,
+    "savanna": 0.8,
+    "forest": 0.6,
+    "marsh": 0.3,
+    "river": 0.5,
+    "dune": 0.4,
+    "beach": 0.35
+   },
+   "active_hours": [
+    [
+     18,
+     24
+    ],
+    [
+     0,
+     8
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 1.5,
+    "trot": 3,
+    "run": 15
+   },
+   "flee_distance_ft": 600,
+   "trail": {
+    "width_ft": 0.8,
+    "depth_ft": 0.1
+   },
+   "diet": "deer, elk, bison calves and winter-killed bison, beaver",
+   "predators": [
+    "human"
+   ],
+   "sources": [
+    "https://www.edgewaterhistory.org/ehs/articles/v11-2-05",
+    "https://www.csu.edu/cerc/researchreports/documents/MAMMALSOFTHEGRANDCALUMETRIVERREGION2000.pdf",
+    "https://www.reconnectwithnature.org/headlines/news/animals-of-our-recent-past",
+    "https://lakecountyhistory.blogspot.com/2019/01"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ]
+  },
+  "coyote": {
+   "shoulder_m": 0.55,
+   "mass_kg": 14,
+   "length_m": 1.2,
+   "group": [
+    1,
+    1,
+    3
+   ],
+   "density_per_sqmi": 0.4,
+   "habitat": {
+    "prairie": 1,
+    "wet_prairie": 0.6,
+    "savanna": 0.5,
+    "forest": 0.2,
+    "marsh": 0.3,
+    "river": 0.3,
+    "dune": 0.4,
+    "beach": 0.3
+   },
+   "active_hours": [
+    [
+     18,
+     24
+    ],
+    [
+     0,
+     8
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 1.3,
+    "trot": 3,
+    "run": 16
+   },
+   "flee_distance_ft": 400,
+   "trail": null,
+   "diet": "rodents, rabbits, carrion, fruit",
+   "predators": [
+    "gray_wolf",
+    "human"
+   ],
+   "sources": [
+    "https://lakecountyhistory.blogspot.com/2019/01"
+   ],
+   "confidence": "medium",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "note": "settlers' 'prairie wolf'; records mix it with gray wolf"
+  },
+  "black_bear": {
+   "shoulder_m": 0.9,
+   "mass_kg": 130,
+   "length_m": 1.6,
+   "group": [
+    1,
+    1,
+    3
+   ],
+   "density_per_sqmi": 0.2,
+   "habitat": {
+    "prairie": 0.1,
+    "wet_prairie": 0.2,
+    "savanna": 0.7,
+    "forest": 1,
+    "marsh": 0.4,
+    "river": 0.6,
+    "dune": 0.2,
+    "beach": 0.1
+   },
+   "active_hours": [
+    [
+     5,
+     10
+    ],
+    [
+     16,
+     21
+    ]
+   ],
+   "seasons": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "speeds": {
+    "walk": 1.1,
+    "trot": 2.5,
+    "run": 12
+   },
+   "flee_distance_ft": 250,
+   "trail": {
+    "width_ft": 1,
+    "depth_ft": 0.1
+   },
+   "diet": "mast, berries, roots, insects, carrion",
+   "predators": [
+    "human"
+   ],
+   "sources": [
+    "https://www.edgewaterhistory.org/ehs/articles/v11-2-05",
+    "https://www.csu.edu/cerc/researchreports/documents/MAMMALSOFTHEGRANDCALUMETRIVERREGION2000.pdf",
+    "https://www.museum.state.il.us/exhibits/lewis_clark_il/htmls/il_1803/raudot.html"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ]
+  },
+  "cougar": {
+   "shoulder_m": 0.74,
+   "mass_kg": 65,
+   "length_m": 2.0,
+   "group": [
+    1,
+    1,
+    1
+   ],
+   "density_per_sqmi": 0.02,
+   "habitat": {
+    "prairie": 0.1,
+    "wet_prairie": 0.1,
+    "savanna": 0.6,
+    "forest": 1,
+    "marsh": 0.2,
+    "river": 0.6,
+    "dune": 0.1,
+    "beach": 0
+   },
+   "active_hours": [
+    [
+     19,
+     24
+    ],
+    [
+     0,
+     6
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 1.2,
+    "trot": 3,
+    "run": 18
+   },
+   "flee_distance_ft": 500,
+   "trail": null,
+   "diet": "deer",
+   "predators": [
+    "human"
+   ],
+   "sources": [
+    "https://www.museum.state.il.us/exhibits/lewis_clark_il/htmls/il_1803/raudot.html",
+    "https://www.csu.edu/cerc/researchreports/documents/MAMMALSOFTHEGRANDCALUMETRIVERREGION2000.pdf",
+    "https://www.reconnectwithnature.org/headlines/news/animals-of-our-recent-past"
+   ],
+   "confidence": "low",
+   "inferred": [
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ]
+  },
+  "bobcat": {
+   "shoulder_m": 0.5,
+   "mass_kg": 10,
+   "length_m": 0.85,
+   "group": [
+    1,
+    1,
+    1
+   ],
+   "density_per_sqmi": 0.15,
+   "habitat": {
+    "prairie": 0.1,
+    "wet_prairie": 0.2,
+    "savanna": 0.7,
+    "forest": 1,
+    "marsh": 0.5,
+    "river": 0.6,
+    "dune": 0.2,
+    "beach": 0.05
+   },
+   "active_hours": [
+    [
+     18,
+     24
+    ],
+    [
+     0,
+     7
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 1,
+    "trot": 2.5,
+    "run": 12
+   },
+   "flee_distance_ft": 250,
+   "trail": null,
+   "diet": "rabbits, rodents, birds",
+   "predators": [
+    "human"
+   ],
+   "sources": [
+    "https://www.csu.edu/cerc/researchreports/documents/MAMMALSOFTHEGRANDCALUMETRIVERREGION2000.pdf",
+    "https://www.museum.state.il.us/exhibits/lewis_clark_il/htmls/il_1803/raudot.html"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ]
+  },
+  "red_fox": {
+   "shoulder_m": 0.38,
+   "mass_kg": 5,
+   "length_m": 1.0,
+   "group": [
+    1,
+    1,
+    2
+   ],
+   "density_per_sqmi": 0.5,
+   "habitat": {
+    "prairie": 0.6,
+    "wet_prairie": 0.4,
+    "savanna": 1,
+    "forest": 0.6,
+    "marsh": 0.2,
+    "river": 0.3,
+    "dune": 0.4,
+    "beach": 0.3
+   },
+   "active_hours": [
+    [
+     18,
+     24
+    ],
+    [
+     0,
+     8
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 1,
+    "trot": 2.5,
+    "run": 12
+   },
+   "flee_distance_ft": 200,
+   "trail": null,
+   "diet": "mice, rabbits, birds, fruit",
+   "predators": [
+    "coyote",
+    "gray_wolf"
+   ],
+   "sources": [
+    "https://corpora.tika.apache.org/base/docs/govdocs1/410/410874.html"
+   ],
+   "confidence": "medium",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "note": "pair seen at Douglas Grove, Chicago, 1818"
+  },
+  "gray_fox": {
+   "shoulder_m": 0.36,
+   "mass_kg": 4.5,
+   "length_m": 0.95,
+   "group": [
+    1,
+    1,
+    2
+   ],
+   "density_per_sqmi": 1,
+   "habitat": {
+    "prairie": 0.05,
+    "wet_prairie": 0.1,
+    "savanna": 0.8,
+    "forest": 1,
+    "marsh": 0.1,
+    "river": 0.5,
+    "dune": 0.1,
+    "beach": 0
+   },
+   "active_hours": [
+    [
+     19,
+     24
+    ],
+    [
+     0,
+     6
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 1,
+    "trot": 2.5,
+    "run": 11
+   },
+   "flee_distance_ft": 150,
+   "trail": null,
+   "diet": "rabbits, mice, fruit, mast",
+   "predators": [
+    "bobcat"
+   ],
+   "sources": [],
+   "confidence": "low",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ]
+  },
+  "raccoon": {
+   "shoulder_m": 0.27,
+   "mass_kg": 8,
+   "length_m": 0.8,
+   "group": [
+    1,
+    1,
+    4
+   ],
+   "density_per_sqmi": 8,
+   "habitat": {
+    "prairie": 0.1,
+    "wet_prairie": 0.3,
+    "savanna": 0.7,
+    "forest": 1,
+    "marsh": 0.7,
+    "river": 1,
+    "dune": 0.1,
+    "beach": 0.2
+   },
+   "active_hours": [
+    [
+     19,
+     24
+    ],
+    [
+     0,
+     5
+    ]
+   ],
+   "seasons": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "speeds": {
+    "walk": 0.7,
+    "trot": 1.6,
+    "run": 6
+   },
+   "flee_distance_ft": 80,
+   "trail": {
+    "width_ft": 0.5,
+    "depth_ft": 0.05
+   },
+   "diet": "crayfish, frogs, fruit, mast, eggs",
+   "predators": [
+    "bobcat",
+    "human"
+   ],
+   "sources": [
+    "https://cdn.citl.illinois.edu/courses/aiiopcmpss/Essays/marquette/marquette-2-1.htm"
+   ],
+   "confidence": "medium",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "note": "Marquette's two fat 'cats' of 2 Nov 1674 are read here as raccoons (inference)"
+  },
+  "beaver": {
+   "shoulder_m": 0.35,
+   "mass_kg": 24,
+   "length_m": 1.1,
+   "group": [
+    1,
+    5,
+    8
+   ],
+   "density_per_sqmi": 5,
+   "habitat": {
+    "prairie": 0,
+    "wet_prairie": 0.2,
+    "savanna": 0.2,
+    "forest": 0.4,
+    "marsh": 0.8,
+    "river": 1,
+    "dune": 0,
+    "beach": 0
+   },
+   "active_hours": [
+    [
+     18,
+     24
+    ],
+    [
+     0,
+     7
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 0.5,
+    "trot": 1,
+    "run": 2.5
+   },
+   "flee_distance_ft": 120,
+   "trail": {
+    "width_ft": 1.5,
+    "depth_ft": 1
+   },
+   "diet": "bark of willow, aspen, cottonwood; pond plants",
+   "predators": [
+    "gray_wolf",
+    "human"
+   ],
+   "sources": [
+    "https://www.hww.ca/wildlife/mammals/beaver/",
+    "https://cdn.citl.illinois.edu/courses/aiiopcmpss/Essays/marquette/marquette-2-1.htm",
+    "https://www.csu.edu/cerc/researchreports/documents/MAMMALSOFTHEGRANDCALUMETRIVERREGION2000.pdf",
+    "https://fyi.extension.wisc.edu/beaver/files/2011/10/Beavers-in-Illinois.pdf",
+    "https://www.researchgate.net/profile/Bartosz-Grudzinski-2/publication/335838343_Beaver_canals_and_their_environmental_effects/links/5dcc4dec299bf1b74b3f132c/Beaver-canals-and-their-environmental-effects.pdf"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "density_per_sqmi",
+    "habitat",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "swim_ms": 0.9,
+   "swim_alarm_ms": 1.9,
+   "colonies_per_river_mile": 0.64,
+   "colony_mean": 5.6,
+   "lodge_ft": {
+    "diameter": 16,
+    "height": 6.6
+   },
+   "canal_ft": {
+    "width": 3.3,
+    "depth": 1.6
+   },
+   "tail_slap": true
+  },
+  "river_otter": {
+   "shoulder_m": 0.24,
+   "mass_kg": 8.5,
+   "length_m": 1.15,
+   "group": [
+    1,
+    2,
+    4
+   ],
+   "density_per_sqmi": 0.3,
+   "habitat": {
+    "prairie": 0,
+    "wet_prairie": 0.1,
+    "savanna": 0,
+    "forest": 0.1,
+    "marsh": 0.8,
+    "river": 1,
+    "dune": 0.05,
+    "beach": 0.2
+   },
+   "active_hours": [
+    [
+     5,
+     10
+    ],
+    [
+     17,
+     23
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 0.8,
+    "trot": 2,
+    "run": 6
+   },
+   "flee_distance_ft": 150,
+   "trail": {
+    "width_ft": 0.8,
+    "depth_ft": 0.1
+   },
+   "diet": "fish, crayfish, frogs",
+   "predators": [
+    "human"
+   ],
+   "sources": [
+    "https://www.museum.state.il.us/exhibits/lewis_clark_il/htmls/il_1803/raudot.html",
+    "https://www.csu.edu/cerc/researchreports/documents/MAMMALSOFTHEGRANDCALUMETRIVERREGION2000.pdf"
+   ],
+   "confidence": "medium",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "swim_ms": 2
+  },
+  "muskrat": {
+   "shoulder_m": 0.12,
+   "mass_kg": 1.2,
+   "length_m": 0.55,
+   "group": [
+    1,
+    3,
+    8
+   ],
+   "density_per_sqmi": 60,
+   "habitat": {
+    "prairie": 0,
+    "wet_prairie": 0.4,
+    "savanna": 0,
+    "forest": 0,
+    "marsh": 1,
+    "river": 0.7,
+    "dune": 0,
+    "beach": 0
+   },
+   "active_hours": [
+    [
+     17,
+     24
+    ],
+    [
+     0,
+     8
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 0.4,
+    "trot": 0.8,
+    "run": 1.5
+   },
+   "flee_distance_ft": 40,
+   "trail": {
+    "width_ft": 0.4,
+    "depth_ft": 0.3
+   },
+   "diet": "cattail, bulrush, mussels",
+   "predators": [
+    "mink",
+    "human"
+   ],
+   "sources": [
+    "https://www.museum.state.il.us/exhibits/lewis_clark_il/htmls/il_1803/raudot.html"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "swim_ms": 0.8
+  },
+  "wild_turkey": {
+   "shoulder_m": 0.75,
+   "mass_kg": {
+    "m": 8,
+    "f": 4.3
+   },
+   "length_m": 1.1,
+   "group": [
+    1,
+    10,
+    40
+   ],
+   "density_per_sqmi": 8,
+   "habitat": {
+    "prairie": 0.2,
+    "wet_prairie": 0.1,
+    "savanna": 1,
+    "forest": 0.9,
+    "marsh": 0.05,
+    "river": 0.5,
+    "dune": 0.05,
+    "beach": 0
+   },
+   "active_hours": [
+    [
+     6,
+     10
+    ],
+    [
+     14,
+     19
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 0.9,
+    "trot": 2.5,
+    "run": 8
+   },
+   "flee_distance_ft": 200,
+   "trail": null,
+   "diet": "acorns, seeds, insects",
+   "predators": [
+    "bobcat",
+    "gray_wolf",
+    "human"
+   ],
+   "sources": [
+    "https://cdn.citl.illinois.edu/courses/aiiopcmpss/Essays/marquette/marquette-2-1.htm",
+    "https://museum.state.il.us/exhibits/midewin/explorers.html"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "fly_ms": 20
+  },
+  "greater_prairie_chicken": {
+   "shoulder_m": 0.3,
+   "mass_kg": 1,
+   "length_m": 0.43,
+   "group": [
+    1,
+    12,
+    100
+   ],
+   "density_per_sqmi": 12,
+   "habitat": {
+    "prairie": 1,
+    "wet_prairie": 0.5,
+    "savanna": 0.4,
+    "forest": 0,
+    "marsh": 0.1,
+    "river": 0,
+    "dune": 0.05,
+    "beach": 0
+   },
+   "active_hours": [
+    [
+     5,
+     9
+    ],
+    [
+     16,
+     20
+    ]
+   ],
+   "seasons": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "speeds": {
+    "walk": 0.6,
+    "trot": 1.5,
+    "run": 3
+   },
+   "flee_distance_ft": 120,
+   "trail": null,
+   "diet": "seeds, buds, insects",
+   "predators": [
+    "hawks",
+    "coyote"
+   ],
+   "sources": [
+    "https://outdoor.wildlifeillinois.org/articles/greater-prairie-chicken-once-the-quintessential-game-bird-of-the-prairie-state",
+    "https://cdn.citl.illinois.edu/courses/aiiopcmpss/Essays/marquette/marquette-2-1.htm"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "fly_ms": 18,
+   "lek_months": [
+    3,
+    4,
+    5
+   ],
+   "note": "its peak, up to 14 million statewide, was 1852-1862 with farming; keep numbers lower before 1800"
+  },
+  "passenger_pigeon": {
+   "shoulder_m": 0.16,
+   "mass_kg": 0.3,
+   "length_m": 0.39,
+   "group": [
+    1,
+    2000,
+    1000000
+   ],
+   "density_per_sqmi": 3000,
+   "habitat": {
+    "prairie": 0.1,
+    "wet_prairie": 0,
+    "savanna": 0.8,
+    "forest": 1,
+    "marsh": 0,
+    "river": 0.4,
+    "dune": 0.1,
+    "beach": 0.05
+   },
+   "active_hours": [
+    [
+     5,
+     9
+    ],
+    [
+     15,
+     20
+    ]
+   ],
+   "seasons": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "speeds": {
+    "walk": 0.4,
+    "trot": 0.8,
+    "run": 1
+   },
+   "flee_distance_ft": 80,
+   "trail": null,
+   "diet": "acorns, beechnuts, berries, worms, caterpillars",
+   "predators": [
+    "hawks",
+    "human"
+   ],
+   "sources": [
+    "https://www.biologicaldiversity.org/species/birds/passenger_pigeon/natural_history.html",
+    "https://cdn.citl.illinois.edu/courses/aiiopcmpss/Essays/marquette/marquette-2-1.htm",
+    "https://www.museum.state.il.us/exhibits/lewis_clark_il/htmls/il_1803/raudot.html",
+    "https://www.press.uchicago.edu/Misc/Chicago/779939pass.html",
+    "https://www.si.edu/spotlight/passenger-pigeon"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "predators"
+   ],
+   "fly_ms": 27,
+   "fly_ms_source": "Smithsonian: 60 mph",
+   "sound": "roost chatter carries for miles; no wing whistle",
+   "note": "an event, not a steady density: most days none, some days a river of birds"
+  },
+  "sandhill_crane": {
+   "shoulder_m": 1.2,
+   "mass_kg": 4.8,
+   "length_m": 1.1,
+   "group": [
+    2,
+    40,
+    2000
+   ],
+   "density_per_sqmi": 2,
+   "habitat": {
+    "prairie": 0.6,
+    "wet_prairie": 1,
+    "savanna": 0.1,
+    "forest": 0,
+    "marsh": 1,
+    "river": 0.2,
+    "dune": 0,
+    "beach": 0.05
+   },
+   "active_hours": [
+    [
+     6,
+     20
+    ]
+   ],
+   "seasons": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "speeds": {
+    "walk": 0.9,
+    "trot": 2,
+    "run": 5
+   },
+   "flee_distance_ft": 400,
+   "trail": null,
+   "diet": "tubers, seeds, insects, frogs",
+   "predators": [
+    "gray_wolf",
+    "coyote"
+   ],
+   "sources": [
+    "https://cdn.citl.illinois.edu/courses/aiiopcmpss/Essays/marquette/marquette-2-1.htm",
+    "https://gutenberg.org/cache/epub/12183/pg12183-images.html"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "fly_ms": 17
+  },
+  "trumpeter_swan": {
+   "shoulder_m": 1.1,
+   "mass_kg": 11,
+   "length_m": 1.5,
+   "group": [
+    2,
+    6,
+    100
+   ],
+   "density_per_sqmi": 0.5,
+   "habitat": {
+    "prairie": 0,
+    "wet_prairie": 0.2,
+    "savanna": 0,
+    "forest": 0,
+    "marsh": 1,
+    "river": 0.5,
+    "dune": 0,
+    "beach": 0.1
+   },
+   "active_hours": [
+    [
+     6,
+     19
+    ]
+   ],
+   "seasons": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "speeds": {
+    "walk": 0.6,
+    "trot": 1.2,
+    "run": 2
+   },
+   "flee_distance_ft": 500,
+   "trail": null,
+   "diet": "water plants and tubers",
+   "predators": [
+    "human"
+   ],
+   "sources": [
+    "https://dnr.illinois.gov/content/dam/soi/en/web/dnr/oi/documents/may08trumpeterswan.pdf",
+    "https://museum.state.il.us/exhibits/midewin/explorers.html"
+   ],
+   "confidence": "medium",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "fly_ms": 20,
+   "wingspan_m": 2.4
+  },
+  "canada_goose": {
+   "shoulder_m": 0.75,
+   "mass_kg": 4.5,
+   "length_m": 1,
+   "group": [
+    2,
+    40,
+    1000
+   ],
+   "density_per_sqmi": 10,
+   "habitat": {
+    "prairie": 0.3,
+    "wet_prairie": 0.8,
+    "savanna": 0,
+    "forest": 0,
+    "marsh": 1,
+    "river": 0.7,
+    "dune": 0,
+    "beach": 0.4
+   },
+   "active_hours": [
+    [
+     5,
+     10
+    ],
+    [
+     15,
+     20
+    ]
+   ],
+   "seasons": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "speeds": {
+    "walk": 0.6,
+    "trot": 1.2,
+    "run": 2
+   },
+   "flee_distance_ft": 250,
+   "trail": null,
+   "diet": "grass, sedge, wild rice",
+   "predators": [
+    "coyote",
+    "red_fox"
+   ],
+   "sources": [
+    "https://cdn.citl.illinois.edu/courses/aiiopcmpss/Essays/marquette/marquette-2-1.htm",
+    "https://www.museum.state.il.us/exhibits/lewis_clark_il/htmls/il_1803/raudot.html"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "fly_ms": 18,
+   "note": "'bustard' (outarde) of the French; first big passage at the end of March"
+  },
+  "mallard": {
+   "shoulder_m": 0.35,
+   "mass_kg": 1.1,
+   "length_m": 0.58,
+   "group": [
+    2,
+    20,
+    2000
+   ],
+   "density_per_sqmi": 40,
+   "habitat": {
+    "prairie": 0.05,
+    "wet_prairie": 0.6,
+    "savanna": 0,
+    "forest": 0.05,
+    "marsh": 1,
+    "river": 0.7,
+    "dune": 0,
+    "beach": 0.3
+   },
+   "active_hours": [
+    [
+     5,
+     10
+    ],
+    [
+     16,
+     20
+    ]
+   ],
+   "seasons": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "speeds": {
+    "walk": 0.4,
+    "trot": 0.8,
+    "run": 1
+   },
+   "flee_distance_ft": 150,
+   "trail": null,
+   "diet": "wild rice, seeds, insects",
+   "predators": [
+    "red_fox",
+    "mink"
+   ],
+   "sources": [
+    "https://cdn.citl.illinois.edu/courses/aiiopcmpss/Essays/marquette/marquette-2-1.htm",
+    "https://www.museum.state.il.us/exhibits/lewis_clark_il/htmls/il_1803/raudot.html"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "fly_ms": 20
+  },
+  "massasauga": {
+   "shoulder_m": 0.04,
+   "mass_kg": 0.3,
+   "length_m": 0.65,
+   "group": [
+    1,
+    1,
+    3
+   ],
+   "density_per_sqmi": 10,
+   "habitat": {
+    "prairie": 0.3,
+    "wet_prairie": 1,
+    "savanna": 0.1,
+    "forest": 0.1,
+    "marsh": 0.7,
+    "river": 0.2,
+    "dune": 0.1,
+    "beach": 0
+   },
+   "active_hours": [
+    [
+     9,
+     19
+    ]
+   ],
+   "seasons": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "speeds": {
+    "walk": 0.2,
+    "trot": 0.4,
+    "run": 0.7
+   },
+   "flee_distance_ft": 10,
+   "trail": null,
+   "diet": "voles, mice, frogs",
+   "predators": [
+    "hawks"
+   ],
+   "sources": [
+    "https://ubap.inhs.illinois.edu/research/reptiles-and-amphibians/eastern-massasauga-in-the-chicago-region/",
+    "https://www.museum.state.il.us/exhibits/lewis_clark_il/htmls/il_1803/raudot.html"
+   ],
+   "confidence": "high",
+   "inferred": [
+    "shoulder_m",
+    "mass_kg",
+    "length_m",
+    "group",
+    "density_per_sqmi",
+    "habitat",
+    "active_hours",
+    "seasons",
+    "speeds",
+    "flee_distance_ft",
+    "trail",
+    "diet",
+    "predators"
+   ],
+   "note": "active months and size inferred; winters in crayfish burrows"
+  }
+ }
+}

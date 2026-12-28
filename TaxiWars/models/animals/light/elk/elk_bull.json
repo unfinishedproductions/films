@@ -1,0 +1,64 @@
+{
+ "name": "elk_bull",
+ "unit": "metre",
+ "nose": "+Z",
+ "clips": {
+  "idle": {
+   "frames": 180,
+   "duration": 6.0,
+   "loop": true
+  },
+  "graze": {
+   "frames": 210,
+   "duration": 7.0,
+   "loop": true
+  },
+  "drink": {
+   "frames": 120,
+   "duration": 4.0,
+   "loop": true
+  },
+  "walk": {
+   "frames": 36,
+   "duration": 1.2,
+   "loop": true,
+   "speed": 1.45,
+   "stride": 1.74
+  },
+  "trot": {
+   "frames": 19,
+   "duration": 0.6333333333333333,
+   "loop": true,
+   "speed": 5.0,
+   "stride": 3.167
+  },
+  "run": {
+   "frames": 13,
+   "duration": 0.43333333333333335,
+   "loop": true,
+   "speed": 13.0,
+   "stride": 5.633
+  },
+  "alert": {
+   "frames": 150,
+   "duration": 5.0,
+   "loop": true
+  },
+  "lie": {
+   "frames": 180,
+   "duration": 6.0,
+   "loop": true
+  },
+  "call": {
+   "frames": 135,
+   "duration": 4.5,
+   "loop": true
+  }
+ },
+ "species": "elk",
+ "sex": "bull",
+ "furMax": 0.075,
+ "mass": 320,
+ "shoulder": 1.44,
+ "antlers": true
+}

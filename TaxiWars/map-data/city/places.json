@@ -1,0 +1,112 @@
+[
+ {
+  "name": "1928: Lincoln Park from the air",
+  "x": -900,
+  "y": 9300,
+  "z": 260,
+  "yaw": 325,
+  "pitch": -14,
+  "year": 1928,
+  "light": "morning"
+ },
+ {
+  "name": "1928: reeds on the park's South Pond",
+  "x": -1500,
+  "y": 10800,
+  "z": 15,
+  "yaw": 280,
+  "pitch": -3,
+  "year": 1928,
+  "light": "morning"
+ },
+ {
+  "name": "1928: Wells Street, Old Town",
+  "x": -2560,
+  "y": 8000,
+  "z": 17,
+  "yaw": 0,
+  "pitch": 0,
+  "year": 1928,
+  "light": "morning"
+ },
+ {
+  "name": "1928: elms of Grant Park",
+  "x": 520,
+  "y": -1500,
+  "z": 20,
+  "yaw": 200,
+  "pitch": 2,
+  "year": 1928,
+  "light": "morning"
+ },
+ {
+  "name": "1928: the river and Wacker Drive",
+  "x": -2950,
+  "y": 300,
+  "z": 60,
+  "yaw": 170,
+  "pitch": -6,
+  "year": 1928,
+  "light": "morning"
+ },
+ {
+  "name": "1928: rail yards and towers",
+  "x": 900,
+  "y": 900,
+  "z": 260,
+  "yaw": 215,
+  "pitch": -14,
+  "year": 1928,
+  "light": "morning"
+ },
+ {
+  "name": "1928: Van Buren Street station and the tracks",
+  "x": 790,
+  "y": -3180,
+  "z": 9,
+  "yaw": 245,
+  "pitch": 0,
+  "year": 1928,
+  "light": "morning"
+ },
+ {
+  "name": "1928: church at LaSalle and Elm",
+  "x": -2045,
+  "y": 6095,
+  "z": 7,
+  "yaw": 222,
+  "pitch": 10,
+  "year": 1928,
+  "light": "morning"
+ },
+ {
+  "name": "1928: LaSalle Street on foot",
+  "x": -2071,
+  "y": 5800,
+  "z": 5.5,
+  "yaw": 8,
+  "pitch": 2,
+  "year": 1928,
+  "light": "morning"
+ },
+ {
+  "name": "1928: the West Side from the air",
+  "x": -9000,
+  "y": 2000,
+  "z": 300,
+  "yaw": 250,
+  "pitch": -14,
+  "year": 1928,
+  "light": "morning"
+ },
+ {
+  "name": "1928: Belmont Harbor from the air",
+  "x": -3300,
+  "y": 15300,
+  "z": 220,
+  "yaw": 20,
+  "pitch": -16,
+  "year": 1928,
+  "light": "morning"
+ }
+]

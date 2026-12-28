@@ -1,0 +1,65 @@
+[
+ {
+  "name": "1835: Green Bay road cut through the woods",
+  "x": -8879,
+  "y": 27632,
+  "z": 6,
+  "yaw": 193,
+  "pitch": -10,
+  "year": 1835
+ },
+ {
+  "name": "1851: plank road and bridge, Milwaukee Avenue",
+  "x": -27882,
+  "y": 29358,
+  "z": 8,
+  "yaw": 331,
+  "pitch": -8,
+  "year": 1851
+ },
+ {
+  "name": "1851: planks sunk in the mud, Milwaukee Avenue",
+  "x": -20998,
+  "y": 15846,
+  "z": 9,
+  "yaw": 337,
+  "pitch": -20,
+  "year": 1851
+ },
+ {
+  "name": "1851: plank road beside the older track",
+  "x": -20884,
+  "y": 15439,
+  "z": 90,
+  "yaw": 339,
+  "pitch": -16,
+  "year": 1851
+ },
+ {
+  "name": "1851: old log bridge falling in, Lyons",
+  "x": -27050,
+  "y": -14224,
+  "z": 7,
+  "yaw": 242,
+  "pitch": -10,
+  "year": 1851
+ },
+ {
+  "name": "1851: logs over the mud, Green Bay road",
+  "x": -13873,
+  "y": 34940,
+  "z": 6,
+  "yaw": 146,
+  "pitch": -16,
+  "year": 1851
+ },
+ {
+  "name": "1858: the planks rot, Milwaukee Avenue",
+  "x": -23374,
+  "y": 20905,
+  "z": 6,
+  "yaw": 334,
+  "pitch": -12,
+  "year": 1858
+ }
+]

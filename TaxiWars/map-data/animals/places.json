@@ -1,0 +1,38 @@
+[
+{
+"name": "Animals: a bison herd on the open prairie",
+"x": -11345,
+"y": 840,
+"z": 6.5,
+"yaw": 45,
+"pitch": -4,
+"year": 1790
+},
+{
+"name": "Animals: bison past Cary",
+"x": -61290,
+"y": -15820,
+"z": 7,
+"yaw": 138,
+"pitch": -4,
+"year": 1790
+},
+{
+"name": "Farm: the Lytles' red cows, 1851",
+"x": -12885,
+"y": 7757,
+"z": 6,
+"yaw": 52,
+"pitch": -4,
+"year": 1851
+},
+{
+"name": "Farm: dairy cows, 1928",
+"x": -33930,
+"y": 17487,
+"z": 6,
+"yaw": 113,
+"pitch": -4,
+"year": 1928
+}
+]

@@ -1,0 +1,159 @@
+{
+ "why": "What rain, wheels and feet did to the hill of Fort Dearborn: laid over the hill itself (relief.js). Baked by land/source/fortdirt.py",
+ "hills": [
+  {
+   "file": "fort-slope.dat",
+   "kind": "add",
+   "wear": 1,
+   "x0": -98,
+   "y1": 788,
+   "step": 2,
+   "w": 344,
+   "h": 236,
+   "to": 1839,
+   "guess": true,
+   "why": "slips, rills, broken brow and scalloped sand foot of the fort hill",
+   "source": [
+    "engraving Old Fort Dearborn, erected in 1803"
+   ]
+  },
+  {
+   "file": "fort-dirt.dat",
+   "kind": "add",
+   "wear": 1,
+   "x0": -328,
+   "y1": 772,
+   "step": 2,
+   "w": 439,
+   "h": 432,
+   "trod": 1,
+   "from": 1804,
+   "to": 1812.62,
+   "guess": true,
+   "why": "road from the gate to the landing, yards and paths",
+   "source": [
+    "engraving Old Fort Dearborn, erected in 1803",
+    "Whistler, plan of 1808"
+   ]
+  }
+ ],
+ "ruts": [
+  {
+   "line": [
+    [
+     177,
+     646
+    ],
+    [
+     166,
+     668
+    ],
+    [
+     143,
+     686
+    ],
+    [
+     124,
+     703
+    ],
+    [
+     106,
+     719
+    ],
+    [
+     95,
+     738
+    ],
+    [
+     91,
+     750
+    ]
+   ],
+   "width": 8,
+   "rough": 0.9,
+   "grass": 0.12,
+   "from": 1804,
+   "to": 1812.62,
+   "guess": true,
+   "why": "wagons fan out at the landing, seldom twice in the same line"
+  },
+  {
+   "line": [
+    [
+     139,
+     679
+    ],
+    [
+     112,
+     694
+    ],
+    [
+     86,
+     709
+    ],
+    [
+     66,
+     724
+    ],
+    [
+     42,
+     739
+    ],
+    [
+     14,
+     738
+    ],
+    [
+     -12,
+     721
+    ],
+    [
+     -42,
+     702
+    ]
+   ],
+   "width": 8,
+   "rough": 0.8,
+   "grass": 0.12,
+   "from": 1804,
+   "to": 1812.62,
+   "guess": true,
+   "why": "wagons fan out at the landing, seldom twice in the same line"
+  },
+  {
+   "line": [
+    [
+     77,
+     721
+    ],
+    [
+     66,
+     738
+    ],
+    [
+     47,
+     749
+    ],
+    [
+     30,
+     745
+    ],
+    [
+     26,
+     732
+    ],
+    [
+     40,
+     724
+    ]
+   ],
+   "width": 7.5,
+   "rough": 0.7,
+   "grass": 0.12,
+   "from": 1804,
+   "to": 1812.62,
+   "guess": true,
+   "why": "wagons fan out at the landing, seldom twice in the same line"
+  }
+ ]
+}

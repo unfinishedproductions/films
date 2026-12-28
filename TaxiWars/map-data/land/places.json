@@ -1,0 +1,354 @@
+[
+ {
+  "name": "Wild: the great bison road",
+  "x": -21973.1,
+  "y": -36901.3,
+  "z": 7,
+  "yaw": 35,
+  "pitch": -7,
+  "light": "late",
+  "weather": "fair-cumulus",
+  "year": 1600
+ },
+ {
+  "name": "Wild: bison road through the flowers",
+  "x": -48719.4,
+  "y": 9250.1,
+  "z": 7,
+  "yaw": 60,
+  "pitch": -7,
+  "light": "late",
+  "weather": "fair-cumulus",
+  "year": 1600
+ },
+ {
+  "name": "Wild: willows on the Fox River",
+  "x": -56800,
+  "y": -16290,
+  "z": 7,
+  "yaw": 240,
+  "pitch": -5,
+  "light": "late",
+  "weather": "fair-cumulus",
+  "year": 1600
+ },
+ {
+  "name": "Water: the lake on a fair day",
+  "x": 1500,
+  "y": 1500,
+  "z": 14,
+  "yaw": 240,
+  "pitch": -3,
+  "weather": "fair-cumulus",
+  "light": "late"
+ },
+ {
+  "name": "Water: the lake in a gale",
+  "x": 1500,
+  "y": -600,
+  "z": 13,
+  "yaw": 200,
+  "pitch": -5,
+  "weather": "dry-gale",
+  "light": "late"
+ },
+ {
+  "name": "Water: waves on the beach",
+  "x": 799,
+  "y": -3750,
+  "z": 5.5,
+  "yaw": 40,
+  "pitch": -8,
+  "light": "morning",
+  "weather": "dry-gale",
+  "year": 1830
+ },
+ {
+  "name": "Water: city river, Wolf Point",
+  "x": -3350,
+  "y": -330,
+  "z": 10,
+  "yaw": 120,
+  "pitch": -6,
+  "weather": "fair-cumulus",
+  "light": "late"
+ },
+ {
+  "name": "Water: quiet morning on the Fox River",
+  "x": -56917,
+  "y": -16320,
+  "z": 8.1,
+  "yaw": 205,
+  "pitch": -6,
+  "weather": "clear",
+  "light": "morning"
+ },
+ {
+  "name": "Water: rushing Salt Creek",
+  "x": -42250,
+  "y": 25780,
+  "z": 8.1,
+  "yaw": 65,
+  "pitch": -12,
+  "weather": "fair-cumulus",
+  "light": "noon"
+ },
+ {
+  "name": "River mouth and sandbar",
+  "x": 250,
+  "y": 1500,
+  "z": 140,
+  "yaw": 170,
+  "pitch": -14
+ },
+ {
+  "name": "Wolf Point, where the branches meet",
+  "x": -3300,
+  "y": -250,
+  "z": 6,
+  "yaw": 285,
+  "pitch": -6
+ },
+ {
+  "name": "Sand ridges by the lake",
+  "x": 700,
+  "y": -5200,
+  "z": 14,
+  "yaw": 200,
+  "pitch": -6
+ },
+ {
+  "name": "Dunes and marsh, South Shore",
+  "x": 12300,
+  "y": -28000,
+  "z": 40,
+  "yaw": 200,
+  "pitch": -10
+ },
+ {
+  "name": "Open prairie west of town",
+  "x": -12200,
+  "y": 1400,
+  "z": 5.5,
+  "yaw": 250,
+  "pitch": -2
+ },
+ {
+  "name": "The Portage: Mud Lake and its island",
+  "x": -24600,
+  "y": -20400,
+  "z": 900,
+  "yaw": 20,
+  "pitch": -20
+ },
+ {
+  "name": "Mud Lake, at the water",
+  "x": -23469,
+  "y": -16483,
+  "z": 6,
+  "yaw": 200,
+  "pitch": -4
+ },
+ {
+  "name": "Blue Island",
+  "x": -6100,
+  "y": -31200,
+  "z": 50,
+  "yaw": 180,
+  "pitch": -6
+ },
+ {
+  "name": "Rolling hills north of Cary",
+  "x": -40850,
+  "y": 47270,
+  "z": 8,
+  "yaw": 225,
+  "pitch": -6
+ },
+ {
+  "name": "Fox River valley near Cary",
+  "x": -48630,
+  "y": 32250,
+  "z": 160,
+  "yaw": 250,
+  "pitch": -10
+ },
+ {
+  "name": "Des Plaines valley, Palos bluffs",
+  "x": -31800,
+  "y": -28060,
+  "z": 120,
+  "yaw": 240,
+  "pitch": -10
+ },
+ {
+  "name": "Clay bluffs, Highland Park",
+  "x": -17050,
+  "y": 40900,
+  "z": 30,
+  "yaw": 250,
+  "pitch": 2
+ },
+ {
+  "name": "High above the whole river",
+  "x": -6000,
+  "y": -6000,
+  "z": 2200,
+  "yaw": 20,
+  "pitch": -22
+ },
+ {
+  "name": "Trail: Worn trail across the prairie (Milwaukee Avenue)",
+  "x": -11793,
+  "y": 6680,
+  "z": 5.5,
+  "yaw": 322,
+  "pitch": -10
+ },
+ {
+  "name": "Trail: Faint path, mostly bent grass",
+  "x": -37680,
+  "y": -892,
+  "z": 5.5,
+  "yaw": 67,
+  "pitch": -10
+ },
+ {
+  "name": "Trail: Woodland trail (Clark Street, Green Bay Trail)",
+  "x": -1163,
+  "y": 6946,
+  "z": 5.5,
+  "yaw": 334,
+  "pitch": -12
+ },
+ {
+  "name": "Trail: Portage road beside Mud Lake",
+  "x": -14720,
+  "y": -13148,
+  "z": 5.5,
+  "yaw": 262,
+  "pitch": -10
+ },
+ {
+  "name": "Trail: Split logs over the wet ground",
+  "x": -21693,
+  "y": -14764,
+  "z": 5.5,
+  "yaw": 220,
+  "pitch": -14
+ },
+ {
+  "name": "Trail: Stepping stones, Waubonsie Creek",
+  "x": -53708,
+  "y": -18640,
+  "z": 5.5,
+  "yaw": 252,
+  "pitch": -14
+ },
+ {
+  "name": "Trail: Stepping stones, Sag slough (Archer Avenue)",
+  "x": -32177,
+  "y": -30036,
+  "z": 5.5,
+  "yaw": 211,
+  "pitch": -14
+ },
+ {
+  "name": "Trail: The trail from above (Milwaukee Avenue)",
+  "x": -8500,
+  "y": 3795,
+  "z": 300,
+  "yaw": 309,
+  "pitch": -18
+ },
+ {
+  "name": "Wild: bison on the prairie",
+  "x": -21526,
+  "y": 31617,
+  "z": 10,
+  "yaw": 320,
+  "pitch": -5,
+  "light": "late",
+  "weather": "fair-cumulus"
+ },
+ {
+  "name": "Wild: Mud Lake at dawn",
+  "x": -23469,
+  "y": -16483,
+  "z": 9,
+  "yaw": 60,
+  "pitch": -5,
+  "light": "dawn",
+  "weather": "fog-dawn"
+ },
+ {
+  "name": "Wild: animal ford on the slough",
+  "x": -23347,
+  "y": -32544,
+  "z": 8,
+  "yaw": 93,
+  "pitch": -5,
+  "light": "morning",
+  "weather": "fair-cumulus"
+ },
+ {
+  "name": "Wild: grove edge in the hills",
+  "x": -40850,
+  "y": 47270,
+  "z": 8,
+  "yaw": 350,
+  "pitch": -4,
+  "light": "late",
+  "weather": "fair-cumulus"
+ },
+ {
+  "name": "Shore: dunes fade into earth bank",
+  "x": 2010,
+  "y": -11500,
+  "z": 42,
+  "yaw": 187,
+  "pitch": -12,
+  "light": "morning",
+  "weather": "fair-cumulus"
+ },
+ {
+  "name": "Shore: earth bank fades into sand",
+  "x": 11720,
+  "y": -27500,
+  "z": 38,
+  "yaw": 168,
+  "pitch": -11,
+  "light": "morning",
+  "weather": "fair-cumulus"
+ },
+ {
+  "name": "Water: Des Plaines rapids",
+  "x": -27502,
+  "y": -19950,
+  "z": 7,
+  "yaw": 200,
+  "pitch": -10,
+  "light": "late",
+  "weather": "fair-cumulus"
+ },
+ {
+  "name": "Drive: ford Salt Creek",
+  "x": -42195,
+  "y": 25778,
+  "z": 5.5,
+  "yaw": -32,
+  "pitch": -8,
+  "light": "late",
+  "weather": "fair-cumulus"
+ },
+ {
+  "name": "Drive: open country past Cary",
+  "x": -60760,
+  "y": -15741,
+  "z": 5.5,
+  "yaw": 268,
+  "pitch": -4,
+  "light": "late",
+  "weather": "fair-cumulus"
+ }
+]

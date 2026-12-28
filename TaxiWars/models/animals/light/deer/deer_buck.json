@@ -1,0 +1,59 @@
+{
+ "name": "deer_buck",
+ "unit": "metre",
+ "nose": "+Z",
+ "clips": {
+  "idle": {
+   "frames": 180,
+   "duration": 6.0,
+   "loop": true
+  },
+  "graze": {
+   "frames": 210,
+   "duration": 7.0,
+   "loop": true
+  },
+  "drink": {
+   "frames": 120,
+   "duration": 4.0,
+   "loop": true
+  },
+  "walk": {
+   "frames": 27,
+   "duration": 0.9,
+   "loop": true,
+   "speed": 1.25,
+   "stride": 1.125
+  },
+  "trot": {
+   "frames": 17,
+   "duration": 0.5666666666666667,
+   "loop": true,
+   "speed": 3.4,
+   "stride": 1.927
+  },
+  "run": {
+   "frames": 15,
+   "duration": 0.5,
+   "loop": true,
+   "speed": 11.0,
+   "stride": 5.5
+  },
+  "alert": {
+   "frames": 150,
+   "duration": 5.0,
+   "loop": true
+  },
+  "lie": {
+   "frames": 180,
+   "duration": 6.0,
+   "loop": true
+  }
+ },
+ "species": "deer",
+ "sex": "buck",
+ "furMax": 0.035,
+ "mass": 80,
+ "shoulder": 0.95,
+ "antlers": true
+}

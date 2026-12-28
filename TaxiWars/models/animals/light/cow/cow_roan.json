@@ -1,0 +1,65 @@
+{
+ "name": "cow_roan",
+ "unit": "metre",
+ "nose": "+Z",
+ "clips": {
+  "idle": {
+   "frames": 150,
+   "duration": 5,
+   "loop": true
+  },
+  "alert": {
+   "frames": 90,
+   "duration": 3,
+   "loop": true
+  },
+  "graze": {
+   "frames": 180,
+   "duration": 6,
+   "loop": true
+  },
+  "drink": {
+   "frames": 120,
+   "duration": 4,
+   "loop": true
+  },
+  "walk": {
+   "frames": 38,
+   "duration": 1.2666666666666666,
+   "loop": true,
+   "speed": 1.15,
+   "stride": 1.456
+  },
+  "trot": {
+   "frames": 21,
+   "duration": 0.7,
+   "loop": true,
+   "speed": 3.035,
+   "stride": 2.125
+  },
+  "run": {
+   "frames": 12,
+   "duration": 0.4,
+   "loop": true,
+   "speed": 9.658,
+   "stride": 3.863
+  },
+  "lie": {
+   "frames": 150,
+   "duration": 5,
+   "loop": true
+  },
+  "call": {
+   "frames": 90,
+   "duration": 3,
+   "loop": false
+  }
+ },
+ "furMax": 0.022,
+ "alphaTest": 0.42,
+ "gloss": 1,
+ "rootShade": 0.7,
+ "mass": 520,
+ "shoulder": 1.24,
+ "size": 1.1
+}

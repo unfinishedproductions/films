@@ -1,0 +1,59 @@
+{
+ "name": "deer_doe",
+ "unit": "metre",
+ "nose": "+Z",
+ "clips": {
+  "idle": {
+   "frames": 180,
+   "duration": 6.0,
+   "loop": true
+  },
+  "graze": {
+   "frames": 210,
+   "duration": 7.0,
+   "loop": true
+  },
+  "drink": {
+   "frames": 120,
+   "duration": 4.0,
+   "loop": true
+  },
+  "walk": {
+   "frames": 26,
+   "duration": 0.8666666666666667,
+   "loop": true,
+   "speed": 1.189,
+   "stride": 1.031
+  },
+  "trot": {
+   "frames": 16,
+   "duration": 0.5333333333333333,
+   "loop": true,
+   "speed": 3.234,
+   "stride": 1.725
+  },
+  "run": {
+   "frames": 15,
+   "duration": 0.5,
+   "loop": true,
+   "speed": 10.517,
+   "stride": 5.258
+  },
+  "alert": {
+   "frames": 150,
+   "duration": 5.0,
+   "loop": true
+  },
+  "lie": {
+   "frames": 180,
+   "duration": 6.0,
+   "loop": true
+  }
+ },
+ "species": "deer",
+ "sex": "doe",
+ "furMax": 0.035,
+ "mass": 55,
+ "shoulder": 0.86,
+ "antlers": false
+}

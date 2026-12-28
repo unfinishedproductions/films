@@ -1,0 +1,83 @@
+[
+{
+"name": "The first depot and the Pioneer",
+"year": 1851,
+"x": -3895,
+"y": 950,
+"z": 7,
+"yaw": 236,
+"pitch": -1
+},
+{
+"name": "The Galena line goes west along Kinzie Street",
+"year": 1851,
+"x": -4100,
+"y": 960,
+"z": 55,
+"yaw": 235,
+"pitch": -20
+},
+{
+"name": "Oak Ridge, first station in the woods",
+"year": 1851,
+"x": -27045,
+"y": -1172,
+"z": 8,
+"yaw": 268,
+"pitch": -3
+},
+{
+"name": "Trestle over the Des Plaines",
+"year": 1851,
+"x": -29877,
+"y": -1248,
+"z": 13,
+"yaw": 300,
+"pitch": -5
+},
+{
+"name": "Great Central depot and its yard",
+"year": 1858,
+"x": 1010,
+"y": -820,
+"z": 60,
+"yaw": 345,
+"pitch": -22
+},
+{
+"name": "Tracks on piles in the lake",
+"year": 1858,
+"x": 770,
+"y": -2300,
+"z": 16,
+"yaw": 195,
+"pitch": -14
+},
+{
+"name": "The lake shore line from the water",
+"year": 1858,
+"x": 690,
+"y": -3300,
+"z": 5,
+"yaw": 10,
+"pitch": 1
+},
+{
+"name": "Railroads among the houses of the west side",
+"year": 1870,
+"x": -2000,
+"y": 860,
+"z": 45,
+"yaw": 250,
+"pitch": -20
+},
+{
+"name": "Great Central depot, 1870",
+"year": 1870,
+"x": 700,
+"y": -1130,
+"z": 8,
+"yaw": 15,
+"pitch": 2
+}
+]

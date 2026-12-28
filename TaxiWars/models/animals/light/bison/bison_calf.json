@@ -1,0 +1,75 @@
+{
+ "name": "bison_calf",
+ "unit": "metre",
+ "nose": "+Z",
+ "clips": {
+  "idle": {
+   "frames": 150,
+   "duration": 5.0,
+   "loop": true
+  },
+  "alert": {
+   "frames": 90,
+   "duration": 3.0,
+   "loop": true
+  },
+  "graze": {
+   "frames": 180,
+   "duration": 6.0,
+   "loop": true
+  },
+  "drink": {
+   "frames": 120,
+   "duration": 4.0,
+   "loop": true
+  },
+  "walk": {
+   "frames": 32,
+   "duration": 1.0666666666666667,
+   "loop": true,
+   "speed": 0.774,
+   "stride": 0.826
+  },
+  "trot": {
+   "frames": 17,
+   "duration": 0.5666666666666667,
+   "loop": true,
+   "speed": 2.044,
+   "stride": 1.158
+  },
+  "run": {
+   "frames": 10,
+   "duration": 0.3333333333333333,
+   "loop": true,
+   "speed": 6.503,
+   "stride": 2.168
+  },
+  "lie": {
+   "frames": 150,
+   "duration": 5.0,
+   "loop": true
+  },
+  "wallow": {
+   "frames": 150,
+   "duration": 5.0,
+   "loop": true
+  },
+  "swim": {
+   "frames": 36,
+   "duration": 1.2,
+   "loop": true,
+   "speed": 0.81
+  },
+  "call": {
+   "frames": 45,
+   "duration": 1.5,
+   "loop": false
+  }
+ },
+ "furMax": 0.18,
+ "alphaTest": 0.42,
+ "gloss": 0.8,
+ "rootShade": 0.34,
+ "mass": 45,
+ "shoulder": 0.8
+}

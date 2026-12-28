@@ -1,0 +1,69 @@
+{
+ "name": "beaver",
+ "unit": "metre",
+ "nose": "+Z",
+ "clips": {
+  "idle": {
+   "frames": 120,
+   "duration": 4.0,
+   "loop": true
+  },
+  "graze": {
+   "frames": 120,
+   "duration": 4.0,
+   "loop": true
+  },
+  "drink": {
+   "frames": 90,
+   "duration": 3.0,
+   "loop": true
+  },
+  "gnaw": {
+   "frames": 150,
+   "duration": 5.0,
+   "loop": true
+  },
+  "alert": {
+   "frames": 120,
+   "duration": 4.0,
+   "loop": true
+  },
+  "walk": {
+   "frames": 19,
+   "duration": 0.6333333333333333,
+   "loop": true,
+   "speed": 0.55,
+   "stride": 0.348
+  },
+  "trot": {
+   "frames": 14,
+   "duration": 0.4666666666666667,
+   "loop": true,
+   "speed": 1.0,
+   "stride": 0.467
+  },
+  "run": {
+   "frames": 11,
+   "duration": 0.36666666666666664,
+   "loop": true,
+   "speed": 1.9,
+   "stride": 0.697
+  },
+  "swim": {
+   "frames": 36,
+   "duration": 1.2,
+   "loop": true,
+   "speed": 0.9
+  },
+  "slap": {
+   "frames": 40,
+   "duration": 1.3333333333333333,
+   "loop": false
+  }
+ },
+ "furMax": 0.034,
+ "mass": 20,
+ "shoulder": 0.3,
+ "waterline": 0.1,
+ "gloss": 0.7
+}

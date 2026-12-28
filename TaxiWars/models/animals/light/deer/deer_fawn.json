@@ -1,0 +1,59 @@
+{
+ "name": "deer_fawn",
+ "unit": "metre",
+ "nose": "+Z",
+ "clips": {
+  "idle": {
+   "frames": 180,
+   "duration": 6.0,
+   "loop": true
+  },
+  "graze": {
+   "frames": 210,
+   "duration": 7.0,
+   "loop": true
+  },
+  "drink": {
+   "frames": 120,
+   "duration": 4.0,
+   "loop": true
+  },
+  "walk": {
+   "frames": 20,
+   "duration": 0.6666666666666666,
+   "loop": true,
+   "speed": 0.935,
+   "stride": 0.624
+  },
+  "trot": {
+   "frames": 13,
+   "duration": 0.43333333333333335,
+   "loop": true,
+   "speed": 2.544,
+   "stride": 1.103
+  },
+  "run": {
+   "frames": 12,
+   "duration": 0.4,
+   "loop": true,
+   "speed": 8.474,
+   "stride": 3.39
+  },
+  "alert": {
+   "frames": 150,
+   "duration": 5.0,
+   "loop": true
+  },
+  "lie": {
+   "frames": 180,
+   "duration": 6.0,
+   "loop": true
+  }
+ },
+ "species": "deer",
+ "sex": "fawn",
+ "furMax": 0.035,
+ "mass": 18,
+ "shoulder": 0.53,
+ "antlers": false
+}

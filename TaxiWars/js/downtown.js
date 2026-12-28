@@ -1,0 +1,257 @@
+// Downtown in 1928: blocks, streets, river walls and bridges.
+import { mapFile, textureFile, modelFile } from './files.js';
+
+// Downtown Chicago in 1928 for the shared land. Built by pack.py from the photo map; the numbers in t/ and tex/ are its finished surfaces.
+// Ground, water, sky, light and plants belong to the page. See README.md.
+const FAC = /* glsl */`
+float cv(float d,float h,float e){return clamp((h-abs(d))/e+.5,0.,1.)*min(1.,2.*h/e+.15);}               // coverage of a thin line
+float bx(float x,float a,float b,float e){return clamp((x-a)/e+.5,0.,1.)*clamp((b-x)/e+.5,0.,1.);}
+float h1(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
+vec3 wallc(float sty,float s){if(sty>1.5)return sty>2.5?vec3(.42,.40,.37):vec3(.50,.47,.40);
+ if(sty<.5)return s<.34?vec3(.47,.27,.21):s<.6?vec3(.53,.33,.25):s<.78?vec3(.40,.24,.20):s<.9?vec3(.60,.47,.34):vec3(.44,.36,.31);
+ return s<.35?vec3(.78,.73,.63):s<.6?vec3(.70,.64,.53):s<.8?vec3(.66,.52,.38):vec3(.60,.42,.33);}
+vec3 facade(vec2 p,float L,float H,float cls,float sty,float seed,float nf,vec2 fe,vec3 vd,float near){
+ float s1=h1(vec2(seed,1.7)),s2=h1(vec2(seed,9.1)),s3=h1(vec2(seed,4.3)),s4=h1(vec2(seed,6.6));
+ float ex=max(fwidth(p.x),.004),ey=max(fwidth(p.y),.004);vec3 wc=wallc(sty,s1),trim=sty<.5?mix(vec3(.66,.60,.50),wc*1.12,step(.6,s2)):wc*1.09;
+ vec3 iron=vec3(.10,.095,.09);float gz=step(.5,sty)*step(sty,1.5)*step(.5,cls)*step(cls,1.5);if(gz>.5){wc=mix(vec3(.74,.67,.52),vec3(.66,.61,.52),s1);trim=vec3(.60,.55,.48);}
+ // masonry: coursing close up, slow weathering at any range
+ float br=(sty<.5||gz>.5)?.23:1.5;float cr=1.-smoothstep(br*.10,br*.34,ey);wc*=1.-.16*cr*step(.84,fract(p.y/br));wc*=.94+.10*h1(floor(vec2(p.x*(sty<.5?1.4:.35),p.y/br)))*cr+.05*h1(floor(p*vec2(.12,.07)))-.05*cr;
+ float rs=step(fe.x,-1.5);float g=rs>.5?3.2:nf>1.5?(cls<.5?15.5:13.):min(H-3.,14.),fh=rs>.5?(H-3.8)/nf:nf>1.5?(H-3.6-g)/(nf-1.):12.4;
+ float top=H-3.4;vec3 c=wc;
+ float up=step(g,p.y);
+ // window grid
+ float chi=step(.5,sty)*step(.55,s3)*step(cls,.5);float bw=chi>.5?17.:mix(8.6,11.8,s2);float nb=max(1.,floor(L/bw+.5)),b=L/nb;
+ float ix=floor(p.x/b),fx=(fract(p.x/b)-.5)*b;float iy=up>.5?floor((p.y-g)/fh):-1.;float fy=up>.5?p.y-g-iy*fh:p.y;
+ float hw=chi>.5?b*.385:cls>.5?1.75:b*mix(.19,.235,s4),y0=2.7,y1=up>.5?min(fh-1.9,y0+mix(6.2,7.4,s4)):0.;
+ float have=up*step(6.5,L)*step(p.y,top);if(cls>1.5)have*=step(nf>8.?.52:.76,h1(vec2(ix+seed,3.)))*step(.10,h1(vec2(ix+seed,iy)));if(nf<1.5&&rs<.5)have=0.;
+ float arch=(sty<.5&&s4>.52&&cls<.5)?1.15:0.;float yt=y1-arch*(fx/hw)*(fx/hw);
+ float w=bx(fx,-hw,hw,ex)*bx(fy,y0,yt,ey)*have;
+ float cov=have*(2.*hw/b)*((y1-y0)/fh);
+ if(w>.001){ // look into the opening: jamb, sill and head first, then sash and glass set back in the wall
+  float d=(sty<.5?.62:.85);vec2 q=vec2(fx,fy)+clamp(vd.xy/max(-vd.z,.12),-3.,3.)*d*near;
+  float inx=bx(q.x,-hw,hw,ex*1.5),iny=bx(q.y,y0,yt,ey*1.5);vec3 rev=wc*(q.y>yt?.42:q.y<y0?.95:.62);
+  float rr=h1(vec2(ix*3.1+seed,iy*7.7+2.)),sh=step(.35,rr)*(rr*.75)*(y1-y0);
+  vec3 gl=mix(vec3(.085,.095,.10),vec3(.30,.33,.34),.18+.35*clamp(vd.y*1.2+.3,0.,1.)*h1(vec2(iy,ix+seed)));
+  gl=mix(gl,vec3(.60,.56,.44)*(.75+.3*h1(vec2(ix,iy+seed))),bx(q.y,yt-sh,yt+1.,ey)*.85);
+  float fr=max(cv(q.y-(y0+y1)*.5,.13,ey),max(1.-bx(q.x,-hw+.2,hw-.2,ex),1.-bx(q.y,y0+.2,yt-.2,ey)));
+  if(chi>.5)fr=max(fr,max(cv(q.x-hw*.5,.17,ex),cv(q.x+hw*.5,.17,ex)));else if(s2>.5)fr=max(fr,cv(q.x,.08,ex));
+  vec3 fc=sty<.5?mix(vec3(.62,.58,.48),vec3(.20,.23,.19),step(.5,s3)):vec3(.28,.26,.22);gl=mix(gl,fc,fr*.9);
+  vec3 o=mix(rev,gl,inx*iny);c=mix(c,o,w);}
+ if(gz>.5&&nf>4.){float b4=mod(p.y-g,fh*4.);c=mix(c,trim*1.05,bx(b4,fh*4.-1.5,fh*4.-.1,ey)*up*step(p.y,top));c=mix(c,trim*.7,cv(b4-fh*4.+1.6,.12,ey)*up*step(p.y,top));}
+ // sill, lintel and the shadow they throw
+ float sill=bx(fx,-hw-.45,hw+.45,ex)*have;c=mix(c,trim,sill*bx(fy,y0-.55,y0,ey)*.9);c=mix(c,c*.72,sill*bx(fy,y0-1.0,y0-.55,ey));
+ c=mix(c,trim*.97,bx(fx,-hw-.3,hw+.3,ex)*have*bx(fy,arch>0.?yt:y1,(arch>0.?yt:y1)+.75,ey)*step(.3,s3)*.85);
+ if(cls>.5&&cls<1.5&&sty<.5&&s3<.45){float sx=abs(fx)-hw-.95;c=mix(c,vec3(.19,.22,.19),bx(sx,-.85,.85,ex)*bx(fy,y0,y1,ey)*have*.9);}  // iron shutters on alley walls
+ // piers on the tall 1920s fronts, belt course above the shops, panelled frieze under the cornice
+ if(sty>.5&&nf>9.&&cls<.5)c*=1.+.07*bx(abs(fx),b*.40,b*.5,ex)*up;
+ float belt=cv(p.y-g+.5,.55,ey)*step(1.5,nf)*step(cls,.5);c=mix(c,trim*1.03,belt);c=mix(c,c*.7,cv(p.y-g+1.4,.35,ey)*step(1.5,nf)*step(cls,.5));
+ if(nf>5.5&&cls<.5)c=mix(c,trim,cv(p.y-(H-3.6-fh)+.2,.35,ey)*.8);
+ // ground floor: shop fronts on streets, loading doors on alleys
+ if(rs<.5&&up<.5&&nf>1.5&&cls<1.5&&L>9.){float nb2=max(1.,floor(L/(cls<.5?18.:26.)+.5)),b2=L/nb2,i2=floor(p.x/b2),x2=(fract(p.x/b2)-.5)*b2,r2=h1(vec2(i2+seed,3.3)),hw2=b2*.5-1.15;
+  if(cls<.5){float in2=bx(x2,-hw2,hw2,ex);vec3 sg=mix(vec3(.13,.15,.13),vec3(.35,.12,.10),step(.6,r2));sg=mix(sg,vec3(.55,.48,.33),step(.85,r2));
+   vec3 gls=mix(vec3(.12,.125,.12),vec3(.40,.37,.29),.25+.45*h1(vec2(floor(p.x*.7),i2+seed))*smoothstep(1.,7.,p.y));
+   gls=mix(gls,vec3(.30,.27,.22),max(cv(p.y-8.6,.16,ey),max(cv(abs(x2)-hw2*.42,.12,ex),1.-bx(p.y,2.,11.,ey)*1.)*1.));
+   float door=bx(x2,-1.7,1.7,ex)*bx(p.y,0.,8.6,ey);gls=mix(gls,vec3(.10,.085,.07),door*.85);
+   vec3 sf=mix(gls,sg,bx(p.y,11.,13.7,ey));float lt=step(.45,h1(vec2(floor(p.x*1.15),i2*7.+seed)))*bx(p.y,11.9,12.9,ey)*(1.-smoothstep(.12,.5,ex));sf=mix(sf,vec3(.80,.74,.58),lt*.8);
+   c=mix(c,sf,in2*bx(p.y,.6,13.7,ey));}
+  else{float in2=bx(x2,-min(hw2,4.6),min(hw2,4.6),ex)*bx(p.y,.5,10.5,ey);c=mix(c,vec3(.17,.17,.15)*(1.-.25*cv(fract(x2)-.5,.06,ex)),in2*step(.25,r2)*.92);}}
+ if(rs<.5&&nf<1.5&&cls<1.5){float b3=L/max(1.,floor(L/16.+.5)),x3=(fract(p.x/b3)-.5)*b3;c=mix(c,vec3(.17,.17,.15),bx(x3,-b3*.33,b3*.33,ex)*bx(p.y,1.,min(9.5,H-4.),ey)*.85);}
+ // blind when the grid gets finer than the screen: same average tone, no shimmer
+ if(rs>.5&&cls<.5){float dx=p.x-L*(s3<.5?.76:.24);c=mix(c,trim,bx(dx,-2.9,2.9,ex)*bx(p.y,0.,11.6,ey));c=mix(c,vec3(.12,.09,.07),bx(dx,-1.7,1.7,ex)*bx(p.y,3.4,10.6,ey));}
+ vec3 avg=mix(wc,vec3(.21,.205,.19),cov);c=mix(c,avg,smoothstep(.16,.42,ex/b)*up*step(p.y,top));
+ // fire escape and balcony, painted flat; close by the real ironwork stands in front of it
+ if(fe.x>=0.&&p.y>g-1.){float du=p.x-fe.x,k=0.;float n_=floor((p.y-g)/fh),fq=p.y-g-n_*fh;if(p.y<top){k=max(cv(fq-2.1,.22,ey)*bx(du,-6.,6.,ex),max(cv(fq-5.0,.10,ey)*bx(du,-6.,6.,ex),cv(abs(du)-5.95,.09,ex)*bx(fq,2.1,5.,ey)));
+   float dir=mod(n_,2.)<.5?1.:-1.;k=max(k,cv((fq-2.1)-(dir*du+5.)/10.*fh*1.0,.30,ey+ex)*bx(du,-5.,5.,ex)*.85);k=max(k,.16*bx(fq,2.1,5.,ey)*bx(du,-6.,6.,ex));}
+   c=mix(c,iron,k*.95);}
+ if(fe.y>.5){float n_=floor((p.y-g)/fh);if(n_==1.||n_==nf-3.){float m=1.-step(.5,mod(ix+.5*mod(nb,2.)+.25,3.)-1.0)*0.;float on=step(abs(mod(ix-floor(nb*.5),3.)),.1);c=mix(c,trim*1.05,on*bx(fx,-hw-1.,hw+1.,ex)*bx(fy,1.6,2.3,ey)*1.);c=mix(c,c*.55,on*bx(fx,-hw-1.,hw+1.,ex)*bx(fy,.9,1.6,ey));}}
+ return c;}
+vec3 solid(float k,vec3 p){float e=max(fwidth(p.y),.01);if(k<10.5)return vec3(.66,.61,.52);if(k<11.5)return vec3(.36,.29,.22)*(1.-.3*cv(fract((p.x+p.z)*.8)-.5,.08,e*2.));if(k<12.5)return vec3(.20,.20,.19);if(k<13.5)return vec3(.47,.31,.25);if(k<14.5)return vec3(.27,.26,.24);if(k<15.5)return vec3(.56,.52,.44);return vec3(.45,.46,.43)*(1.-.12*cv(fract(p.y*.8)-.5,.1,e*2.));}`;
+// under a deck: x daylight through the openings, y lamplight, z height of the deck, w how far below it we are
+const DECK = /* glsl */`uniform sampler2D lm,nz;varying vec3 wp;varying vec4 cc;
+vec4 lz(vec3 p){vec2 q=vec2((p.x+3200.)/3680.,(-p.z+340.)/2320.);if(q.x<=.002||q.x>=.998||q.y<=.002||q.y>=.998)return vec4(1.,0.,0.,0.);float v=clamp(q.y,.001,.999)/3.;float z=texture2D(lm,vec2(q.x,v+.66667)).r*48.;return vec4(texture2D(lm,vec2(q.x,v)).r,texture2D(lm,vec2(q.x,v+.33333)).r,z,step(12.,z)*smoothstep(.25,1.9,z-p.y));}
+float soot(vec3 p,float d){float a=texture2D(nz,p.xz*.0043+p.y*.0021).r,b=texture2D(nz,vec2((p.x+p.z)*.021,p.y*.0032)).g,c=texture2D(nz,vec2((p.x-p.z)*.047,p.y*.041)).b;return 1.+.20*(a-.5)+(.22*(b-.5)+.20*(c-.5))*exp(-d/700.);}
+float hs(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}
+vec3 lin(vec3 c){return pow(clamp(c,0.,1.),vec3(2.2));}
+`;
+// landmark towers by the river: q.x along the wall, q.y its length, q.z which tower. Up close 1..7 get their own windows, counted on their photographed walls; 9 keeps the photo with firmer edges
+const TOWER = /* glsl */`float bic(vec2 u){vec2 S=vec2(textureSize(a,0)),p=u*S-.5,f=fract(p);p-=f;vec2 A=f*f,B=A*f,w0=(1.-3.*f+3.*A-B)/6.,w1=(4.-6.*A+3.*B)/6.,w3=B/6.,w2=1.-w0-w1-w3,s0=w0+w1,s1=w2+w3,p0=(p-.5+w1/s0)/S,p1=(p+1.5+w3/s1)/S;return s0.y*(s0.x*textureLod(a,p0,0.).r+s1.x*textureLod(a,vec2(p1.x,p0.y),0.).r)+s1.y*(s0.x*textureLod(a,vec2(p0.x,p1.y),0.).r+s1.x*textureLod(a,p1,0.).r);}
+float bx(float d,float h,float e){return clamp((h-abs(d))/max(e,.02)+.5,0.,1.);}
+float hw(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}
+float crisp(float t,vec2 u,float d){float n=1.-smoothstep(260.,700.,d);if(n<.01)return t;float s=bic(u),b=textureLod(a,u,3.2).r,e=s-b,w=max(.02,fwidth(e)*.9);return mix(t,mix(min(s,b-.05)*.80,max(s,b*.98),smoothstep(-w,w,e+.012)),n*.7);}
+float tower(float t,vec2 u,vec3 q,float z,float d){int I=int(q.z+.5);if(I<1)return t;if(I>8)return crisp(t,u,d);float n=1.-smoothstep(300.,900.,d);if(n<.01)return t;
+float B=16.6,N=2.,ww=5.,wh=7.2,fh=12.,c0=222.,lo=85.,hi=236.,sd=.80,pd=.10,ba=.56,gp=6.6;
+if(I==2){B=14.6;N=3.;ww=2.9;wh=7.;fh=11.7;c0=236.;lo=62.;hi=462.;sd=.96;pd=.05;ba=.64;gp=4.;}
+if(I==3){B=16.;N=3.;ww=3.7;wh=6.8;fh=11.2;c0=312.;lo=112.;hi=345.;sd=.90;pd=.06;ba=.60;gp=4.9;}
+if(I==4){B=8.1;N=1.;ww=4.1;wh=6.6;fh=10.9;c0=240.;lo=92.;hi=272.;sd=.90;pd=.06;ba=.60;gp=0.;}
+if(I==5){B=14.2;N=2.;ww=4.3;wh=7.8;fh=12.4;c0=259.;lo=92.;hi=344.;sd=.66;pd=.16;ba=.50;gp=5.1;}
+if(I==6){B=8.3;N=1.;ww=3.8;wh=6.;fh=11.6;c0=123.;lo=20.;hi=462.;sd=1.;pd=0.;ba=.66;gp=0.;if(z>137.&&z<176.)return crisp(t,u,d);}
+if(I==7){B=8.9;N=1.;ww=4.3;wh=6.4;fh=10.35;c0=217.;lo=88.;hi=290.;sd=.94;pd=.04;ba=.56;gp=0.;}
+if(z>hi)return crisp(t,u,d);
+float ex=fwidth(q.x),ez=fwidth(z),nb=max(1.,floor(q.y/B+.5)),b=q.y/nb,i=floor(q.x/b),x=q.x-(i+.5)*b,b0=mix(ba,textureLod(a,u,5.).r*1.12,.45),o=max(b0,.34);
+o*=1.+.05*(hw(floor(vec2(q.x/2.6+.5*mod(floor(z/1.3),2.),z/1.3)))-.5)*(1.-smoothstep(60.,260.,d));o*=1.-.10*(1.-bx(fract(z/1.3)-.5,.47,ez/1.3))*(1.-smoothstep(.05,.35,ez));
+if(z>lo){float zz=z-c0+fh*.5,f=floor(zz/fh),y=zz-(f+.5)*fh,W=0.,S=0.,k=0.,xw=0.;for(float j=0.;j<N;j++){float m=x-(j-(N-1.)*.5)*gp,e=bx(m,ww*.5*min(1.,b/B),ex);if(e>W){W=e;xw=m;k=j;}}
+float in_=bx(x,b*.5-2.,ex);if(N>1.)o=mix(o*(1.+pd),o*sd,in_*(1.-0.));if(N>1.){for(float j=0.;j<N-1.;j++){float m=x-(j-(N-2.)*.5)*gp;o*=1.+.16*bx(m,.55,ex);}}
+o*=1.-.22*bx(x+b*.5-2.35,.35,ex)*step(1.5,N);W*=step(lo,c0+(f-.5)*fh);float V=bx(y,wh*.5,ez),r=hw(vec2(i*7.+k+q.y,f)),g=.13+.10*r+.06*(y/wh);float bl=step(.45,fract(r*7.3));g=mix(g,.42+.16*fract(r*3.7),bl*bx(y-wh*.5,wh*(.18+.55*fract(r*5.1)),ez));
+g=mix(g,.36,max(bx(y,.16,ez),bx(abs(xw)-ww*.5,.18,ex)));g*=1.-.45*max(bx(y-wh*.5,.55,ez),bx(xw+ww*.5,.4,ex));o*=1.+.20*W*bx(y+wh*.5+.45,.4,ez)-.18*W*bx(y+wh*.5+1.15,.35,ez);W*=step(lo,c0+(f-.5)*fh)*step(c0+(f+.5)*fh,hi+3.);o=mix(o,g,W*V);
+o*=1.+.14*bx(z-lo-2.,1.4,ez)-.20*bx(z-lo+.3,.9,ez);}
+else{float s=16.;nb=max(1.,floor(q.y/s+.5));b=q.y/nb;i=floor(q.x/b);x=q.x-(i+.5)*b;float top=lo-9.,W=bx(x,b*.33,ex);for(float j=0.;j<8.;j++){float a0=j<.5?16.:34.+(j-1.)*15.,a1=j<.5?30.:a0+11.;if(a1>top)break;float y=z-(a0+a1)*.5,h=(a1-a0)*.5,r=hw(vec2(i+q.y,j+91.)),g=.13+.10*r;g=mix(g,.38,max(max(bx(abs(x)-b*.11,.2,ex),bx(y-h*.35,.2,ez)),bx(abs(x)-b*.33,.25,ex)));g*=1.-.4*bx(y-h,.7,ez);o=mix(o,g,W*bx(y,h,ez));}o*=1.-.16*bx(z-32.,.8,ez)+.10*bx(z-33.6,.8,ez);}
+return mix(t,o,n);}`;
+// each returns the painted colour (as on a photograph) of one kind of surface; g is the way it faces, d how far off it is
+const KIND = {
+  F: { at: { fa: [4, 'Int16', 8], fb: [4, 'Int16', 16], fc: [4, 'Int16', 24], fe: [4, 'Int16', 32] }, head: FAC + 'uniform sampler2D a,c,a2,c2;varying vec4 A,C;flat varying vec4 B,F;', vary: 'attribute vec4 fa,fb,fc,fe;varying vec4 A,C;flat varying vec4 B,F;',
+    set: 'A=fa/8.;B=fb/64.;C=vec4(fc.xy/32767.,fc.z/64.,fc.w/32767.);F=vec4(fe.x/32767.,fe.yz/8.,0.);',
+    col: `float cls=floor(B.x+.5);vec2 N=vec2(C.w,F.x);if(cls<8.5)g=vec3(N.x,0.,-N.y);bool in_=false;if(dot(g,v)<0.){g=-g;in_=cls<8.5;}float near=1.-smoothstep(420.,900.,d);
+if(cls<8.5){vec3 t=vec3(-N.y,0.,-N.x),vd=vec3(dot(-v/d,t),-v.y/d,dot(-v/d,g));col=in_?wallc(B.y,.5)*.8:facade(A.xy,A.z,A.w,cls,floor(B.y+.5),B.z,floor(B.w+.5),F.yz,vd,near);col*=.84+.16*smoothstep(0.,26.,A.y);}
+else if(cls<9.5){float n=hs(floor(w.xz*.7)),k=exp(-d/300.),e=max(fwidth(w.x),fwidth(w.z));col=vec3(.33,.31,.285)*(1.+.22*(B.z*2.-1.))*(.96+.09*n*k);col*=1.-.18*cv(fract(w.x/19.)-.5,.012,e/19.)-.10*cv(fract(w.z/31.)-.5,.008,e/31.);}
+else col=solid(cls,w);
+if(C.x>=0.){bool s2=C.z>.5,wl=cls<8.5;float ph=s2?texture2D(a2,C.xy).r:texture2D(a,C.xy).r,av=s2?textureLod(a2,C.xy,5.).r:textureLod(a,C.xy,5.).r,lf=s2?textureLod(a2,C.xy,3.).r:textureLod(a,C.xy,3.).r,k=C.z>1.5?smoothstep(160.,520.,d)*.95:smoothstep(520.,1500.,d)*.9,ct=floor((C.z>.5?texture2D(c2,C.xy).r:texture2D(c,C.xy).r)*255./20.+.5);if(ct>.5&&wl){ph=min(1.,ph*clamp(.42/max(av,.05),1.,2.4));col*=mix(1.,clamp(lf/max(av,.05),.72,1.25),.6);} // the camera's shade is lifted, and near by the photo only stains the drawn wall
+if(ct>.5)col=mix(col,wallc(B.y,.45)*(.24+1.18*ph)*1.25,cls<8.5?k:.35+.55*k);}` },
+  P: { at: { pu: [2, 'Uint16', 8, 1], pc: [4, 'Uint8', 12] }, head: 'uniform sampler2D a,gu,gl;varying vec2 u;varying vec4 q;', vary: 'attribute vec2 pu;attribute vec4 pc;varying vec2 u;varying vec4 q;', set: 'u=pu;q=vec4(pc.rgb/255.,pc.a);',
+    col: `float k=floor(q.w+.5),t=texture2D(a,u).r;bool under=g.y<-.5;if(k>5.5)t=mix(.36*(.93+.10*hs(floor(w.xz*.7))),t,smoothstep(350.,1500.,d)*.85);
+else if(g.y>.6&&k>1.5){vec2 gp=vec2((w.x+3140.)/4240.,(-w.z+320.)/2280.);bool low=k>3.5||(k<2.5&&w.y<30.);float gt=low?texture2D(gl,gp).r:texture2D(gu,gp).r;gt*=.97+.06*hs(floor(w.xz*3.));if(k>4.5||(k<3.5&&w.y>30.))gt*=1.-.10*exp(-d/160.)*max(step(.985,fract(w.x/5.)),step(.985,fract(w.z/5.)))*step(.5,gt);t=low?gt:mix(gt,t,smoothstep(160.,620.,d)*.9);}
+col=under?vec3(.30):q.rgb*(.24+1.18*t);` },
+  C: { at: { cq: [2, 'Int16', 8], cr: [4, 'Uint8', 12] }, head: 'uniform highp sampler2DArray ma;uniform sampler2D gp;varying vec2 q;varying vec4 b;', vary: 'attribute vec2 cq;attribute vec4 cr;varying vec2 q;varying vec4 b;',
+    set: 'q=cq/16.;b=vec4(cr.rgb/255.,cr.a);', bias: 'float kb=cr.a;if(kb>29.5){float s_=kb>39.5&&kb<40.5?.57:1.,W_=gl_Position.w;gl_Position.z-=s_*min(.00028*W_,-projectionMatrix[3][2]*min(9.,.6+W_*.004)/W_);}',
+    fn: `float cvr(float d,float h,float e){return clamp((h-abs(d))/e+.5,0.,1.);}float ln(float d,float a){float e=fwidth(d);return clamp((a-abs(d))/max(e,.01)+.5,0.,1.)*min(1.,2.*a/max(e,.01));}
+vec3 dt(vec3 p,vec3 g,float L,float s,float d){float n=1.-smoothstep(70.,320.,d);vec2 u=abs(g.y)>.6?p.xz:abs(g.x)>abs(g.z)?p.zy:p.xy;vec3 a=L<.5?vec3(.50,.36,.29):L<2.5?vec3(.70,.67,.60):L<3.5?vec3(.55,.53,.49):vec3(.55,.53,.47);return mix(vec3(1.),texture(ma,vec3(u/s,L)).rgb/a,n*.85);}
+vec3 road(float x,float s,float k,vec3 w,float D){float near=exp(-D/260.),n=hs(floor(w.xz*2.2));vec3 o;if(k>4.5&&k<5.5){o=vec3(.56,.53,.47)*(.96+.06*n*near);return mix(o,vec3(.22),ln(x,.35)*.6);}if(k>5.5){o=vec3(.50,.45,.36)*(.92+.12*n*near);return o*(1.-.18*ln(abs(x)-3.4,1.4));}
+vec2 c=vec2(x,s)*vec2(1.6,.8);c.x+=.5*mod(floor(c.y),2.);float j=max(step(.90,fract(c.x)),step(.90,fract(c.y)))*(1.-smoothstep(.15,.6,fwidth(x)));o=(k<3.5?vec3(.30,.285,.255):vec3(.33,.315,.285))*(.92+.14*hs(floor(c))*near)*(1.-.25*j);o*=1.-.13*ln(abs(x)-(k<3.5?12.:8.),2.2);
+if(k<3.5)o=mix(o,vec3(.60,.58,.54),max(ln(abs(abs(x)-5.2)-2.35,.15+.0002*D),0.)*(1.-smoothstep(500.,2600.,D)));return mix(o,vec3(.46,.43,.37),ln(abs(x)-(k<2.5?22.6:k<3.5?18.6:15.6),.5));}`,
+    col: `float k=floor(b.w+.5);if(k<19.5){vec3 dd=(k==5.||k==1.||k==7.)?vec3(1.):dt(w,g,k==3.||k==9.?3.:k==2.||k==4.||k==10.?5.:k==6.?0.:2.,k==3.||k==9.?20.:k==6.?12.:8.,d);if(k==2.)dd=mix(vec3(1.),dd,.6);col=b.rgb*dd*1.02;}
+else if(k<29.5){float cr=(1.-smoothstep(.15,.6,fwidth(w.y)))*step(abs(g.y),.4)*step(b.g,b.r);col=b.rgb*(1.-.10*cr*step(.86,fract(w.y/1.5)));}
+else if(k<30.5){float ex=max(fwidth(q.x),.01),ey=max(fwidth(q.y),.01);col=vec3(.34,.31,.27)*(.9+.2*hs(floor(w.xz*2.5))*exp(-d/140.));float tie=cvr(fract(q.y/1.9)-.5,.2,ey/1.9)*cvr(q.x,4.1,ex);col=mix(col,vec3(.17,.135,.105),mix(tie,.42*cvr(q.x,4.1,ex),smoothstep(.35,.9,ey))*.9);float hw=max(.13,.42*ex);col=mix(col,vec3(.55,.53,.49),max(cvr(q.x-2.35,hw,ex),cvr(q.x+2.35,hw,ex))*(ex<.3?.25:.8)*(1.-smoothstep(3.,9.,ex)*.55));}
+else if(k<32.5)col=k>31.5?vec3(.20,.16,.13):vec3(.50,.49,.46);
+else if(k<40.5){float e=max(fwidth(q.x),fwidth(q.y));col=vec3(.60,.565,.49)*(.95+.10*hs(floor(q/5.))*exp(-d/260.));col*=1.-.30*(1.-smoothstep(.1,.9,e))*max(step(.975,fract(q.y/5.)),step(.975,fract(abs(q.x)/5.)));}
+else if(k<41.5)col=road(q.x,q.y,floor(b.r*255.+.5),w,d);
+else if(k<42.5){float a=abs(q.x)-7.,e=fwidth(q.y);col=vec3(.34,.31,.27);col=mix(col,vec3(.18,.14,.11),step(abs(a),4.2)*mix(step(.5,fract(q.y/2.)),.5,smoothstep(.4,1.2,e))*.9);col=mix(col,vec3(.55,.53,.49),ln(abs(a)-2.35,.16+.00022*d));}
+else if(k<50.5){float t=texture2D(gp,vec2((w.x-380.)/2140.,(-2900.+w.z)/3800.)).r,lawn=1.-smoothstep(.46,.60,t+.10*(texture2D(nz,w.xz*.031).g-.5));if(lawn>.5&&w.y<17.5)discard;col=vec3(1.06,1.,.88)*t*(.95+.08*hs(floor(w.xz*1.4))*exp(-d/240.));}
+else if(k<51.5)col=vec3(.275,.25,.215)*(.88+.24*hs(floor(w.xz*1.4))*exp(-d/240.));
+else{float j=step(.93,fract(w.y/3.))*(1.-smoothstep(.3,1.2,fwidth(w.y)));col=vec3(.55,.52,.46)*(1.-.16*j);}` },
+  L: { at: { lu: [4, 'Int16', 8], lt: [4, 'Uint8', 16], lx: [4, 'Uint8', 20] }, head: 'uniform highp sampler2DArray ma;uniform sampler2D li;varying vec2 q;varying vec3 T;varying vec4 e;', vary: 'attribute vec4 lu,lt,lx;varying vec2 q;varying vec3 T;varying vec4 e;',
+    set: 'q=lu.xy/(lt.a>6.5&&lt.a<7.5?16000.:200.);e=vec4(lu.z/32.,lu.w/8.,lt.a,lx.x);T=lt.rgb/255.*1.275;',
+    col: `int L=int(e.z+.5);float sd=e.y*.137,up=w.y-e.x;if(L==8)col=vec3(1.);else if(L==7){col=texture2D(li,q).rgb;if(col.g>.75&&col.r<.42&&col.b<.42)discard;col.g=min(col.g,max(col.r,col.b)+.10);}
+else{vec2 qq=L==4?vec2(w.x,-w.z)/11.:q+vec2(sd,sd*1.7);vec4 t=texture(ma,vec3(qq,float(L)));col=t.rgb*T;if(L==2&&e.w>.5){vec2 s=vec2(q.x*8.,q.y*8.);float r=floor(s.y/2.),x=s.x+mod(r,2.)*2.+.3*fract(sin(r*12.9+sd)*4375.);vec2 z=vec2(abs(fract(x/4.)-.5)*4.,abs(fract(s.y/2.)-.5)*2.);col*=.95+.11*hs(vec2(floor(x/4.),r)+sd);col*=1.-.55*max(smoothstep(1.955,1.985,z.x),smoothstep(.955,.985,z.y))*(1.-smoothstep(120.,400.,d));}}
+if(abs(g.y)<.5){vec2 hp=vec2(abs(g.x)>abs(g.z)?w.z:w.x,w.y);vec4 n=texture2D(nz,hp*vec2(.019,.023)+.37),s=texture2D(nz,vec2(hp.x*.11,hp.y*.007)+.11);col=mix(col,vec3(.13,.115,.10),clamp(smoothstep(2.6+2.4*n.r,0.,up)*.6,0.,.62));col*=(1.-.30*smoothstep(.52,.78,s.g*.72+n.b*.34))*(.86+.27*n.r);}else if(L!=8)col*=.84+.30*texture2D(nz,w.xz*.021).g;` },
+  T: { at: { tu: [2, 'Int16', 8], tc: [4, 'Uint8', 12] }, head: 'uniform sampler2D ms;uniform vec4 rc[24];varying vec2 q;varying vec3 b;flat varying float id;', vary: 'attribute vec2 tu;attribute vec4 tc;varying vec2 q;varying vec3 b;flat varying float id;', set: 'q=tu/1700.;b=tc.rgb/127.5;id=tc.a;',
+    col: `col=b;if(id<254.){vec4 r=rc[int(id+.5)];bool rep=id>19.5||id==2.;vec2 z=rep?fract(q):clamp(q,0.,1.);col*=textureGrad(ms,r.xy+z*r.zw,dFdx(q)*r.zw,dFdy(q)*r.zw).rgb;}` },
+};
+// lite: lighter stonework near by, small trim only within `trim`, and the full lower level only from below the street
+const LEVEL = [{ lite: true, trim: 1300, near: 260, far: 7000, tex: 512, sheet: .5, lamps: 60, jobs: 1 }, { near: 1100, far: 9000, tex: 1024, sheet: 1, lamps: 260, jobs: 2 }, { near: 2000, far: 14000, tex: 1024, sheet: 1, lamps: 700, jobs: 3 }];
+
+const span = [1900, 1931];
+async function mount({ THREE, renderer, scene, quality = 1, phone = false, rail = true, replaced = [], year = 1928 }) {
+  
+  const cfg = { ...LEVEL[quality] }; if (phone) Object.assign(cfg, { lite: true, trim: 900, near: 120, far: 4000, tex: 384, sheet: .35, lamps: 40, jobs: 1 });
+  const get = async f => { const r = await fetch(f); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r; }, index = await (await get(mapFile('downtown/index.json'))).json(), group = new THREE.Group(); group.name = 'downtown'; scene.add(group);
+  let dead = false; const stats = { triangles: 0, calls: 0, mb: 0, tiles: 0 }, trash = [];
+  /* ---------- pictures ---------- */
+  const picture = async (f, o = {}) => createImageBitmap(await (await get(textureFile('downtown/' + f))).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...o });
+  const dot = (v, fmt = THREE.RedFormat) => { const t = new THREE.DataTexture(new Uint8Array(fmt === THREE.RedFormat ? [v] : [v, v, v, 255]), 1, 1, fmt); t.needsUpdate = true; return t; };
+  const slot = (v, fmt) => ({ value: dot(v, fmt) });
+  const fill = (u, f, { grey = true, near = false, wrap = false, scale = 1, w = 0, h = 0 } = {}) => () => picture(f, scale < 1 ? { resizeWidth: Math.round(w * scale), resizeHeight: Math.round(h * scale), resizeQuality: 'high' } : {}).then(im => { if (dead) return im.close();
+    const t = new THREE.Texture(im); t.flipY = false; t.format = grey ? THREE.RedFormat : THREE.RGBAFormat; t.colorSpace = THREE.NoColorSpace; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; if (near) { t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; } else t.anisotropy = 4;
+    t.needsUpdate = true; stats.mb += im.width * im.height * (grey ? 1 : 4) * (near ? 1 : 1.33) / 1e6; t.onUpdate = () => { t.onUpdate = null; im.close(); }; renderer.initTexture(t); u.value.dispose(); u.value = t; trash.push(t); });
+  const U = { a: slot(128), c: slot(0), a2: slot(128), c2: slot(0), gu: slot(110), gl: slot(110), lm: slot(0), nz: { value: noise(THREE) }, gp: slot(0), li: slot(90, THREE.RGBAFormat), ms: slot(150, THREE.RGBAFormat), ma: { value: null }, rc: { value: index.models.rects.map(r => new THREE.Vector4(r[0] / index.models.size[0], r[1] / index.models.size[1], r[2] / index.models.size[0], r[3] / index.models.size[1])) } };
+  while (U.rc.value.length < 24) U.rc.value.push(new THREE.Vector4()); trash.push(U.nz.value);
+  { const t = new THREE.DataArrayTexture(new Uint8Array([150, 130, 110, 255, 210, 208, 200, 255, 186, 178, 160, 255, 150, 146, 136, 255, 104, 100, 96, 255, 146, 142, 126, 255, 118, 98, 74, 255]), 1, 1, 7); t.needsUpdate = true; U.ma.value = t; }
+  const stone = async () => { const im = await picture('stone.webp'); if (dead) return; const N = cfg.tex, c = document.createElement('canvas'), o = new Uint8Array(N * N * 4 * 7); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); for (let l = 0; l < 7; l++) { g.drawImage(im, 0, l * 1024, 1024, 1024, 0, 0, N, N); o.set(g.getImageData(0, 0, N, N).data, l * N * N * 4); await new Promise(r => setTimeout(r)); } im.close();
+    const t = new THREE.DataArrayTexture(o, N, N, 7); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.onUpdate = () => { t.onUpdate = null; t.image.data = null; }; stats.mb += N * N * 28 * 1.33 / 1e6; U.ma.value.dispose(); U.ma.value = t; trash.push(t); };
+  const M_ = index.models.size, pictures = [fill(U.lm, 'light.webp'), fill(U.a, 'atlas.webp', phone ? { scale: .5, w: 4096, h: 3968 } : {}), fill(U.c, 'count.png', { near: true }), fill(U.a2, 'atlas2.webp', phone ? { scale: .5, w: 4096, h: 2176 } : {}), fill(U.c2, 'count2.png', { near: true }), fill(U.gu, 'gup.webp', { scale: .5, w: 4028, h: 2166 }), fill(U.gl, 'glo.webp', { scale: .5, w: 4028, h: 2166 }), fill(U.gp, 'park.webp'), stone, fill(U.ms, 'models.webp', { grey: false, scale: cfg.sheet, w: M_[0], h: M_[1] }), fill(U.li, 'doors.webp', { grey: false, scale: cfg.sheet, w: 2048, h: 2880 })];
+  // pictures of ground that was made later wait until the year is there: Wacker Drive and the avenue bridge (gup, glo), the park
+  const since = [0, 0, 0, 0, 0, 1920, 1920, 1904, 0, 0, 0], got = []; let line = Promise.resolve();
+  const fetchPictures = y => pictures.forEach((p, i) => { if (got[i] || y < since[i]) return; got[i] = 1; line = line.then(() => dead ? 0 : p()).catch(e => console.warn('downtown picture:', e.message)); }); fetchPictures(year);
+  /* ---------- surfaces: the page's own light on the photo map's colours ---------- */
+  KIND.B ||= { at: { ...KIND.P.at, tw: [4, 'Int16', 16] }, head: KIND.P.head + 'varying vec3 tq;' + TOWER, vary: KIND.P.vary + 'attribute vec4 tw;varying vec3 tq;', set: KIND.P.set + 'tq=vec3(tw.xy/8.,tw.z);', col: 'float t=texture2D(a,u).r;if(abs(g.y)<.5)t=tower(t,u,tq,w.y,d);col=g.y<-.5?vec3(.30):q.rgb*(.24+1.18*t);' };
+  KIND.A = KIND.F; // A: the houses of 1900 that later buildings replaced
+  const mats = {}; for (const k in KIND) { const K = KIND[k], m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true }); m.name = 'downtown ' + k; m.customProgramCacheKey = () => 'downtown' + k;
+    m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
+      s.vertexShader = K.vary + 'varying vec3 wp;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n#ifdef USE_INSTANCING\nwp=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;\n#else\nwp=(modelMatrix*vec4(transformed,1.)).xyz;\n#endif\n${K.set}${K.bias || ''}`);
+      s.fragmentShader = (DECK.replace('varying vec4 cc;', '') + K.head + (K.fn || '') + '\n' + s.fragmentShader).replace('#include <map_fragment>', `{vec3 w=wp,v=cameraPosition-w,g=normalize(cross(dFdx(w),dFdy(w))),col=vec3(.5);float d=length(v);if(dot(g,v)<0.)g=-g;${K.col}\ndiffuseColor.rgb=lin(col*soot(w,d));}`)
+        .replace('#include <opaque_fragment>', `{\n#if NUM_DIR_LIGHTS>0\nvec3 N_=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(N_,cameraPosition-wp)<0.)N_=-N_;outgoingLight+=diffuseColor.rgb*directionalLights[0].color*.045*smoothstep(-.3,-.9,N_.y); // daylight thrown back up from water and paving\n#endif\nvec4 Z=lz(wp);if(Z.w>.01){vec3 day=min(outgoingLight,diffuseColor.rgb*(vec3(.80,.90,1.)*Z.x*.75+.03)),E=vec3(1.25,.95,.62)*Z.y*mix(.45,1.,smoothstep(1.,8.,Z.z-wp.y))*.8;outgoingLight=mix(outgoingLight,day+diffuseColor.rgb*E,Z.w);}}\n#include <opaque_fragment>`); };
+    mats[k] = m; trash.push(m); }
+  mats.Q = mats.P;mats.H = mats.N = mats.D = mats.U = mats.W = mats.X = mats.Y = mats.C; KIND.H = KIND.N = KIND.D = KIND.U = KIND.W = KIND.X = KIND.Y = KIND.C; KIND.Q = KIND.P; mats.M = mats.V = mats.J = mats.L; KIND.M = KIND.V = KIND.J = KIND.L;
+  /* ---------- tiles ---------- */
+  let old = null; // the squares of before 1928 lie one after another in one file; at = [start, length]
+  const unzip = async (f, at) => { let s; if (at) { old ||= get(f).then(r => r.blob()).catch(e => { old = null; throw e; }); s = (await old).slice(at[0], at[0] + at[1]).stream(); } else s = (await get(f)).body; return new Uint8Array(await new Response(s.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
+  const TY = { Int16: Int16Array, Uint16: Uint16Array, Uint8: Uint8Array };
+  const geometry = (K, u8, off, n, S) => { const g = new THREE.BufferGeometry(), B = {}; const buf = u8.buffer.slice(u8.byteOffset + off, u8.byteOffset + off + n * S), of = T => B[T] || (B[T] = new THREE.InterleavedBuffer(new TY[T](buf), S / TY[T].BYTES_PER_ELEMENT));
+    const raw = new Uint16Array(buf), P = new THREE.InterleavedBuffer(raw, S / 2); B.Uint16 = P; g.setAttribute('position', new THREE.InterleavedBufferAttribute(P, 3, 0, true)); for (const a in K.at) { const [c, T, o, nm] = K.at[a]; g.setAttribute(a, new THREE.InterleavedBufferAttribute(of(T), c, o / TY[T].BYTES_PER_ELEMENT, !!nm)); } return g; };
+  const STRIDE = { A: 40, B: 24, Q: 16, W: 16, X: 16, Y: 16, F: 40, P: 16, C: 16, H: 16, N: 16, D: 16, U: 16, L: 24, M: 24, V: 24, J: 24, T: 16 };
+  const tiles = index.tiles.map(t => { const c = [(t.o[0] + t.m[0]) / 2, (t.o[1] + t.m[1]) / 2]; return { ...t, c, on: 0, g: null, tri: t.p.reduce((s, p) => s + p[2] / 3, 0) }; }), cell = l => l === 1 ? 800 : 1600;
+  for (const t of tiles) { const S = cell(t.l), [i, j] = t.q; t.b = [i * S, j * S, i * S + S, j * S + S]; }
+  const far = tiles.filter(t => t.l === 2), nearT = tiles.filter(t => t.l === 1);
+  /* ---------- old buildings that a newer model replaces ---------- */
+  // replaced: [{ outline: [[x, y], ...], ground: 14 }, ...] in feet. Everything of mine that stands inside an outline goes, and trim that hangs up to 8 ft over its edge; paving stays.
+  let OUT = []; const setOut = list => { OUT = list.map(r => ({ P: r.outline, g: r.ground ?? 14, y: r.from ?? 1e9, b: [Math.min(...r.outline.map(p => p[0])) - 8, Math.min(...r.outline.map(p => p[1])) - 8, Math.max(...r.outline.map(p => p[0])) + 8, Math.max(...r.outline.map(p => p[1])) + 8] })); }, hits = (t, r) => r.b[0] < t.b[2] && r.b[2] > t.b[0] && r.b[1] < t.b[3] && r.b[3] > t.b[1]; setOut(replaced);
+  const edge = (P, x, y) => { let d = 1e9, i = false; for (let a = 0, b = P.length - 1; a < P.length; b = a++) { const [x0, y0] = P[a], [x1, y1] = P[b], u = x1 - x0, v = y1 - y0, k = Math.max(0, Math.min(1, ((x - x0) * u + (y - y0) * v) / (u * u + v * v || 1))); d = Math.min(d, Math.hypot(x - x0 - k * u, y - y0 - k * v)); if ((y0 > y) !== (y1 > y) && x < x0 + (y - y0) / v * u) i = !i; } return i ? -d : d; }; // feet outside the outline, less than 0 inside
+  // a tall wall of the old copy can stand up to 2 ft outside the newer outline (Wrigley, Mather)
+  // things that stand out over the sidewalk: trim up to 9 ft, the cornice of a house front (class F, A) up to 5 ft
+  const over = (r, k, d, tall, X, Y) => { const w = 'HNDUTM'.includes(k) ? 9 : 'FA'.includes(k) && tall < 9 ? 5 : 0; return d < w - .7 && X.every((q, j) => edge(r.P, q, Y[j]) < w); };
+  const cut = (t, k, raw, S, I) => { const R = OUT.filter(r => hits(t, r) && (k !== 'A' || r.y <= 1900)); if (!R.length) return; const n = S / 2, X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
+    for (let a = 0; a < I.length; a += 3) { for (let j = 0; j < 3; j++) { const v = I[a + j] * n; X[j] = t.o[0] + raw[v] * t.s[0]; Y[j] = t.o[1] + raw[v + 1] * t.s[1]; Z[j] = t.o[2] + raw[v + 2] * t.s[2]; } const x = (X[0] + X[1] + X[2]) / 3, y = (Y[0] + Y[1] + Y[2]) / 3, hi = Math.max(...Z), lo = Math.min(...Z);
+      for (const r of R) { if (x < r.b[0] || x > r.b[2] || y < r.b[1] || y > r.b[3]) continue; const d = edge(r.P, x, y); if (d < (hi > r.g + 100 ? 2.2 : 1) && (hi > r.g + 4 || hi - lo > 1.5) || lo > r.g + 9 && over(r, k, d, hi - lo, X, Y)) { I[a + 1] = I[a + 2] = I[a]; break; } } } };
+  /* ---------- the years before 1928 ---------- */
+  // index.later: what came after 1900, [{ p: outline, g: ground, y: first year, all: 1 when the ground itself was made then }]. Each triangle gets the year it came (class A: the year it went), and a year is shown by listing only the triangles that belong to it.
+  let yr = year; const LATER = (index.later || []).map(e => ({ ...e, P: e.p, b: [Math.min(...e.p.map(p => p[0])) - 8, Math.min(...e.p.map(p => p[1])) - 8, Math.max(...e.p.map(p => p[0])) + 8, Math.max(...e.p.map(p => p[1])) + 8] })), LAST = Math.max(0, ...LATER.map(e => e.y)), OLD = 1928, /* by then the houses of 1900 are gone */ GROUND = LATER.filter(e => e.all), todo = []; let step = null;
+  const label = function* (t, m) { const u = m.userData, k = m.name, R = LATER.filter(r => hits(t, r)); if (!R.length && k !== 'A') { u.lab = 0; return; } const I = u.I0, raw = m.geometry.attributes.position.data.array, n = STRIDE[k] / 2, L = new Float32Array(I.length / 3), X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
+    for (let a = 0; a < I.length; a += 3) { for (let j = 0; j < 3; j++) { const v = I[a + j] * n; X[j] = t.o[0] + raw[v] * t.s[0]; Y[j] = t.o[1] + raw[v + 1] * t.s[1]; Z[j] = t.o[2] + raw[v + 2] * t.s[2]; } const x = (X[0] + X[1] + X[2]) / 3, y = (Y[0] + Y[1] + Y[2]) / 3; let l = 0, near = 9;
+      if (k === 'A') { for (const r of R) { if (r.all || x < r.b[0] || x > r.b[2] || y < r.b[1] || y > r.b[3]) continue; const d = edge(r.P, x, y); if (d < near) { near = d; l = r.y; } } if (!l) for (const r of R) if (r.all && r.y > l && edge(r.P, x, y) < 2) l = r.y; }
+      else { const hi = Math.max(...Z), lo = Math.min(...Z); for (const r of R) { if (r.y <= l || x < r.b[0] || x > r.b[2] || y < r.b[1] || y > r.b[3]) continue; const d = edge(r.P, x, y); if (r.all ? d < 0 : d < 1 && (hi > r.g + 4 || hi - lo > 1.5) || lo > r.g + 9 && over(r, k, d, hi - lo, X, Y)) l = r.y; } }
+      L[a / 3] = l; if (a % 1500 === 0) yield; } u.lab = L; };
+  const dress = function* (t, m) { const u = m.userData; if (u.yr === yr) return; if (u.lab === undefined) { if (m.name !== 'A' && !LATER.some(r => r.y > yr && hits(t, r))) { u.yr = yr; return; } /* nothing here is still to come: drawn as it was loaded */ yield* label(t, m); } if (!u.lab) { u.yr = yr; return; } const Y = yr, a = m.geometry.index.array, I = u.I0, q = new Array(u.q0.length).fill(0), A = m.name === 'A'; let n = 0, i = 0, w = 0; for (let k = 0; k < q.length; k++) { const n0 = n; for (const e = i + u.q0[k]; i < e; i += 3) { const l = u.lab[i / 3]; if (A ? Y < l : l <= Y) { a[n++] = I[i]; a[n++] = I[i + 1]; a[n++] = I[i + 2]; } if (++w > 1500) { w = 0; yield; } } q[k] = n - n0; } u.q = q; u.yr = Y; m.geometry.index.needsUpdate = true; t.hide = -1; at = null; };
+  const setYear = y => { if (y === yr) return; fetchPictures(y); const lo = Math.min(y, yr), hi = Math.max(y, yr), R = LATER.filter(e => e.y > lo && e.y <= hi); yr = y; at = null; if (!R.length) return; todo.length = 0; step = null; for (const t of tiles) if (t.on === 2) for (const m of t.g.children) todo.push([t, m]); };
+  const qd0 = m => m.userData.q0.map(() => 0);
+  const load = async t => { t.on = 1; try { const u = await unzip(modelFile('downtown/' + t.f), t.at); if (dead || t.on !== 1) return; let o = 0; const G = new THREE.Group(); const box = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 1, 1));
+      for (const [k, n, ni, w, qd] of t.p) { const S = STRIDE[k]; if (t.l === 1 && (cfg.lite ? phone ? 'HVJXM' : 'HVJX' : 'NULMY').includes(k) || !rail && 'QWXY'.includes(k)) { o += n * S + Math.ceil(ni * w / 4) * 4; continue; } const g = geometry(KIND[k], u, o, n, S); o += n * S; const I = w === 2 ? new Uint16Array(u.buffer, u.byteOffset + o, ni) : new Uint32Array(u.buffer, u.byteOffset + o, ni); if (OUT.length) cut(t, k, g.attributes.position.data.array, S, I); g.setIndex(new THREE.BufferAttribute(I.slice(), 1)); o += Math.ceil(ni * w / 4) * 4;
+        g.boundingBox = box; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(.5, .5, .5), .87); const m = new THREE.Mesh(g, mats[k]); m.matrixAutoUpdate = false; m.name = k;
+        // stored x east, y north, z up; turned to the page's x, up, -north
+        m.matrix.set(t.s[0] * 65535, 0, 0, t.o[0], 0, 0, t.s[2] * 65535, t.o[2], 0, -t.s[1] * 65535, 0, -t.o[1], 0, 0, 0, 1); m.matrixWorldNeedsUpdate = true; m.userData.tri = ni / 3; m.userData.q = m.userData.q0 = qd; m.userData.I0 = I; m.receiveShadow = quality > 0; G.add(m); stats.mb += 0; t.mb = (t.mb || 0) + (n * S + ni * w) / 1e6; }
+      if (yr < LAST) { for (const m of G.children) { for (const it = dress(t, m); ;) { const a = performance.now(); let d; do d = it.next().done; while (!d && performance.now() - a < 2.5); if (d) break; await new Promise(r => setTimeout(r)); if (dead || t.on !== 1) return; } } } else for (const m of G.children) if (m.name === 'A') { m.userData.q = qd0(m); m.userData.yr = yr; }
+      if (dead || t.on !== 1) return; stats.mb += t.mb; t.g = G; t.on = 2; for (const m of G.children) if (m.userData.yr !== yr && yr < LAST) todo.push([t, m]); G.visible = false; group.add(G); } catch (e) { t.on = 0; t.fail = (t.fail || 0) + 1; console.warn('downtown tile', t.f, e.message); } };
+  // a tile's triangles lie sorted by 400 ft square: draw those for which want(square) holds
+  const squares = (m, want, no = 0) => { const g = m.geometry, q = m.userData.q; g.clearGroups(); let s = 0, a = -1, n = 0, sum = 0, gap = 0;
+    // `no` marks squares out of view: they are left out, but a short stretch of them between two drawn ones is drawn along, to save a call
+    for (let k = 0; k < q.length; k++) { if (!q[k]) continue; const w = want(k), v = w && !(no >> k & 1); if (v) { if (a < 0) { a = s; gap = 0; } n += gap + q[k]; gap = 0; } else if (a >= 0) { if (w && gap + q[k] < 2100) gap += q[k]; else { g.addGroup(a, n, 0); sum += n; a = -1; n = gap = 0; } } s += q[k]; } if (n) { g.addGroup(a, n, 0); sum += n; } m.material = [mats[m.name]]; m.visible = sum > 0; m.userData.tri = sum / 3; };
+  const drop = t => { if (t.g) { group.remove(t.g); for (const m of t.g.children) m.geometry.dispose(); t.g = null; stats.mb -= t.mb; t.mb = 0; } t.on = 0; t.hide = -1; };
+  /* ---------- street lamps, one shape ---------- */
+  let lamps = null; const LP = index.lamps; unzip(modelFile('downtown/lamp.mesh')).then(u => { if (dead) return; const q = index.lamp, g = geometry(KIND.C, u, 0, q.n, 16); lamps = new THREE.InstancedMesh(g, mats.C, cfg.lamps); lamps.count = 0; lamps.frustumCulled = false; group.add(lamps); trash.push(g); at = null; }).catch(e => console.warn('downtown lamps:', e.message));
+  const placeLamps = (x, y) => { if (yr < 1905) { lamps.count = 0; return; } const q = index.lamp, L = LP.map(p => [Math.hypot(p[0] - x, p[1] - y), p]).filter(p => p[0] < 1500).sort((a, b) => a[0] - b[0]).slice(0, cfg.lamps), M = new THREE.Matrix4(), S = q.s.map(v => v * 65535); L.forEach(([, p], i) => { M.set(S[0], 0, 0, p[0] + q.o[0], 0, 0, S[2], p[2] + .3, 0, -S[1], 0, -p[1] - q.o[1], 0, 0, 0, 1); lamps.setMatrixAt(i, M); }); lamps.count = L.length; lamps.instanceMatrix.needsUpdate = true; };
+  /* ---------- heights to walk and drive on ---------- */
+  let TOP = null; unzip(mapFile('downtown/top.dat')).then(u => { TOP = new Int16Array(u.buffer, u.byteOffset, u.length / 2); }).catch(() => {});
+  const TG = index.top || { x0: -4250, y1: 5560, c: 10, w: 0, h: 0 };
+  // top(x, y): the highest floor. top(x, y, z): the highest floor not more than 5 ft above z, for the ramp and low bays on Wacker Drive, which have one floor over another
+  const MI = index.mid, top = (x, y, z) => { const v = top0(x, y); if (z === undefined || v < z + 5) return v; if (MI) { const i = Math.floor((x - MI.x0) / MI.c), j = Math.floor((MI.y1 - y) / MI.c); if (i >= 0 && j >= 0 && i < MI.w && j < MI.h) { for (const L of [MI.z, MI.low]) { const m = L[j * MI.w + i]; if (m !== null && m < z + 5) return m; } } } return -Infinity; };
+  const top0 = (x, y) => { if (!TOP) return -Infinity; if (yr < LAST) for (const r of GROUND) if (yr < r.y && x > r.b[0] && x < r.b[2] && y > r.b[1] && y < r.b[3] && edge(r.P, x, y) < 0) return -Infinity; const i = Math.floor((x - TG.x0) / TG.c), j = Math.floor((TG.y1 - y) / TG.c); if (i < 0 || j < 0 || i >= TG.w || j >= TG.h) return -Infinity; const v = TOP[j * TG.w + i]; return v === -32768 ? -Infinity : v / 64; };
+  /* ---------- every frame ---------- */
+  const away = (t, x, y, z) => Math.hypot(Math.max(t.b[0] - x, 0, x - t.b[2]), Math.max(t.b[1] - y, 0, y - t.b[3]), Math.max(0, z - 60)); let at = null, busy = 0;
+  const F = new THREE.Vector3();
+  const update = (dt, camera) => { if (todo.length) { const a = performance.now(); while (todo.length && performance.now() - a < 2) { const [t, m] = todo[0]; step ||= t.g ? dress(t, m) : [][Symbol.iterator](); if (step.next().done) { step = null; todo.shift(); } } } const x = camera.position.x, y = -camera.position.z, z = camera.position.y;
+    // light levels draw only the 400 ft squares the camera can see, with 11 degrees to spare; turning by 8 degrees asks again
+    camera.getWorldDirection(F); const yaw = Math.atan2(F.x, -F.z), turn = a => Math.abs(Math.atan2(Math.sin(a), Math.cos(a))), vf = camera.fov * Math.PI / 360, cp = Math.hypot(F.x, F.z) - Math.tan(vf) * Math.abs(F.y), hf = cp > .25 ? Math.atan(Math.tan(vf) * camera.aspect / cp) : 9;
+    const seen = c => { if (!cfg.lite || hf > 3) return true; const a = c[0] * 400 + 200 - x, b = c[1] * 400 + 200 - y, d = Math.hypot(a, b); return d < 450 || turn(Math.atan2(a, b) - yaw) < hf + Math.asin(Math.min(1, 420 / d)) + .2; };
+    if (busy || !at || cfg.lite && (turn(yaw - at[3]) > .14 || Math.abs(hf - at[4]) > .1) || (cfg.lite && ((z < 32) !== (at[2] < 32) || (z < 60) !== (at[2] < 60))) || Math.hypot(x - at[0], y - at[1], z - at[2]) > 25) { at = [x, y, z, yaw, hf]; const want = [];
+      const past = yr < OLD; for (const t of tiles) if (t.old && !past && t.on === 2) drop(t);
+      for (const t of far) { if (t.old && !past) continue; t.d = away(t, x, y, z); if (t.d < cfg.far) { if (!t.on && !(t.fail > 2)) want.push([t.d * .5, t]); } else if (t.on === 2 && t.d > cfg.far * 1.25) drop(t); }
+      for (const t of nearT) { if (t.old && !past) continue; t.d = away(t, x, y, z); if (t.d < cfg.near) { if (!t.on && !(t.fail > 2)) want.push([t.d, t]); } else if (t.on === 2 && t.d > cfg.near * 1.5 + 150) drop(t); }
+      want.sort((a, b) => a[0] - b[0]); let run = tiles.reduce((s, t) => s + (t.on === 1 ? 1 : 0), 0); for (const [, t] of want) { if (run >= cfg.jobs * 2) break; run++; load(t); } busy = want.length || run; stats.loading = want.length + todo.length;
+      // every 400 ft square is drawn once: from its near tile when that is standing and close, else from its far tile
+      const low = !cfg.lite || z < 32, flat = cfg.lite && z < 60, // from street level far roads and slabs cannot be seen
+        shown = new Set(), sq = (t, k) => { const n = (t.b[2] - t.b[0]) / 400; return [t.b[0] / 400 + k % n, t.b[1] / 400 + Math.floor(k / n)]; }, id = c => c[0] * 1000 + c[1], off = c => away({ b: [c[0] * 400, c[1] * 400, c[0] * 400 + 400, c[1] * 400 + 400] }, x, y, z), reach = phone && z > 100 ? 0 : cfg.near * 1.1, /* phones in the air see the far squares only */ reachC = flat ? 2800 : phone && z < 300 ? 3200 : 1e9;
+      const heavy = new Set(); if (phone) { const L = []; let sum = 0; for (const t of nearT) if (t.g) for (let k = 0; k < 4; k++) { const c = sq(t, k), d = off(c); if (d < reach) L.push([d, id(c), t.g.children.reduce((s, m) => s + (m.name === 'N' ? m.userData.q[k] / 3 : 0), 0)]); } L.sort((a, b) => a[0] - b[0]); for (const [, i, n] of L) if ((sum += n) > 20000 && n < sum) heavy.add(i); } // phones: at most 20,000 triangles of stonework up close, the nearest square first
+      for (const t of nearT) if (t.g) { let h = 0; for (let k = 0; k < 4; k++) { const c = sq(t, k); if (off(c) < reach && !heavy.has(id(c))) { shown.add(id(c) + (t.old ? .5 : 0)); if (seen(c)) h |= 1 << k; } } const key = h | (low ? 16 : 0); if (key !== t.hide) { t.hide = key; t.g.visible = h > 0; for (const m of t.g.children) squares(m, k => h >> k & 1 && (low || (m.name !== 'L' && m.name !== 'U'))); } }
+      for (const t of far) if (t.g) { let h = 0, tr = 0, fl = 0, no = 0; for (let k = 0; k < 16; k++) { const c = sq(t, k); if (!seen(c) || phone && off(c) > 3500) no |= 1 << k; if (shown.has(id(c) + (t.old ? .5 : 0))) h |= 1 << k; if (!cfg.lite || off(c) < cfg.trim) tr |= 1 << k; if (off(c) < reachC) fl |= 1 << k; } const key = [h, tr, fl, low, no].join(); if (key !== t.hide) { t.hide = key; t.g.visible = true; for (const m of t.g.children) { const trim = m.name === 'D' || m.name === 'M'; squares(m, k => !(h >> k & 1 && (low || m.name !== 'L') && !(phone && m.name === 'M')) && (!trim || tr >> k & 1) && ((m.name !== 'C' && m.name !== 'W') || fl >> k & 1), no); } } }
+      if (lamps && z < 900) placeLamps(x, y); else if (lamps) lamps.count = 0;
+      let tri = 0, calls = 0, n = 0; for (const t of tiles) if (t.g && t.g.visible) { n++; for (const m of t.g.children) if (m.visible) { tri += m.userData.tri; calls += m.geometry.groups.length || 1; } } stats.triangles = tri + (lamps ? lamps.count * 201 : 0); stats.calls = calls + 1; stats.tiles = n; } };
+  const dispose = () => { dead = true; for (const t of tiles) drop(t); if (lamps) lamps.dispose(); for (const q of trash) q.dispose?.(); for (const k in U) U[k].value?.dispose?.(); scene.remove(group); };
+  // replace(list): the same as `replaced`, later on; the squares it touches load again
+  const replace = list => { const old = OUT; setOut(list); for (const t of tiles) if (t.on && [...old, ...OUT].some(r => hits(t, r))) drop(t); at = null; };
+  return { group, update, top, replace, setYear, dispose, stats };
+}
+
+function noise(THREE) { // four layers of soft clouds, the same on every machine
+  const N = 256, o = new Uint8Array(N * N * 4); let s = 7; const rn = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 4; k++) { const f = new Float32Array(N * N); for (let e = 2, a = 1; e <= 6; e++, a *= .58) { const M = 1 << e, g = Array.from({ length: M * M }, rn); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x * M / N, v = y * M / N, i = u | 0, j = v | 0, p = u - i, q = v - j, P = p * p * (3 - 2 * p), Q = q * q * (3 - 2 * q), I = (i + 1) % M, J = (j + 1) % M; f[y * N + x] += a * ((g[j * M + i] * (1 - P) + g[j * M + I] * P) * (1 - Q) + (g[J * M + i] * (1 - P) + g[J * M + I] * P) * Q); } }
+    let mn = 1e9, mx = -1e9; for (const v of f) { mn = Math.min(mn, v); mx = Math.max(mx, v); } for (let i = 0; i < N * N; i++) o[4 * i + k] = 255 * (f[i] - mn) / (mx - mn); }
+  const t = new THREE.DataTexture(o, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; }
+
+export { mount, span };

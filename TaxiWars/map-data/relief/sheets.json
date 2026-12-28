@@ -1,0 +1,82 @@
+{
+ "why": "measured and recorded ground, laid over the land by relief.js. kind add: height to add (int16, 1/100 ft), sand (uint8), wetness to add (int8, 1/127). Where exactly each hill stood is a guess; that they stood there, and how high, is on record.",
+ "hills": [
+  {
+   "file": "river-mouth.dat",
+   "kind": "add",
+   "x0": -3280,
+   "y1": 3500,
+   "step": 10,
+   "w": 437,
+   "h": 595,
+   "to": 1848,
+   "guess": true,
+   "why": "sand hills between the Kinzie house and the lake; the river bank higher than the prairie behind it; the slough at State Street; wet ground north of the river",
+   "source": [
+    "Juliette Kinzie, Wau-Bun",
+    "Charles Cleaver, Early Chicago Reminiscences",
+    "letter of 1855 on the grades (city-growth/old-heights.json)",
+    "Harrison and Howard survey, 1830"
+   ]
+  },
+  {
+   "file": "north-shore.dat",
+   "kind": "add",
+   "x0": -1400,
+   "y1": 8300,
+   "step": 10,
+   "w": 239,
+   "h": 531,
+   "to": 1856,
+   "guess": true,
+   "why": "the sand hills going on up the shore",
+   "source": [
+    "Juliette Kinzie, Wau-Bun"
+   ]
+  },
+  {
+   "file": "lincoln-park.dat",
+   "kind": "add",
+   "x0": -3520,
+   "y1": 13280,
+   "step": 10,
+   "w": 360,
+   "h": 549,
+   "guess": true,
+   "why": "sand ridges 10 to 15 ft high side by side, with sloughs between them",
+   "source": [
+    "Chicago Tribune, 10 June 1867",
+    "city-growth/old-heights.json"
+   ]
+  },
+  {
+   "file": "south-shore.dat",
+   "kind": "add",
+   "x0": -2960,
+   "y1": -2220,
+   "step": 10,
+   "w": 566,
+   "h": 1171,
+   "to": 1856,
+   "guess": true,
+   "why": "low sand hills that begin a mile or two south of the river mouth",
+   "source": [
+    "Currey, The Story of Old Fort Dearborn"
+   ]
+  },
+  {
+   "file": "stony-island.dat",
+   "kind": "add",
+   "x0": 3722,
+   "y1": -31385,
+   "step": 20,
+   "w": 338,
+   "h": 111,
+   "guess": true,
+   "why": "Stony Island, a low rock dome in the marsh",
+   "source": [
+    "W. C. Alden, Chicago folio, US Geological Survey 1902"
+   ]
+  }
+ ]
+}

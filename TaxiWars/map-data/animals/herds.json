@@ -1,0 +1,7 @@
+[
+ { "kind": "bison", "to": 1800, "at": [-21860, -36800], "range": 1200, "count": { "phone": 34, "fast": 60, "good": 90 }, "why": "beside the bison road, first view of the wild land" },
+ { "kind": "bison", "to": 1800, "at": [-48560, 9330], "range": 1200, "count": { "phone": 28, "fast": 44, "good": 70 } },
+ { "kind": "bison", "to": 1800, "at": [-11200, 1000], "range": 1200, "count": { "phone": 34, "fast": 60, "good": 90 }, "why": "open prairie west of the river" },
+ { "kind": "bison", "to": 1800, "at": [-21640, 31750], "range": 1200, "count": { "phone": 28, "fast": 44, "good": 70 } },
+ { "kind": "bison", "to": 1800, "at": [-61160, -15960], "range": 1200, "count": { "phone": 28, "fast": 44, "good": 70 }, "why": "open country past Cary" }
+]
