@@ -2,6 +2,7 @@
 // Sections (search for the name): Noise for the endless land | Finding a road's route | Endless land | Endless roads, laid out | Endless roads, drawn | Country roads joined to the land | Plants of the endless land | Trees and plants of Past Cary
 
 import { createDirtRoads, createVerges, vergeMaterial, vergeMesh } from './roads.js';
+import { branchTree } from './lib/tree-branching.js';
 
 /* ============ Noise for the endless land ==================================================================================== */
 // Deterministic noise on integer lattices. Works to about 1e9 feet: lattice indices are reduced with Math.imul, positions stay doubles.
@@ -879,7 +880,7 @@ const TRACK = dirt => /* glsl */`
  al*=smoothstep(.45,1.3,2.*H/max(fwidth(vR.y),1e-4));   // thinner than a pixel: fade instead of breaking into dashes
  float rgh=.97; float rbH=pebH*(1.-gr)*.8+(g2*.05+g3*.03)*(1.-.6*clamp(tr,0.,1.))-.16*clamp(tr,0.,1.)*${dirt ? '1.' : '.4'}+gr*g3*.03;`;
 
-const DIRT = { from: { value: 0 }, /* and over how many feet it gives way */ over: 60 };   // feet: nearer than this the ground cover draws the dirt roads itself, ruts and all
+const DIRT = { from: { value: 0 }, /* and over how many feet it gives way */ over: 190 };   // feet: nearer than this the ground cover draws the dirt roads itself, ruts and all
 const mats = new WeakMap();
 function materials(THREE) {
   let m = mats.get(THREE); if (m) return m;
@@ -1090,7 +1091,7 @@ function joinCountry(land, B, { era = 1926, on = true } = {}) {
   const band = (x, y) => { let c = 0; for (let k = 0; k < 4; k++) c += 1 - R.clear(x + (k & 1 ? 4 : -4), y + (k & 2 ? 4 : -4)); c /= 4; if (c > .02 && c < .8) { const n = R.near(x, y, 24); if (n) c = Math.max(c, .8 * Math.min(1, Math.max(0, (n.half + 12 - n.d) / 12))); } return c; };
   const was = land.wear; land.wear = (x, y, c = 0) => { const a = was ? was(x, y, c) : 0; if (c > 64 || !past(x, y)) return a; need(x, y); const e = ve(x, y); if (c > 8) { if (e > 24) return Math.max(a, e < 1e8 ? 0 : band(x, y)); return Math.max(a, V.mean(x, y, c), G.mean(x, y, c)); } let k = 0; if (e < 20) for (const q of [V, G]) if (q.edge(x, y) < 20) { q.sample(x, y, vs); k = Math.max(k, vs.wear || 0, (vs.soil || 0) * .45); } if (e < -1 && V.edge(x, y) > 0 && D.any(x, y) && dirt(x, y)) return Math.max(a, o.wear); if (D.any(x, y) && dirt(x, y)) k = Math.max(k, o.wear); return Math.max(a, k); };
   const api = { R, verges: V, past, near: (x, y, r = 14) => { if (!past(x, y, 60)) return false; const n = R.near(x, y, 40); return !!n && n.d < n.half + r; },
-    mount(THREE, scene, level) { DIRT.from.value = level ? 185 : 95; const have = new Map(), group = new THREE.Group(); group.name = 'country roads'; scene.add(group); const stone = [[.225, .180, .125], [.330, .278, .205]], vm = vergeMaterial(THREE, V, { stone }), gm = vergeMaterial(THREE, G, { stone: [[.050, .038, .026], [.140, .110, .076]], key: 'far', from: DIRT.from.value }); const N = level ? 4 : 3; let q = [];
+    mount(THREE, scene, level) { DIRT.from.value = 430; const have = new Map(), group = new THREE.Group(); group.name = 'country roads'; scene.add(group); const stone = [[.225, .180, .125], [.330, .278, .205]], vm = vergeMaterial(THREE, V, { stone }), gm = vergeMaterial(THREE, G, { stone: [[.050, .038, .026], [.140, .110, .076]], key: 'far', from: DIRT.from.value }); const N = level ? 4 : 3; let q = [];
       api.update = (x, y) => { const ms = window.__land?.hold ? 1e9 : .8; V.update(x, y, ms); G.update(x, y, ms); if (!past(x, y, N * CH)) { if (have.size) { for (const g of have.values()) if (g) dispose(g); have.clear(); } return; } const i0 = Math.floor(x / CH), j0 = Math.floor(y / CH); q = [];
         for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) { const k = (i0 + i) + '/' + (j0 + j); if (!have.has(k)) q.push([Math.hypot(i, j), i0 + i, j0 + j, k]); } for (const [k, g] of have) { const [i, j] = k.split('/').map(Number); if (Math.max(Math.abs(i - i0), Math.abs(j - j0)) > N + 1) { if (g) dispose(g); have.delete(k); } }
         if (!q.length) return; q.sort((a, b) => a[0] - b[0]); const [, i, j, k] = q[0]; if (!past(i * CH, j * CH) && !past((i + 1) * CH, (j + 1) * CH)) { have.set(k, null); return; } const g = buildRoadChunk(THREE, R, i * CH, j * CH, CH, 0, 0, { detail: level ? 1 : .3 }); if (g) for (const [q, m] of [[V, vm], [G, gm]]) { const e = vergeMesh(THREE, q, m, (x, y) => land.height(x, y) + .05, i * CH, j * CH, (i + 1) * CH, (j + 1) * CH); if (e) g.add(e); } if (g) group.add(g); have.set(k, g || null); }; api.settle = (x, y) => { do api.update(x, y); while (q.length > 1); }; return api; }, update() {}, settle() {} };
@@ -1319,16 +1320,33 @@ const FOL = [ // drawn colours (sRGB hsl), leaf size in px of a 256 px sprig, ou
   { h: 74, s: 42, l: 33, z: 54, n: 38, comp: 3, f: g => LEAF.oval(g, 0.3) }, { h: 96, s: 20, l: 23, z: 20, n: 210, needle: 1, f: g => LEAF.oval(g, 0.16) }, { h: 78, s: 34, l: 34, z: 40, n: 58, f: g => LEAF.heart(g) },
   { h: 84, s: 28, l: 34, z: 38, n: 64, f: g => LEAF.oval(g, 0.34) }, { h: 70, s: 44, l: 34, z: 76, n: 24, comp: 7, f: g => LEAF.oval(g, 0.24) },
 ];
+/** the twigs of one sprig of a tree, in px of its 256 px picture: a stem, side twigs to the left and right, and short ones on those. Open sky stays between them */
+function twigsOf(k) {
+  const r = rng(k, 3, 78), L = [], add = (x, y, a, len, bend, w, from) => { const t = { a, len, w, from, dir: u => a + bend * u, at: u => { const m = a + bend * u * 0.5; return [x + Math.sin(m) * len * u, y - Math.cos(m) * len * u]; } }; L.push(t); return t; };
+  const main = add(128, 252, (r() - 0.5) * 0.12, 214, (r() - 0.5) * 0.3, 3.2, 0.42);
+  for (let j = 0; j < 8; j++) {
+    const u = 0.2 + 0.72 * (j + 0.35 * r()) / 8, side = j % 2 ? 1 : -1, [x, y] = main.at(u), a = main.dir(u) + side * (1.12 - 0.5 * u + 0.22 * (r() - 0.5)), len = (122 - 66 * u) * (0.8 + 0.35 * r()), t = add(x, y, a, len, -side * (0.25 + 0.35 * r()), 2.1, 0.24);
+    for (let q = 0; q < (len > 78 ? 3 : 2); q++) { const v = 0.34 + 0.24 * q + 0.1 * r(), s = q % 2 ? side : -side, [X, Y] = t.at(v); add(X, Y, t.dir(v) + s * (0.75 + 0.3 * r()), len * (0.42 - 0.08 * q) * (0.8 + 0.4 * r()), 0, 1.4, 0.2); }
+  }
+  let sum = 0; for (const t of L) L.sum = sum += t.end = t.len * (1 - t.from) + 14, t.end = sum; return L;
+}
+/** a leaf somewhere along those twigs, mostly toward their ends: [x, y, direction, dice] */
+function leafOn(twigs, r) {
+  const n = r() * twigs.sum, t = twigs.find(q => n <= q.end) || twigs[0], u = t.from + (1 - t.from) * Math.pow(r(), 0.75), tipmost = u > 0.93, side = r() < 0.5 ? -1 : 1, [x, y] = t.at(u);
+  return [x + (r() - 0.5) * 4, y + (r() - 0.5) * 4, t.dir(u) + (tipmost ? (r() - 0.5) * 0.9 : side * (0.7 + 0.6 * r())), r()];
+}
 function drawSprig(g, F, k, fine) { // fine: the same sprig seen from further off, more and smaller leaves, for the big cards of the reduced trees
   const r = rng(k, fine ? 4 : 3, 77), base = [128, 250], P = [], zs = fine ? 0.40 : 0.62, cnt = Math.round(F.n * (fine ? 4.6 : 2.3) * (F.strand || F.needle ? 0.7 : 1));
-  const lobes = Array.from({ length: 5 }, () => 0.78 + 0.3 * r());
+  const lobes = Array.from({ length: 5 }, () => 0.78 + 0.3 * r()), twigs = k < 10 && !F.strand && !F.needle ? twigsOf(k) : null;
   for (let i = 0; i < cnt; i++) {
     if (F.strand) { const s = i % 9, u = r(); P.push([26 + s * 25 + 12 * Math.sin(u * 5 + s), 246 - u * (150 + 90 * ((s * 7 % 5) / 5)), Math.PI + 0 + (r() - 0.5) * 0.9, u]); continue; }
+    if (twigs) { P.push(leafOn(twigs, r)); continue; }
     const a = r() * Math.PI * 2, L = a / (Math.PI * 2) * 5, li = Math.floor(L), e = lerp(lobes[li % 5], lobes[(li + 1) % 5], L - li), q = Math.sqrt(r()) * 104 * e, x = 128 + q * Math.cos(a), y = 122 + q * Math.sin(a) * 1.04;
     P.push([x, y, Math.atan2(x - base[0], base[1] - y) + (r() - 0.5) * 1.7, r()]);
   }
   g.strokeStyle = `hsl(${F.h - 40} 22% 22%)`; g.lineCap = 'round';
-  if (!F.strand) for (let i = 0; i < 13; i++) { const p = P[i * 3 % P.length]; g.lineWidth = 1.6 + r() * 1.6; g.beginPath(); g.moveTo(...base); g.quadraticCurveTo(128 + (p[0] - 128) * 0.25, lerp(250, p[1], 0.6), p[0], p[1]); g.stroke(); }
+  if (twigs) for (const t of twigs) { g.lineWidth = t.w; g.beginPath(); g.moveTo(...t.at(0)); for (let u = 0.1; u <= 1.001; u += 0.1) g.lineTo(...t.at(u)); g.stroke(); }
+  else if (!F.strand) for (let i = 0; i < 13; i++) { const p = P[i * 3 % P.length]; g.lineWidth = 1.6 + r() * 1.6; g.beginPath(); g.moveTo(...base); g.quadraticCurveTo(128 + (p[0] - 128) * 0.25, lerp(250, p[1], 0.6), p[0], p[1]); g.stroke(); }
   else for (let s = 0; s < 9; s++) { g.lineWidth = 1.5; g.beginPath(); g.moveTo(26 + s * 25, 252); for (let u = 0; u <= 1; u += 0.1) g.lineTo(26 + s * 25 + 12 * Math.sin(u * 5 + s), 246 - u * (150 + 90 * ((s * 7 % 5) / 5))); g.stroke(); }
   P.forEach((p, i) => {
     const t = i / P.length, z = F.z * zs * (0.75 + 0.5 * p[3]), l = F.l * (0.62 + 0.52 * t) * (0.9 + 0.2 * r()), h = F.h + (r() - 0.5) * 16;
@@ -1379,17 +1397,19 @@ function barkTexture(THREE) { // wraps both ways: vertical furrows broken into p
 // ---------------------------------------------------------------- tree models (feet, at reference height H; y up; base at 0)
 // env(t): crown half width (0..1) at height t of the crown. base: crown starts at this share of H. lead: how far the trunk runs through the crown.
 const dome = (m, lo = 0.35) => t => { const q = t < m ? (m - t) / m : (t - m) / (1 - m); return t < m ? lo + (1 - lo) * Math.sqrt(Math.max(0, 1 - q * q)) : Math.sqrt(Math.max(0, 1 - Math.pow(q, 2.2))); };
+// branch: the kinds whose trunk, limbs and forks are laid out by lib/tree-branching.js. The willow, the cedar and the shrubs grow by themselves toward the light.
+const OAK_LIMBS = { stem: 0.71, widths: [0.88, 1, 0.95, 0.73, 0.31], arch: 0.094, forkLift: 0.76, lift: 0.52, droop: 0.24, bend: 0.33, twist: 0.95, uneven: 0.75, heavy: 1.35, limbs: 16, forks: 8, shoots: 8 };
 const HABIT = [ // species index, variant list
-  [{ H: 56, R: 32, base: 0.17, env: dome(0.36, 0.6), lead: 0.25, trunk: 1.75, crook: 0.62, up: 0.02, lobes: 26, card: 5.4 }, { H: 56, R: 29, base: 0.21, env: dome(0.42, 0.5), lead: 0.32, trunk: 1.6, crook: 0.7, up: 0.05, lobes: 21, card: 5.2, skew: 0.2 }, { H: 60, R: 21, base: 0.36, env: dome(0.5, 0.45), lead: 0.45, trunk: 1.15, crook: 0.55, up: 0.1, lobes: 16, card: 5 }],
-  [{ H: 68, R: 29, base: 0.24, env: dome(0.45, 0.5), lead: 0.4, trunk: 1.65, crook: 0.4, up: 0.08, lobes: 24, card: 5.2 }, { H: 72, R: 19.5, base: 0.42, env: dome(0.55, 0.4), lead: 0.55, trunk: 1.15, crook: 0.35, up: 0.15, lobes: 16, card: 4.9 }],
-  [{ H: 58, R: 17.5, base: 0.33, env: dome(0.5, 0.5), lead: 0.6, trunk: 1.0, crook: 0.5, up: 0.08, lobes: 15, card: 4.6, skew: 0.15 }],
-  [{ H: 86, R: 24, base: 0.26, env: dome(0.6, 0.4), lead: 0.5, trunk: 2.0, crook: 0.35, up: 0.22, lobes: 20, card: 5.6 }, { H: 90, R: 21, base: 0.38, env: dome(0.62, 0.35), lead: 0.62, trunk: 1.7, crook: 0.35, up: 0.2, lobes: 17, card: 5.4, skew: 0.2 }],
-  [{ H: 76, R: 28, base: 0.30, env: t => t < 0.72 ? 0.18 + 0.82 * Math.pow(t / 0.72, 1.1) : Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.72) / 0.28, 2))), lead: 0.08, trunk: 1.5, crook: 0.2, up: 0.3, lobes: 21, card: 5, droop: 0.35, fork: 3 }, { H: 78, R: 21, base: 0.38, env: t => t < 0.68 ? 0.22 + 0.78 * (t / 0.68) : Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.68) / 0.32, 2))), lead: 0.1, trunk: 1.25, crook: 0.22, up: 0.3, lobes: 16, card: 4.8, droop: 0.3, fork: 2 }],
-  [{ H: 66, R: 23, base: 0.2, env: dome(0.5, 0.45), lead: 0.15, trunk: 1.5, crook: 0.3, up: 0.2, lobes: 20, card: 4.9, fork: 3, droop: 0.15 }, { H: 70, R: 19, base: 0.34, env: dome(0.55, 0.4), lead: 0.4, trunk: 1.2, crook: 0.3, up: 0.2, lobes: 15, card: 4.8, fork: 2 }],
+  [{ H: 56, R: 32, branch: OAK_LIMBS, base: 0.17, env: dome(0.36, 0.6), lead: 0.25, trunk: 1.75, crook: 0.62, up: 0.02, lobes: 26, card: 5.4 }, { H: 56, R: 29, branch: { ...OAK_LIMBS, limbs: 17, twist: 0.85, uneven: 0.8 }, base: 0.21, env: dome(0.42, 0.5), lead: 0.32, trunk: 1.6, crook: 0.7, up: 0.05, lobes: 21, card: 5.2, skew: 0.2 }, { H: 60, R: 21, branch: { ...OAK_LIMBS, stem: 0.78, lift: 0.6, limbs: 17, forks: 8, shoots: 7 }, base: 0.36, env: dome(0.5, 0.45), lead: 0.45, trunk: 1.15, crook: 0.55, up: 0.1, lobes: 16, card: 5 }],
+  [{ H: 68, R: 29, branch: { stem: 0.72, widths: [0.94, 1, 0.93, 0.76, 0.36], arch: 0.13, forkLift: 0.61, lift: 0.64, droop: 0.22, bend: 0.27, twist: 0.68, limbs: 18, forks: 8, shoots: 7 }, base: 0.24, env: dome(0.45, 0.5), lead: 0.4, trunk: 1.65, crook: 0.4, up: 0.08, lobes: 24, card: 5.2 }, { H: 72, R: 19.5, branch: { stem: 0.8, widths: [0.9, 1, 0.95, 0.76, 0.34], arch: 0.1, forkLift: 0.75, lift: 0.64, droop: 0.2, bend: 0.25, twist: 0.6, limbs: 18, forks: 7, shoots: 7 }, base: 0.42, env: dome(0.55, 0.4), lead: 0.55, trunk: 1.15, crook: 0.35, up: 0.15, lobes: 16, card: 4.9 }],
+  [{ H: 58, R: 17.5, branch: { stem: 0.78, widths: [1.03, 0.99, 0.85, 0.63, 0.26], arch: 0.1, forkLift: 0.93, lift: 0.48, droop: 0.25, bend: 0.5, twist: 0.7, limbs: 18, forks: 7, shoots: 7 }, base: 0.33, env: dome(0.5, 0.5), lead: 0.6, trunk: 1.0, crook: 0.5, up: 0.08, lobes: 15, card: 4.6, skew: 0.15 }],
+  [{ H: 86, R: 24, branch: { stem: 0.86, widths: [0.61, 0.96, 0.86, 0.51, 0.17], arch: 0.085, forkLift: 0.9, lift: 0.61, droop: 0.24, bend: 0.25, twist: 0.45, limbs: 21, forks: 7, shoots: 7 }, base: 0.26, env: dome(0.6, 0.4), lead: 0.5, trunk: 2.0, crook: 0.35, up: 0.22, lobes: 20, card: 5.6 }, { H: 90, R: 21, branch: { stem: 0.88, widths: [0.66, 0.96, 0.9, 0.55, 0.2], arch: 0.07, forkLift: 1, lift: 0.68, droop: 0.2, bend: 0.3, twist: 0.5, limbs: 20, forks: 7, shoots: 7 }, base: 0.38, env: dome(0.62, 0.35), lead: 0.62, trunk: 1.7, crook: 0.35, up: 0.2, lobes: 17, card: 5.4, skew: 0.2 }],
+  [{ H: 76, R: 28, branch: { stem: 0.68, widths: [0.7, 0.95, 1, 0.8, 0.4], arch: 0.19, forkLift: 0.56, dome: 0.2, lift: 0.89, droop: 0.55, bend: 0.28, twist: 0.48, limbs: 18, forks: 8, shoots: 7 }, base: 0.30, env: t => t < 0.72 ? 0.18 + 0.82 * Math.pow(t / 0.72, 1.1) : Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.72) / 0.28, 2))), lead: 0.08, trunk: 1.5, crook: 0.2, up: 0.3, lobes: 21, card: 5, droop: 0.35, fork: 3 }, { H: 78, R: 21, branch: { stem: 0.72, widths: [0.65, 0.95, 1, 0.8, 0.4], arch: 0.17, forkLift: 0.6, dome: 0.25, lift: 0.9, droop: 0.5, bend: 0.3, twist: 0.5, limbs: 17, forks: 8, shoots: 7 }, base: 0.38, env: t => t < 0.68 ? 0.22 + 0.78 * (t / 0.68) : Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.68) / 0.32, 2))), lead: 0.1, trunk: 1.25, crook: 0.22, up: 0.3, lobes: 16, card: 4.8, droop: 0.3, fork: 2 }],
+  [{ H: 66, R: 23, branch: { stem: 0.8, widths: [0.78, 0.97, 1, 0.76, 0.25], arch: 0.17, forkLift: 1.1, dome: 0.55, lift: 0.8, droop: 0.38, bend: 0.4, twist: 0.65, limbs: 18, forks: 8, shoots: 7 }, base: 0.2, env: dome(0.5, 0.45), lead: 0.15, trunk: 1.5, crook: 0.3, up: 0.2, lobes: 20, card: 4.9, fork: 3, droop: 0.15 }, { H: 70, R: 19, branch: { stem: 0.84, widths: [0.75, 0.97, 1, 0.76, 0.22], arch: 0.15, forkLift: 1.1, dome: 0.6, lift: 0.78, droop: 0.35, bend: 0.45, twist: 0.6, limbs: 18, forks: 7, shoots: 7 }, base: 0.34, env: dome(0.55, 0.4), lead: 0.4, trunk: 1.2, crook: 0.3, up: 0.2, lobes: 15, card: 4.8, fork: 2 }],
   [{ H: 36, R: 17, base: 0.18, env: dome(0.45, 0.6), lead: 0.1, trunk: 1.25, crook: 0.4, up: 0.1, lobes: 17, card: 5.2, fork: 3, droop: 1 }, { H: 34, R: 14, base: 0.15, env: dome(0.5, 0.5), lead: 0.2, trunk: 0.85, crook: 0.5, up: 0.1, lobes: 13, card: 4.8, fork: 2, droop: 1, skew: 0.35 }],
-  [{ H: 74, R: 18.5, base: 0.34, env: dome(0.42, 0.6), lead: 0.75, trunk: 1.15, crook: 0.2, up: 0.2, lobes: 20, card: 4.9 }],
-  [{ H: 72, R: 17.5, base: 0.36, env: dome(0.45, 0.5), lead: 0.8, trunk: 1.1, crook: 0.18, up: 0.12, lobes: 18, card: 5 }],
-  [{ H: 66, R: 14, base: 0.36, env: dome(0.5, 0.5), lead: 0.8, trunk: 0.9, crook: 0.3, up: 0.02, lobes: 15, card: 4.8 }],
+  [{ H: 74, R: 18.5, branch: { stem: 0.85, widths: [0.8, 1, 0.92, 0.68, 0.24], arch: 0.06, forkLift: 1, lift: 0.65, droop: 0.15, bend: 0.3, twist: 0.5, limbs: 21, forks: 7, shoots: 7 }, base: 0.34, env: dome(0.42, 0.6), lead: 0.75, trunk: 1.15, crook: 0.2, up: 0.2, lobes: 20, card: 4.9 }],
+  [{ H: 72, R: 17.5, branch: { stem: 0.83, widths: [0.68, 0.94, 1, 0.68, 0.21], arch: 0.12, forkLift: 0.91, lift: 0.77, droop: 0.32, bend: 0.2, twist: 0.35, limbs: 20, forks: 7, shoots: 7 }, base: 0.36, env: dome(0.45, 0.5), lead: 0.8, trunk: 1.1, crook: 0.18, up: 0.12, lobes: 18, card: 5 }],
+  [{ H: 66, R: 14, branch: { stem: 0.86, widths: [0.73, 0.94, 1, 0.71, 0.21], arch: 0.14, forkLift: 0.92, lift: 0.7, droop: 0.23, bend: 0.21, twist: 0.46, limbs: 20, forks: 6, shoots: 7 }, base: 0.36, env: dome(0.5, 0.5), lead: 0.8, trunk: 0.9, crook: 0.3, up: 0.02, lobes: 15, card: 4.8 }],
   [{ H: 22, R: 4.8, base: 0.05, env: t => Math.pow(1 - t, 0.8) * (t < 0.1 ? 0.6 + 4 * t : 1), lead: 0.95, trunk: 0.42, crook: 0.2, up: 0.15, lobes: 22, card: 2.1 }],
   [{ H: 8, R: 4.6, base: 0.12, env: dome(0.6, 0.5), stems: 7, trunk: 0.09, crook: 0.4, up: 0.2, lobes: 14, card: 1.9, lead: 0 }],
   [{ H: 7, R: 4.4, base: 0.12, env: dome(0.6, 0.55), stems: 8, trunk: 0.07, crook: 0.3, up: 0.25, lobes: 14, card: 1.7, lead: 0 }],
@@ -1400,6 +1420,7 @@ const nrm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 function growTree(sp, vi) {
+  if ((HABIT[sp][vi] || vi).branch) return branched(sp, vi);
   const S = HABIT[sp][vi], r = rng(sp, vi, 9001), H = S.H, R = S.R, y0 = S.base * H, CH = H - y0, step = Math.max(H / 44, 0.22), shrub = !!S.stems;
   const X = [], Y = [], Z = [], PA = [], add = (x, y, z, p) => { X.push(x); Y.push(y); Z.push(z); PA.push(p); return X.length - 1; };
   const sk = (S.skew || 0) * R, ska = r() * 6.283, cxAt = t => sk * t * Math.cos(ska), czAt = t => sk * t * Math.sin(ska);
@@ -1429,8 +1450,34 @@ function growTree(sp, vi) {
   return { S, sp, X, Y, Z, PA, cnt, main, rad, lobes, y0, CH, N, shrub };
 }
 
+/** The same as growTree gives, laid out by lib/tree-branching.js. vi: a habit of the list, or one of its own. shoots: a leafy sprig each, in an order of which any first part covers the whole crown evenly */
+function branched(sp, vi) {
+  const S = HABIT[sp][vi] || vi, B = branchTree(S, 334 + sp * 101 + (S.seed ?? vi) * 13), N = B.X.length, y0 = S.base * S.H, cnt = new Int32Array(N);
+  for (const s of B.shoots) cnt[s.node]++; for (let i = N - 1; i >= 0; i--) { cnt[i] = Math.max(1, cnt[i]); if (B.PA[i] >= 0) cnt[B.PA[i]] += cnt[i]; }
+  const order = B.shoots.map((s, i) => [(i * 0.6180339887) % 1, s]).sort((a, b) => a[0] - b[0]).map(q => q[1]);
+  return { S, sp, X: B.X, Y: B.Y, Z: B.Z, PA: B.PA, cnt, main: Int32Array.from(B.main), rad: i => B.rad[i], lobes: B.boughs.map(b => [...b.p, Math.max(b.r, S.R * 0.2)]), y0, CH: S.H - y0, N, shrub: false, shoots: order };
+}
+
+/** the sprigs of a tree of lib/tree-branching.js: one card on every shoot, or the first `cards` of them, larger. anchor: the point of its card each corner is measured from */
+function shootCards(T, L, out) {
+  const { S, sp, lobes, y0, CH } = T, { pos, nor, uv, col, al, idx, node, anchor } = out, r = rng(sp, 77, 512), H = S.H, R = S.R, B = S.branch, n = L.cards ? Math.min(L.cards, T.shoots.length) : 0;
+  const cy = y0 + CH * 0.42, cu = (sp % 4) / 8 + (L.scale > 1 ? 0.5 : 0), cv = 1 - (Math.floor(sp / 4) + 1) / 4, pad = 0.004, flex = p => clamp(Math.hypot(p[0], p[2]) / R * 0.7 + p[1] / H * 0.5, 0, 1.2);
+  for (let q = 0; q < n; q++) {
+    const s = T.shoots[q], bl = lobes[Math.floor(s.fork / B.forks)], z = S.card * (0.72 + 0.5 * r()), out3 = nrm([s.p[0], (s.p[1] - cy) * 0.6, s.p[2]]), l = nrm([...s.d]);
+    const a = nrm([l[0] + (r() - 0.5) * 0.5, l[1] + (r() - 0.5) * 0.4, l[2] + (r() - 0.5) * 0.5]), f = [out3[0] * 0.5 + (r() - 0.5) * 1.4, 0.75 + (r() - 0.5) * 0.9, out3[2] * 0.5 + (r() - 0.5) * 1.4]; let b = cross(a, f); if (Math.hypot(...b) < 0.1) b = cross(a, [0.3, 0, 1]); nrm(b);
+    const c = [0, 1, 2].map(j => s.p[j] + a[j] * z * 0.42), depth = Math.hypot(c[0] / R, (c[1] - cy) / (CH * 0.56), c[2] / R), un = clamp((c[1] - bl[1]) / (bl[3] * 0.62) * 0.5 + 0.5, 0, 1); // shaded inside the crown and under each leafy mass
+    const ao = (0.52 + 0.48 * smooth(0.25, 0.95, depth)) * (0.70 + 0.30 * un) * (0.86 + 0.28 * r()) * 1.28, hue = (r() - 0.5) * 0.16, ph = r(), o0 = pos.length / 3, turned = r() < 0.5;
+    for (let e = 0; e < 4; e++) {
+      const u = e & 1, v = e >> 1, P = [0, 1, 2].map(j => c[j] + (b[j] * (u - 0.5) + a[j] * (v - 0.45)) * z * L.scale); pos.push(...P); anchor.push(...c);
+      nor.push(...nrm([0, 1, 2].map(j => (P[j] - bl[j]) / bl[3] * 0.75 + (P[j] - (j === 1 ? cy : 0)) / (j === 1 ? CH * 0.5 : R) * 0.75 + (j === 1 ? 0.28 : 0)))); uv.push(cu + pad + (turned ? 1 - u : u) * (0.125 - 2 * pad), cv + pad + v * (0.25 - 2 * pad));
+      col.push(ao * (1 + hue), ao, ao * (1 - hue)); al.push(1, ph, flex(P) + 0.15 * v); node[pos.length / 3 - 1] = s.node;
+    }
+    idx.push(o0, o0 + 1, o0 + 2, o0 + 2, o0 + 1, o0 + 3);
+  }
+}
+
 function treeMesh(T, L) { // L: {thr, skip, sides, cards, scale}
-  const { S, sp, X, Y, Z, PA, cnt, main, rad, lobes, y0, CH, N } = T, pos = [], nor = [], uv = [], col = [], al = [], idx = [], r = rng(sp, L.cards, 512), bk = BARK[sp], H = S.H, R = S.R;
+  const { S, sp, X, Y, Z, PA, cnt, main, rad, lobes, y0, CH, N } = T, pos = [], nor = [], uv = [], col = [], al = [], idx = [], node = [], anchor = [], r = rng(sp, L.cards, 512), bk = BARK[sp], H = S.H, R = S.R;
   const flex = (x, y, z) => clamp((Math.hypot(x, z) / R * 0.7 + y / H * 0.5), 0, 1.2);
   const starts = []; for (let i = 0; i < N; i++) if (PA[i] < 0 || main[PA[i]] !== i) starts.push(i);
   for (const s of starts) {
@@ -1445,7 +1492,8 @@ function treeMesh(T, L) { // L: {thr, skip, sides, cards, scale}
     }
   }
   // leaves: sprigs along the outer twigs
-  const spots = []; for (let i = 2; i < N; i++) if (cnt[i] <= (T.shrub ? 4 : 3) && Y[i] > y0 * 0.8) spots.push(i);
+  if (T.shoots) shootCards(T, L, { pos, nor, uv, col, al, idx, node, anchor });
+  const spots = []; for (let i = 2; i < N; i++) if (!T.shoots && cnt[i] <= (T.shrub ? 4 : 3) && Y[i] > y0 * 0.8) spots.push(i);
   const cy = y0 + CH * 0.42, k = L.cards / Math.max(1, spots.length), cu = (sp % 4) / 8 + (L.scale > 1 ? 0.5 : 0), cv = 1 - (Math.floor(sp / 4) + 1) / 4, pad = 0.004;
   for (let q = 0, acc = 0; q < spots.length; q++) for (acc += k; acc >= 1; acc--) {
     const i = spots[q], p = PA[i], tw = nrm([X[i] - X[p], Y[i] - Y[p], Z[i] - Z[p]]), z = S.card * L.scale * (0.72 + 0.5 * r()), jt = () => (r() - 0.5) * S.card * 0.7;
@@ -1455,10 +1503,10 @@ function treeMesh(T, L) { // L: {thr, skip, sides, cards, scale}
     let bl = lobes[0], bd = 1e9; for (const l of lobes) { const d = (l[0] - c[0]) ** 2 + (l[1] - c[1]) ** 2 + (l[2] - c[2]) ** 2; if (d < bd) { bd = d; bl = l; } }
     const depth = Math.hypot(c[0] / R, (c[1] - cy) / (CH * 0.56), c[2] / R), un = clamp((c[1] - bl[1]) / (bl[3] * 0.62) * 0.5 + 0.5, 0, 1);  // shaded inside the crown and under each leafy mass
     const ao = (0.52 + 0.48 * smooth(0.25, 0.95, depth)) * (0.70 + 0.30 * un) * (0.86 + 0.28 * r()) * 1.28, hue = (r() - 0.5) * 0.16, ph = r(), o0 = pos.length / 3, fl = r() < 0.5;
-    for (let e = 0; e < 4; e++) { const u = e & 1, v = e >> 1, P = [0, 1, 2].map(j => c[j] + b[j] * (u - 0.5) * 2 * hw + a[j] * (v - 0.22) * z * up); pos.push(...P); nor.push(...nrm([0, 1, 2].map(j => (P[j] - bl[j]) / bl[3] * 0.75 + (P[j] - (j === 1 ? cy : 0)) / (j === 1 ? CH * 0.5 : R) * 0.75 + (j === 1 ? 0.28 : 0)))); uv.push(cu + pad + (fl ? 1 - u : u) * (0.125 - 2 * pad), cv + pad + v * (0.25 - 2 * pad)); col.push(ao * (1 + hue), ao, ao * (1 - hue)); al.push(1, ph, flex(...P) + 0.15 * v); }
+    for (let e = 0; e < 4; e++) { const u = e & 1, v = e >> 1, P = [0, 1, 2].map(j => c[j] + b[j] * (u - 0.5) * 2 * hw + a[j] * (v - 0.22) * z * up); pos.push(...P); nor.push(...nrm([0, 1, 2].map(j => (P[j] - bl[j]) / bl[3] * 0.75 + (P[j] - (j === 1 ? cy : 0)) / (j === 1 ? CH * 0.5 : R) * 0.75 + (j === 1 ? 0.28 : 0)))); uv.push(cu + pad + (fl ? 1 - u : u) * (0.125 - 2 * pad), cv + pad + v * (0.25 - 2 * pad)); col.push(ao * (1 + hue), ao, ao * (1 - hue)); al.push(1, ph, flex(...P) + 0.15 * v); node[pos.length / 3 - 1] = i; }
     idx.push(o0, o0 + 1, o0 + 2, o0 + 2, o0 + 1, o0 + 3);
   }
-  return { position: new Float32Array(pos), normal: new Float32Array(nor), uv: new Float32Array(uv), color: new Float32Array(col), aL: new Float32Array(al), index: pos.length / 3 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), tris: idx.length / 3 };
+  return { position: new Float32Array(pos), normal: new Float32Array(nor), uv: new Float32Array(uv), color: new Float32Array(col), aL: new Float32Array(al), index: pos.length / 3 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), node, /* which node each corner of a leaf spray grew on */ anchor, tris: idx.length / 3 };
 }
 
 // ---------------------------------------------------------------- shaders
@@ -1750,4 +1798,7 @@ function createCover({ THREE, scene, B, R, P, quality = 'medium', renderer = nul
   };
 }
 
-export { BARK, FOL, HABIT, atlasTexture, barkTexture, createBeyond, drawSprig, growTree, joinCountry, treeMesh };
+/** the parts every road bridge is built from, also those over the canals (canal-bridges.js) */
+const bridgeKit = { Solid, cb, sweep, steps, member, rect, angle, ibeam, post, substructure, concreteBridge, trussBridge, materials, add, mix3 };
+
+export { BARK, FOL, HABIT, atlasTexture, barkTexture, bridgeKit, createBeyond, drawSprig, growTree, joinCountry, treeMesh };

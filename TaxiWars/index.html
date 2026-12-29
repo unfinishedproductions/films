@@ -1,14 +1,14 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Taxi Wars</title><meta name="claude:search" content="A walkable, drivable 3D world of the Chicago area through time: bare natural land, first footpaths, plank roads, and the finished city of 1928 standing on the same measured ground. Walk, fly or drive a yellow cab, jump between places, change the year, time of day and weather. Similar to an open-world nature and city game.">
-<link rel="stylesheet" href="./css/style.css"></head><body><canvas id="view"></canvas>
+<link rel="stylesheet" href="./css/style.css"><script>try{const c=sessionStorage.getItem("cloud"),d=document.documentElement;if(c){d.classList.add("in-cloud");d.style.background=`url(${c}) center/cover`}}catch{}</script></head><body><canvas id="view"></canvas>
 <button class="ui" id="burger" aria-label="Menu" aria-expanded="false">☰</button>
 <div class="ui" id="bar" hidden><h3>Play</h3><button id="walk">Play on the ground</button><button id="cab">Drive the cab</button><button id="fly">Fly</button>
-<h3>Where and when</h3><select id="place" aria-label="Go to a place"></select><select id="year" aria-label="Year"></select><select id="light" aria-label="Time of day"><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="noon">Midday</option><option value="late" selected>Late afternoon</option><option value="sunset">Sunset</option><option value="night">Night</option></select><select id="weather" aria-label="Weather"></select>
+<h3>Where and when</h3><select id="place" aria-label="Go to a place"></select><select id="year" aria-label="Year"></select><select id="light" aria-label="Time of day"><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="noon">Midday</option><option value="late" selected>Late afternoon</option><option value="sunset">Sunset</option><option value="night">Night</option><option value="moon">Night, full moon</option></select><select id="weather" aria-label="Weather"></select>
 <h3>Picture quality</h3><select id="quality" aria-label="Picture quality"><option value="auto">Picture: automatic</option><option value="0">Picture: fast</option><option value="1">Picture: good</option><option value="2">Picture: best</option></select>
 <h3>Looking around</h3><select id="mouse" aria-label="Mouse look"></select></div>
 <div id="dot" hidden></div>
 <div class="ui" id="hint"><span><span id="lookhint"></span> M for the menu. W A S D to move or drive. Shift to run. F to fly, then Space and C for up and down.</span></div>
 <div class="ui" id="credit">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></div>
 <div class="ui" id="act"><button id="use" hidden></button></div>
-<div class="ui" id="stick"><div id="knob"></div></div><div id="going" style="position:fixed;inset:0;display:none;place-content:center;background:#3c4a50;font-size:18px">Going there…</div><div id="load">Loading the land…</div>
+<div class="ui" id="stick"><div id="knob"></div></div><div id="load">Loading the land…</div>
 <script type="importmap">{"imports":{"three":"./js/lib/three.module.min.js","three/addons/":"./js/lib/addons/"}}</script>
 <script type="module" src="./js/main.js"></script></body></html>

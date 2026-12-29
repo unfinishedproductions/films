@@ -73,7 +73,8 @@ vec2 skyUV(vec3 d, float dip){ float el=asin(clamp(d.y,-1.,1.))+dip; float v=.5+
 vec3 skyDir(vec2 uv, float dip){ float s=uv.y*2.-1.; float el=sign(s)*s*s*PI*.5-dip; float a=(uv.x-.5)*2.*PI; return vec3(cos(a)*cos(el),sin(el),sin(a)*cos(el)); }
 `;
 const SKY_FRAG = ATMO + TRANS_READ + SKYMAP + /* glsl */`
-in vec2 vUv; out vec4 O; uniform float uAlt, uDip; uniform vec3 uSun, uMoon, uSunE, uMoonE, uGlowAmb;
+in vec2 vUv; out vec4 O; uniform float uAlt, uDip; uniform vec3 uSun, uMoon, uSunE, uMoonE, uGlowAmb; uniform sampler2D tTown; uniform float uTown;
+vec3 town(vec3 d){ return uTown>0.?textureLod(tTown,vec2(atan(d.z,d.x)/(2.*PI)+.5,sqrt(max(asin(clamp(d.y,-1.,1.)),0.)/(PI*.5))),0.).rgb*uTown:vec3(0.); }      // js/night.js works it out for the place where the eye is
 void main(){
   vec3 d=skyDir(vUv,uDip); float r0=RG+max(uAlt,.002), c=d.y; float disc=r0*r0*(c*c-1.)+RG*RG; bool g=c<0.&&disc>0.;
   float tm=g? -r0*c-sqrt(disc) : -r0*c+sqrt(r0*r0*(c*c-1.)+RT*RT);
@@ -83,7 +84,7 @@ void main(){
     float a=dot(p,uSun)/r, b=dot(p,uMoon)/r; vec3 st=exp(-e*dt);
     vec3 S=uSunE*((ray*rs+m*ms)*transTo(h,a)+(ray+m)*msAt(h,a)) + uMoonE*NIGHTSKY*((ray*rm+m*mm)*transTo(h,b)+(ray+m)*msAt(h,b)) + (ray+m)*uGlowAmb*exp(-h/3.);
     L+=T*S*(1.-st)/max(e,1e-7); T*=st; }
-  O=vec4(L*SKYGAIN,g?0.:1.);
+  O=vec4(L*SKYGAIN+(g?vec3(0.):town(d)),g?0.:1.);
 }`;
 
 const NOISE = /* glsl */`
@@ -208,7 +209,7 @@ void main(){ vec2 g=(vUv-.5)/uShMap.z+uShMap.xy; const int N=34; float tau=0., a
 
 const FROX_FRAG = ATMO + TRANS_READ + FIELD + /* glsl */`
 in vec2 vUv; layout(location=0) out vec4 A; layout(location=1) out vec4 B;
-uniform mat4 uInvP; uniform mat3 uCamR; uniform vec3 uFrox, uSun, uMoon, uSunE, uMoonE, uGlowAmb, uAmbFog; uniform vec2 uFog; uniform float uFrame, uKeyMoon, uFar, uSteps, uWetAir;
+uniform mat4 uInvP; uniform mat3 uCamR; uniform vec3 uFrox, uSun, uMoon, uSunE, uMoonE, uGlowAmb, uAmbFog; uniform vec2 uFog; uniform vec4 uSmoke; uniform vec2 uTownAt; uniform float uFrame, uKeyMoon, uFar, uSteps, uWetAir;
 void main(){ float x=vUv.x*uFrox.z; float k=floor(x); vec2 uv=vec2(fract(x),vUv.y); float T1=uFar*pow((k+1.)/uFrox.z,2.);
   vec4 v=uInvP*vec4(uv*2.-1.,1.,1.); vec3 d=normalize(uCamR*(v.xyz/v.w)); float cs=dot(d,uSun),cm=dot(d,uMoon); float ps=phM(cs),pm=phM(cm),rs=phR(cs),rm=phR(cm);
   float gs=mix(hg(cs,.80),.0796,.45), gm=mix(hg(cm,.80),.0796,.45);
@@ -217,6 +218,7 @@ void main(){ float x=vUv.x*uFrox.z; float k=floor(x); vec2 uv=vec2(fract(x),vUv.
   vec3 T=vec3(1.),L=vec3(0.),D=vec3(0.); float fT=1.,pt=0.;
   for(int i=0;i<N;i++){ float u=(float(i)+1.)/float(N), t1=T1*u*u, dt=t1-pt, t=pt+dt*j; pt=t1; vec3 p=uCam+d*t; float h=max(p.y+t*t*dot(d.xz,d.xz)/(2.*RG),0.); p.y=h; vec3 ray,e; float m; air(h,ray,m,e);
     float fg=uFog.x*exp(-max(h-uFog.y*.6,0.)/max(uFog.y*.28,.01))+uWetAir*.10*smoothstep(uLow.z+.3,uLow.z-.2,h);
+    { vec2 w=(p.xz-uTownAt)/uSmoke.w; fg+=(uSmoke.x+uSmoke.y*exp(-dot(w,w)))*exp(-h/uSmoke.z); }      // dust and damp over the country, coal smoke over the town
     vec3 up=normalize(vec3(p.x-uCam.x,RG,p.z-uCam.z)); float a=dot(up,uSun),b=dot(up,uMoon); float S=beam(p);
     vec3 ts=uSunE*transTo(h,a), tm=uMoonE*NIGHTSKY*transTo(h,b); float ss=mix(S,1.,uKeyMoon), sm=mix(1.,S,uKeyMoon);
     float dim=mix(1.,.35,(1.-uShMap.w)*smoothstep(uLow.z+.2,uLow.z-.2,h));
@@ -239,10 +241,15 @@ in vec2 vUv; layout(location=0) out vec4 A;
 layout(location=1) out vec4 Z;
 #endif
 uniform sampler2D tDepth; uniform mat4 uInvP; uniform mat3 uCamR; uniform vec3 uAmbUp, uAmbHz, uAmbDn, uHalo; uniform float uFrame, uSteps, uLightN, uReach, uHasDepth, uKeyY; uniform vec2 uJit, uRes;
-uniform mat4 uGlowM; uniform vec3 uGlowC; uniform vec4 uLit; uniform float uRain, uWetAir; uniform vec4 uCell[8]; uniform vec4 uCell2[8]; uniform int uCells; uniform vec2 uAloft;
+uniform mat4 uGlowM; uniform vec3 uGlowC; uniform float uThrough; uniform vec4 uLit; uniform float uRain, uWetAir; uniform vec4 uCell[8]; uniform vec4 uCell2[8]; uniform int uCells; uniform vec2 uAloft;
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
 vec3 keyAt(vec3 P){ vec3 up=normalize(vec3(P.x-uCam.x,RG,P.z-uCam.z)); return uKeyE*transTo(P.y,dot(up,uKey)); }
-vec3 cityGlow(vec3 P){ vec2 u=(uGlowM*vec4(P/3.048e-4,1.)).xy; if(max(abs(u.x-.5),abs(u.y-.5))>.5) return vec3(0.); return uGlowC*textureLod(tGlow,u,4.).r; }
+vec3 cityGlow(vec3 P){ vec2 u=(uGlowM*vec4(P/3.048e-4,1.)).xy; if(max(abs(u.x-.5),abs(u.y-.5))>.5) return vec3(0.); float g=textureLod(tGlow,u,4.6).a*.75+textureLod(tGlow,u,6.6).a*.25; return uGlowC*g*(.6+2.6*g); }      // brightest over the Loop, weak over the last houses
+// Like a hand over a flashlight: what lies under the cloud is not seen, but its light fills the cloud. It widens on its way up (high: distance from the ground, in: way inside the cloud, km)
+// and fades slowly with the depth of cloud it has come through, for the drops throw it about more than they swallow it. The power .9 is by eye, after a photograph from an airplane over Atlanta
+// (Asteralee, 10 December 2025, Wikimedia Commons): bright patches over the busiest streets, nearly dark cloud between.
+vec3 fromBelow(vec3 P,float in1,float od){ vec2 u=(uGlowM*vec4(P/3.048e-4,1.)).xy; if(max(abs(u.x-.5),abs(u.y-.5))>.5) return vec3(0.); float wide=max(.12*P.y+.21*in1,.05)/.0619, l=max(log2(wide)-.6,0.), o=.55*wide/512.; vec3 c=vec3(0.);
+  for(int i=0;i<4;i++) c+=textureLod(tGlow,u+o*vec2((i&1)*2-1,(i>>1)*2-1)*(i<2?vec2(1.,.42):vec2(.42,1.)),l).rgb; c*=.25; return uGlowC*c*pow(max(c.r,1e-4)*.125,.9)*uThrough/(1.+.45*od)*mix(vec3(1.),vec3(1.12,.88,.60),clamp(od,0.,1.)); }
 float P3(float c, float o){ return mix(hg(c,.86*o),hg(c,-.18*o),.36); }
 vec4 sheet(vec3 rd, float t, vec3 P, bool ice){
   float up=P.y>uCam.y?1.:-1.; vec3 loc=normalize(vec3(P.x-uCam.x,RG,P.z-uCam.z)); float mu=dot(loc,uKey), cv=max(abs(dot(rd,loc)),.02); float c=dot(rd,uKey);
@@ -315,7 +322,9 @@ void main(){
           vec3 S=E*lit*mix(.10,1.,far)*1.75*mix(.72,1.08,sat01(bl*2.2-.62));
           float dep=sat01(f/.35); float ao=mix(.30,1.,sat01(bl*2.2-.62))*mix(1.,.55,dep);
           vec3 am2=mix(uAmbDn+uAmbHz*.30,uAmbUp,mix(.12,1.,s.up))*ao*mix(.55,1.,far*.5+.5);
-          S+=am2; S+=cityGlow(P)*exp(-max(P.y-uLow.z,0.)*2.6)*exp(-P.y*.35);
+          S+=am2; { float hb=max(P.y-uLow.z,0.); if(uGlowC.x>0.){ float od2=0., dn1=hb/3.; for(int j=0;j<3;j++){ vec3 Q=P; Q.y-=dn1*(float(j)+.5); Skin s3=coarse(Q,lod+1.); od2+=sat01(s3.f/s3.edge)*dn1; }
+            od2*=uLow2.x; vec3 un=cityGlow(P), up=fromBelow(P,hb,od2)*1.72; float hi=smoothstep(.2,uLow.z,uCam.y), cap=mix(1.3,7.,hi)*un.r; up*=cap/(up.r+cap+1e-9);      // from the ground never brighter than the underside; an eye up here, away from the lamps, opens and sees more
+            S+=mix(up,un*(1.3*exp(-hb*3.2)+.42*exp(-hb*.9)),exp(-od2*mix(.7,2.2,hi)))*mix(.45,1.,sat01(bl*2.2-.62))*(1.-.5*dep); } }      // the town's lamps from below: the underside most, then the billows' sides, folds stay dark
           if(uLit.w>0.){ float ld=length(P-uLit.xyz); S+=vec3(.72,.80,1.)*uLit.w*exp(-ld*.34)/(ld*ld*.16+.5); }
           float a1=1.-exp(-ex*st); L+=T*a1*S; zs+=T*a1*t; zw+=T*a1; T*=1.-a1; }
         else st=max(st,-f*.55)*(.78+.22*fract(fr*7.+ii*.754878));   // uneven strides, or neighbouring rays miss the same billows and leave stripes
@@ -379,14 +388,20 @@ const UP_FRAG = /* glsl */`
 precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 O; uniform sampler2D tSrc, tAdd; uniform vec2 uTex; uniform float uMix;
 void main(){ vec3 c=vec3(0.); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) c+=textureLod(tSrc,vUv+vec2(x,y)*uTex,0.).rgb*float((2-abs(x))*(2-abs(y))); O=vec4(mix(textureLod(tAdd,vUv,0.).rgb,c/16.,uMix),1.); }`;
 const TONE_FRAG = /* glsl */`
-precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 O; uniform sampler2D tSrc, tBloom, tWide; uniform float uExp, uBloom, uWide, uFrame, uNight; 
+precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 O; uniform sampler2D tSrc, tBloom, tWide; uniform float uExp, uBloom, uWide, uFrame, uNight, uGlow; 
 vec3 soft(sampler2D s, vec2 uv){ vec2 z=vec2(textureSize(s,0)), p=uv*z-.5, f=fract(p), i=floor(p)+.5; vec2 f2=f*f, f3=f2*f; vec2 a=(1.-f)*(1.-f)*(1.-f)/6., b=(4.-6.*f2+3.*f3)/6., c=(1.+3.*f+3.*f2-3.*f3)/6., d=f3/6., g0=a+b, g1=c+d; vec2 h0=i-1.+b/g0, h1=i+1.+d/g1;
   return (textureLod(s,h0/z,0.).rgb*g0.x+textureLod(s,vec2(h1.x,h0.y)/z,0.).rgb*g1.x)*g0.y+(textureLod(s,vec2(h0.x,h1.y)/z,0.).rgb*g0.x+textureLod(s,h1/z,0.).rgb*g1.x)*g1.y; }   // round halo from a tiny picture
 vec3 aces(vec3 v){ v=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*v; v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081); return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*v,0.,1.); }
-void main(){ vec3 c=mix(textureLod(tSrc,vUv,0.).rgb,soft(tBloom,vUv),uBloom); c=(c+soft(tWide,vUv)*mix(vec3(1.),vec3(.62,1.,1.22),uNight)*uWide)*uExp; 
+void main(){ vec3 c=mix(textureLod(tSrc,vUv,0.).rgb,soft(tBloom,vUv),uBloom); c=(c+soft(tWide,vUv)*mix(vec3(1.),vec3(.62,1.,1.22),min(uNight,1.))*uWide)*uExp; vec3 gw=vec3(0.); if(uGlow>.002){ gw=soft(tWide,vUv)*uExp; c=mix(c,gw,.5*uGlow); }
   float y=dot(c,vec3(.2126,.7152,.0722)); c=mix(c,y*vec3(.72,1.02,1.30),uNight*.30*exp(-y*1.2));      // eyes lose colour in the dark
   c=aces(c); c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));
+  if(uGlow>.002) c=1.-(1.-c)*(1.-uGlow*(.22+.58*smoothstep(.15,2.8,dot(gw,vec3(.2126,.7152,.0722)))));      // out of the dark: white glare over everything, most round what is bright (createEye)
   float n=fract(52.98*fract(dot(gl_FragCoord.xy+uFrame*5.6,vec2(.0671,.00584)))); O=vec4(c+(n-.5)/255.,1.); }`;
+const EYE_FRAG = /* glsl */`
+precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 O; uniform sampler2D tSrc; uniform float uMeter;
+// how bright the picture is to an eye used to the open air: the middle of the logarithms, so that a bright opening in a dark place does not count for everything. The middle of the view counts more
+void main(){ float s=0., n=0.; for(int j=0;j<6;j++) for(int i=0;i<8;i++){ vec2 u=(vec2(float(i),float(j))+.5)/vec2(8.,6.), q=u*2.-1.; float w=1.25-.6*dot(q,q)*.5, l=dot(textureLod(tSrc,u,0.).rgb,vec3(.2126,.7152,.0722))*uMeter; s+=w*log2(clamp(l,.0009765625,1.)); n+=w; }
+  float v=clamp(s/n*.1+1.,0.,1.)*255.; O=vec4(floor(v)/255.,fract(v),0.,1.); }`;
 const COPY_FRAG = 'precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 O; uniform sampler2D tSrc; void main(){ O=textureLod(tSrc,vUv,0.); }';
 
 const PANO_FRAG = '#define PANO\n' + ATMO + SKYMAP + 'uniform sampler2D tSky; uniform float uDip;\n' + MARCH_FRAG.slice(ATMO.length);
@@ -914,17 +929,17 @@ function createSkyCoreSky({ THREE, renderer, quality = 'medium', assets, pano = 
   const vol = new THREE.WebGL3DRenderTarget(128, 128, 128, { depthBuffer: false }); Object.assign(vol.texture, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: LF, magFilter: LF, wrapS: RW, wrapT: RW, wrapR: RW });
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
   const f = v => ({ value: v }), U = {
-    uHaze: f(1), tTrans: f(tex(T.trans)), tMS: f(tex(T.ms)), tSky: f(tex(T.sky)), tMap: f(tex(T.map)), tVol: f(vol.texture), tStormA: f(tex(T.storm, 0)), tStormB: f(tex(T.storm, 1)), tShadow: f(null), tGlow: f(black),
+    uHaze: f(1), tTrans: f(tex(T.trans)), tMS: f(tex(T.ms)), tSky: f(tex(T.sky)), tMap: f(tex(T.map)), tVol: f(vol.texture), tStormA: f(tex(T.storm, 0)), tStormB: f(tex(T.storm, 1)), tShadow: f(null), tGlow: f(black), tTown: f(black), uTown: f(0),
     uAlt: f(0), uDip: f(0), uCamH: f(0), uSun: f(V3()), uMoon: f(V3()), uSunE: f(V3()), uMoonE: f(V3()), uGlowAmb: f(V3()), uZ: f(0),
     uLow: f(V4()), uLow2: f(V4()), uMid: f(V4()), uHigh: f(V4()), uOff: f(V4()), uOffH: f(V4()), uStormMap: f(V3(0, 0, 1 / 260)), uCam: f(V3()), uTime: f(0), uPix: f(1e-3), uKey: f(V3(0, 1, 0)), uKeyE: f(V3()), uShMap: f(V4()), uShDir: f(V3(0, 1, 0)), uShTop: f(3), uShBot: f(0),
     uCell: f(Array.from({ length: 8 }, () => V4())), uCell2: f(Array.from({ length: 8 }, () => V4())), uCells: f(0), uAloft: f(V2(1, 0)), uSpat: f(V4()), uSpat2: f(V4()),
-    uInvP: f(new THREE.Matrix4()), uCamR: f(new THREE.Matrix3()), uFrox: f(V3()), uFar: f(140), uFog: f(V2()), uFrame: f(0), uKeyMoon: f(0), uSteps: f(64), uRain: f(0), uWetAir: f(0), tFroxA: f(null), tFroxB: f(null),
-    tDepth: f(null), tColor: f(null), uAmbUp: f(V3()), uAmbFog: f(V3()), uAmbHz: f(V3()), uAmbDn: f(V3()), uHalo: f(V3(1, 1, 1)), uLightN: f(5), uReach: f(150), uHasDepth: f(1), uKeyY: f(1), uJit: f(V2()), uRes: f(V2()), uGlowM: f(new THREE.Matrix4()), uGlowC: f(V3()), uLit: f(V4()), uViewRows: f(new THREE.Matrix3()),
+    uInvP: f(new THREE.Matrix4()), uCamR: f(new THREE.Matrix3()), uFrox: f(V3()), uFar: f(140), uFog: f(V2()), uSmoke: f(new THREE.Vector4(0, 0, .45, 3.4)), uTownAt: f(V2(-600 * KM, 800 * KM)), uFrame: f(0), uKeyMoon: f(0), uSteps: f(64), uRain: f(0), uWetAir: f(0), tFroxA: f(null), tFroxB: f(null),
+    tDepth: f(null), tColor: f(null), uAmbUp: f(V3()), uAmbFog: f(V3()), uAmbHz: f(V3()), uAmbDn: f(V3()), uHalo: f(V3(1, 1, 1)), uLightN: f(5), uReach: f(150), uHasDepth: f(1), uKeyY: f(1), uJit: f(V2()), uRes: f(V2()), uGlowM: f(new THREE.Matrix4()), uGlowC: f(V3()), uThrough: f(0), uLit: f(V4()), uViewRows: f(new THREE.Matrix3()),
     tNew: f(null), tNewZ: f(null), tOld: f(null), tOldZ: f(null), uPrevVP: f(new THREE.Matrix4()), uMove: f(V3()), uHRes: f(V2()), uKeep: f(.93), uPhase: f(0), tCloud: f(null), tCloudZ: f(null), uFwd: f(V3()), uSpace: f(V4(9, 1.6, 900, 0)), uCRes: f(V2()),
     tSrc: f(null), tAdd: f(null), tBloom: f(null), tWide: f(null), uWide: f(0), uTex: f(V2()), uFirst: f(0), uCeil: f(60), uMix: f(.6), uExp: f(1), uBloom: f(.05), uNight: f(0), ...night.uniforms };
   const froxSteps = f(16), scene = new THREE.Scene(), cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; scene.add(quad);
   const M = (frag, extra) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: extra ? { ...U, ...extra } : U, vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false, toneMapped: false });
-  const mats = { trans: M(TRANS_FRAG), ms: M(MS_FRAG), sky: M(SKY_FRAG), vol: M(VOL_FRAG), map: M(MAP_FRAG), storm: M(STORM_FRAG), shadow: M(SHADOW_FRAG), frox: M(FROX_FRAG, { uSteps: froxSteps }), march: M(MARCH_FRAG), taa: M(TAA_FRAG), comp: M(COMP_FRAG(night.glsl)), down: M(DOWN_FRAG), up: M(UP_FRAG), ...(pano ? { pano: M(PANO_FRAG, { uHasDepth: { value: 0 }, uPix: { value: .02 }, uSteps: { value: 34 }, uLightN: { value: 2 }, uReach: { value: 60 }, uJit: { value: V2() } }) } : {}), tone: M(TONE_FRAG), copy: M(COPY_FRAG) };
+  const mats = { trans: M(TRANS_FRAG), ms: M(MS_FRAG), sky: M(SKY_FRAG), vol: M(VOL_FRAG), map: M(MAP_FRAG), storm: M(STORM_FRAG), shadow: M(SHADOW_FRAG), frox: M(FROX_FRAG, { uSteps: froxSteps }), march: M(MARCH_FRAG), taa: M(TAA_FRAG), comp: M(COMP_FRAG(night.glsl)), down: M(DOWN_FRAG), up: M(UP_FRAG), ...(pano ? { pano: M(PANO_FRAG, { uHasDepth: { value: 0 }, uPix: { value: .02 }, uSteps: { value: 34 }, uLightN: { value: 2 }, uReach: { value: 60 }, uJit: { value: V2() } }) } : {}), tone: M(TONE_FRAG), copy: M(COPY_FRAG), eye: M(EYE_FRAG) }, eye = createEye(renderer, new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false })); U.uMeter = f(1); mats.eye.uniforms.uMeter = U.uMeter; U.uGlow = f(0); mats.tone.uniforms.uGlow = U.uGlow;
   const pass = (m, target, layer = 0) => { quad.material = m; m.uniformsNeedUpdate = true; renderer.setRenderTarget(target, layer); renderer.render(scene, cam); };
   const stormAt = V3(0, 0, 1 / 260); let Q, qName, S = null, size = V2(), frame = 0, lastHaze = -1, built = false, prev = null, cut = true;
 
@@ -939,7 +954,7 @@ function createSkyCoreSky({ THREE, renderer, quality = 'medium', assets, pano = 
     S.all = [S.march, ...S.hist, S.frox, S.shadow, S.hdr, ...S.bloom, ...S.up]; cut = true;
     U.uRes.value.set(mw, mh); U.uHRes.value.set(hw, hh); U.uFrox.value.set(...Q.frox); froxSteps.value = Q.fsteps; U.uSteps.value = Q.steps; U.uLightN.value = Q.light; U.uReach.value = Q.reach; U.tShadow.value = tex(S.shadow); U.tFroxA.value = tex(S.frox, 0); U.tFroxB.value = tex(S.frox, 1); env.cloudShadow.texture = tex(S.shadow); }
 
-  const sky = { env, night, params: { exposure: 1, bloom: 1, moonlight: 1, moonSize: 1, nightTint: 1, autoExposure: true, wind: null }, uniforms: U, timing: {}, get quality() { return qName; }, setQuality, cut() { cut = true; } };
+  const sky = { env, night, eye, params: { haze: 1, smoke: 0, exposure: 1, bloom: 1, moonlight: 1, moonSize: 1, nightTint: 1, stars: 1, autoExposure: true, wind: null }, uniforms: U, timing: {}, get quality() { return qName; }, setQuality, cut() { cut = true; } };
   const ex = { v: 0 }; let drift = { l: V2(), m: V2(), h: V2(), churn: 0 };
 
   // W = weather.now (CONTRACT.md); date = {year, month, day, hour}; spatial = weather.spatial
@@ -966,6 +981,8 @@ function createSkyCoreSky({ THREE, renderer, quality = 'medium', assets, pano = 
     cells.slice(0, 8).forEach((c, i) => { U.uCell.value[i].set(c.x * KM, -c.y * KM, Math.max(.6, c.r * KM), Math.max(base + .6, c.top * KM)); U.uCell2.value[i].set(c.anvil, c.rain, c.lightning, (typeof c.id === 'number' ? c.id : i) * .137 % 7); near = Math.max(near, Math.exp(-Math.max(0, Math.hypot(c.x * KM - cx, -c.y * KM - cz) - c.r * KM) / 12)); });
     U.uSpat.value.set((spatial.shoreX ?? 4000) * KM, (spatial.lakeBreeze || 0), ((spatial.frontX ?? 0) - (spatial.shoreX ?? 4000)) * KM * (spatial.lakeBreeze ? 1 : 0), spatial.clearWest || 0); U.uSpat2.value.set(cx, spatial.lakeEffect || 0, 0, 0);
     U.uRain.value = Math.max(W.rain, W.snowfall, cells.reduce((a, c) => Math.max(a, c.rain), 0)); U.uWetAir.value = Math.max(W.rain, W.snowfall); U.uFog.value.set(W.fog.density ** 2 * 14, Math.max(.03, W.fog.top * KM));
+    // haze by the weather, per km: on a clear day the towers show from the hills far out, on a muggy one they fade within a few miles. params.smoke = 0 before the town burned coal
+    const damp = Math.max(0, W.haze - .1), town_ = Math.hypot(camera.position.x + 600, camera.position.z - 800) * KM / 3.4; U.uSmoke.value.x = (.002 + .10 * damp) * sky.params.haze; U.uSmoke.value.y = (.12 + .50 * damp) * sky.params.smoke * sky.params.haze;
     // light for everything else
     const above = ssCoreSky(base + (top - base) * .5, top, cy), shadeC = 1 - (1 - above) * ssCoreSky(.55, 1, L.cover) * .93, thin = 1 - .55 * W.mid.cover * (1 - W.mid.type * .5) - .15 * W.high.cover; env.keyShade = Math.max(.03, (1 - (1 - above) * L.cover * .92) * thin);
     const k = trans(cy, env.keyDir.y, haze), E = U.uKeyE.value; env.keyColor.setRGB(E.x * k[0], E.y * k[1], E.z * k[2]);
@@ -974,16 +991,16 @@ function createSkyCoreSky({ THREE, renderer, quality = 'medium', assets, pano = 
       const ep = [e.x, e.y, e.z]; for (let c = 0; c < 3; c++) { const sc = (RAY[c] * r + a * .8), at = Math.exp(-(RAY[c] * 8 * (Math.exp(-cy / 8) - r) + 4.44e-3 * haze * 1.25 * (Math.exp(-cy / 1.25) - Math.exp(-H / 1.25))) * path); o[c] += ep[c] * sc * dh * at * (tr[c] * .075 + mm * mm * [.010, .017, .030][c]); } } } return o; };
     const up = lum(1.1).map(x => x * 2.6), hz = lum(.12).map(x => x * 1.7), key = [E.x * k[0], E.y * k[1], E.z * k[2]], gy = Math.max(env.keyDir.y, 0), town = sky.glow ? sky.glow.amb : 0, air = [.0014, .0024, .0040].map(x => x * dark);
     const grey = 1 - shadeC, cl = key.map((e, i) => (e * gy * .10 + up[i] * .55 + hz[i] * .12) * (1 - .35 * near)); { const g = (cl[0] + cl[1] + cl[2]) / 3; for (let i = 0; i < 3; i++) cl[i] = mixCoreSky(cl[i], g * [.94, 1, 1.07][i], .8); }   // underside of a full deck
-    const A = up.map((u, i) => mixCoreSky(u, cl[i], grey) + air[i]), H = hz.map((u, i) => mixCoreSky(u, cl[i] * .9, grey) + air[i]);
+    const tn = sky.glow?.zenith || [0, 0, 0], th = sky.glow?.horizon || tn, A = up.map((u, i) => mixCoreSky(u, cl[i], grey) + air[i] + tn[i] * (1 + 1.5 * grey)), H = hz.map((u, i) => mixCoreSky(u, cl[i] * .9, grey) + air[i] + th[i] * (1 + grey));      // clouds send the town's light back down
     env.skyColor.setRGB(...A); env.horizonColor.setRGB(...H); const alb = mixCoreSky(.13, .62, W.snow); const gr = A.map((u, i) => alb * (u * .8 + H[i] * .2 + key[i] * gy * env.keyShade / Math.PI)); env.groundColor.setRGB(gr[0] * 1.05, gr[1], gr[2] * .85);
     const fill = 1 + 1.8 * Math.min(1, moonE * Math.max(my, 0) * 6);   // moonlight passed on from cloud to cloud
     U.uAmbUp.value.set(...up.map((u, i) => u * .8 + hz[i] * .25 + air[i] * fill)); U.uAmbHz.value.set(...hz.map((u, i) => u + air[i] * fill)); const lowc = above > .5 ? up.map((u, i) => alb * u * .8 + key[i] * gy * .03) : gr; U.uAmbDn.value.set(...lowc);
-    U.uAmbFog.value.set(...A.map((v, i) => v * .5 + H[i] * .5)); env.hazeColor.setRGB(...H); env.hazeDensity = (4.4e-3 * haze + .012 + U.uFog.value.x) * KM; env.cover = Math.max(L.cover, W.mid.cover * .8); env.rain = W.rain; env.snowfall = W.snowfall; env.fog = W.fog.density; env.storm = near; for (const n of ['wet', 'snow', 'puddle', 'frost']) env[n] = W[n];
+    U.uAmbFog.value.set(...A.map((v, i) => v * .5 + H[i] * .5)); env.hazeColor.setRGB(...H); env.hazeDensity = (4.4e-3 * haze + .012 + U.uFog.value.x + (U.uSmoke.value.x + U.uSmoke.value.y * Math.exp(-town_ * town_)) * Math.exp(-cy / U.uSmoke.value.z)) * KM; env.cover = Math.max(L.cover, W.mid.cover * .8); env.rain = W.rain; env.snowfall = W.snowfall; env.fog = W.fog.density; env.storm = near; for (const n of ['wet', 'snow', 'puddle', 'frost']) env[n] = W[n];
     const lt = env.lightning; U.uLit.value.set(lt.pos.x * KM, lt.pos.y * KM, lt.pos.z * KM, lt.power * 7 / Math.max(1, env.exposure * .6));
-    if (sky.glow) { U.tGlow.value = sky.glow.texture; U.uGlowM.value.copy(sky.glow.matrix); U.uGlowC.value.set(...sky.glow.color); U.uGlowAmb.value.set(sky.glow.color[0], sky.glow.color[1], sky.glow.color[2]).multiplyScalar(.10 * (sky.glow.here ?? .3)); }
+    if (sky.glow) { U.tGlow.value = sky.glow.texture; U.uGlowM.value.copy(sky.glow.matrix); U.uGlowC.value.set(...sky.glow.color); U.uThrough.value = sky.glow.through ?? 0; U.uGlowAmb.value.set(sky.glow.color[0], sky.glow.color[1], sky.glow.color[2]).multiplyScalar(.10 * (sky.glow.here ?? .3)); }
     // the eye: how bright a grey card would be, and how far the eye bothers to adapt
-    const Y = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2], see = Y(key) * Math.max(gy, .12) * env.keyShade / Math.PI * .5 + Y(A) * .55 + Y(H) * .45 + 6e-4; const want = Math.min(mixCoreSky(20, mixCoreSky(8, 4.2, ssCoreSky(.02, .25, moonE * Math.max(my, 0) * 3)), dark), .50 * (1 + 1.1 * grey) / see ** .80 * .9); ex.v = ex.v && !cut ? mixCoreSky(ex.v, want, 1 - Math.exp(-dt * 1.2)) : want; env.exposure = ex.v * sky.params.exposure; U.uExp.value = env.exposure; env.lampGain = Math.min(1, 4.2 / env.exposure); U.uNight.value = isMoon * dark * sky.params.nightTint; U.uBloom.value = mixCoreSky(.04, .16, dark) * sky.params.bloom; U.uWide.value = mixCoreSky(.0, .30, dark) * sky.params.bloom;
-    night.uniforms.nsMoonScale.value = sky.params.moonSize; U.uSpace.value.set(.0055 * mixCoreSky(.25, 1.5, 1 - Math.min(1, phase)) * dark, 7 * mixCoreSky(.045, 1, ssCoreSky(.10, -.12, sy)), 2600, 0);
+    const Y = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2], see = Y(key) * Math.max(gy, .12) * env.keyShade / Math.PI * .5 + Y(A) * .55 + Y(H) * .45 + 6e-4; const moonlit = isMoon * ssCoreSky(.02, .25, moonE * Math.max(my, 0) * 3); const want = Math.min(mixCoreSky(20, mixCoreSky(8, 2.6, moonlit), dark), .50 * (1 + 1.1 * grey) / see ** .80 * .9); ex.v = ex.v && !cut ? mixCoreSky(ex.v, want, 1 - Math.exp(-dt * 1.2)) : want; env.exposure = ex.v * sky.params.exposure; if (cut) eye.cut(); env.eye = eye.update(dt, env.exposure, 1 - dark, camera.position); U.uExp.value = env.exposure * env.eye; U.uGlow.value = eye.glow; /* the light of the place and the eye in it: see createEye */ env.lampGain = Math.min(1, 4.2 / env.exposure); U.uNight.value = isMoon * dark * Math.max(sky.params.nightTint, 1.5 * moonlit); /* by moonlight the land goes pale and blue, even under the glow of the town */ U.uBloom.value = mixCoreSky(.04, .16, dark) * sky.params.bloom; U.uWide.value = mixCoreSky(.0, .30, dark) * sky.params.bloom;
+    night.uniforms.nsMoonScale.value = sky.params.moonSize; U.uSpace.value.set(.0055 * mixCoreSky(.25, 1.5, 1 - Math.min(1, phase) * ssCoreSky(-.10, .12, my)) * dark * sky.params.stars, 7 * mixCoreSky(.045, 1, ssCoreSky(.10, -.12, sy)), 2600, 0);
   };
 
   // reads sceneTarget (linear HDR colour + depthTexture), writes the finished picture to outTarget (null = screen).
@@ -1008,7 +1025,7 @@ function createSkyCoreSky({ THREE, renderer, quality = 'medium', assets, pano = 
     if (overlay) { U.tSrc.value = tex(S.hdr); pass(mats.copy, sceneTarget); overlay(sceneTarget); src = sceneTarget; }
     let t = src; U.uFirst.value = 1; U.uCeil.value = 26 / U.uExp.value; for (const b of S.bloom) { U.tSrc.value = tex(t); { const k = t === src ? (Q.bloom || 1) * .75 + .25 : 1; U.uTex.value.set(k / t.width, k / t.height); } pass(mats.down, b); U.uFirst.value = 0; t = b; }
     let u = S.bloom[5]; for (let i = 4; i >= 0; i--) { U.tSrc.value = tex(u); U.tAdd.value = tex(S.bloom[i]); U.uTex.value.set(1 / u.width, 1 / u.height); U.uMix.value = .70; pass(mats.up, S.up[i]); u = S.up[i]; }
-    U.tBloom.value = tex(u); U.tWide.value = tex(S.up[Q.bloom ? 2 : 3]); U.tSrc.value = tex(src); pass(mats.tone, outTarget); renderer.setRenderTarget(null); renderer.autoClear = auto; renderer.xr.enabled = xr; frame++; cut = false; };
+    U.tBloom.value = tex(u); U.tWide.value = tex(S.up[Q.bloom ? 2 : 3]); U.tSrc.value = tex(src); pass(mats.tone, outTarget); eye.look(t => { U.uMeter.value = env.exposure; U.tSrc.value = tex(S.bloom[5]); pass(mats.eye, t); }); renderer.setRenderTarget(null); renderer.autoClear = auto; renderer.xr.enabled = xr; frame++; cut = false; };
   // Build everything in small pieces so that the page, and the phone, stay alive. Await it before the first frame; step(0..1) reports progress.
   sky.prepare = async (step = () => {}) => {
     const breathe = () => new Promise(r => { let d = 0; const go = () => d++ || r(); requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 120); });
@@ -1020,6 +1037,26 @@ function createSkyCoreSky({ THREE, renderer, quality = 'medium', assets, pano = 
     into(null, mips); built = true; };
   sky.dispose = () => { for (const t of [...Object.values(T), vol, ...(S ? S.all : [])]) t.dispose(); for (const m of Object.values(mats)) m.dispose(); quad.geometry.dispose(); night.dispose(); black.dispose(); };
   sky.__r = renderer; sky.__T = T; sky.ready = night.ready; setQuality(quality); return sky;
+}
+
+/* ============ The eye ======================================================================================================= */
+// env.exposure is the eye out in the open: it follows sun, clouds and night. This part is what happens to it in the dark by day: under a street, in a shed, a room, a thick wood.
+// The finished picture is measured; where most of it stays dark the eye opens, over some seconds; back in the light all is too bright for a moment and settles within a second.
+// One eye for the whole game: nobody else may open or close it. Lamps keep one true strength (divide them by env.exposure as before, never by env.eye): against daylight they are dim points, to an open eye they light the place.
+// open: how many times wider than outside. sky.eye.under(x, y, z): the game says whether there is a roof over that place.
+const EYE = { dim: .085, power: .85, most: 13, outside: 1.5, open: 3.6, close: .7, glow: 2 };      // dim: middle brightness under which it opens; most: widest exposure of all, that of the city by night; outside: how far it may open under the open sky; open, close: seconds; glow: seconds in which the white glare goes
+function createEye(renderer, target) {
+  const gl = renderer.getContext(), px = new Uint8Array(4); let buf = null, fence = null, frame = 0, turn = 0, was = null, roof = false, now = 2;
+  const eye = { open: 1, want: 1, glow: 0, seen: null, hold: null, under: null, params: EYE, get roof() { return roof; }, cut() { now = 2; was = null; },
+    /** after the picture is finished: ask for its brightness, without waiting for the answer */
+    look(draw) { if (fence) { const s = gl.clientWaitSync(fence, 0, 0); if (s === gl.TIMEOUT_EXPIRED) return; gl.deleteSync(fence); fence = null; if (s !== gl.WAIT_FAILED) { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); eye.seen = 2 ** (((px[0] + px[1] / 255) / 255 - 1) * 10); eye.fresh = true; } }
+      if (frame++ % 3 && !now) return; draw(target); if (!buf) { buf = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, 4, gl.STREAM_READ); } else gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+      renderer.setRenderTarget(target); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); },
+    /** base: exposure out in the open; day: 0 at night, whose look stays as it is under the open sky */
+    update(dt, base, day, p) { if (!(turn++ % 6) || now) roof = !!eye.under?.(p.x, -p.z, p.y); if (eye.seen === null) return eye.open;
+      if (eye.fresh) { eye.fresh = false; was = was === null || now ? eye.seen : was + (eye.seen - was) * .5; const far = Math.max(1, EYE.most / Math.max(base, .01)), cap = roof ? far : Math.min(far, 1 + (EYE.outside - 1) * day); eye.want = Math.min(cap, Math.max(1, (EYE.dim / Math.max(was, 1e-4)) ** EYE.power)); if (now) { now--; eye.open = eye.hold ?? eye.want; } }
+      const a = Math.log(eye.open), b = Math.log(eye.hold ?? eye.want); const glare = day * Math.min(1, Math.max(0, Math.exp(a - b) - 1.15) / 2.6); eye.glow = Math.max(glare, eye.glow * Math.exp(-dt / EYE.glow)); if (eye.glow < .003 || now) eye.glow = 0; eye.open = Math.exp(a + (b - a) * (1 - Math.exp(-dt / (b > a ? EYE.open : EYE.close)))); return eye.open; } };
+  return eye;
 }
 
 /* ============ Climate of Chicago ============================================================================================ */
@@ -2456,29 +2493,38 @@ function createPrecip({ THREE, env, quality = 'high' }) {
 // three copies the uniforms of its own materials when it builds them. These say "me" when asked for a copy, so every material goes on reading the one shade. The pictures therefore never change place, only what is on them.
 const one = v => { v.clone = () => v; return v; }, sheet = (type, n = 4) => { const t = new THREE.WebGLRenderTarget(n, n, { type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); t.texture.isRenderTargetTexture = false; one(t.texture); return t; };
 const OUT = [sheet(THREE.HalfFloatType), sheet(THREE.HalfFloatType)], FLOOR = [sheet(THREE.UnsignedByteType), sheet(THREE.UnsignedByteType)], CLOUDShade = sheet(THREE.HalfFloatType, 256);
-const shadeUniforms = { shA: { value: OUT[0].texture }, shB: { value: OUT[1].texture }, shGA: { value: FLOOR[0].texture }, shGB: { value: FLOOR[1].texture }, shCl: { value: CLOUDShade.texture }, shClM: { value: one(new THREE.Matrix4()) }, shBoxA: { value: one(new THREE.Vector4()) }, shBoxB: { value: one(new THREE.Vector4()) }, shSun: { value: one(new THREE.Vector4(0, 1, 0, 0)) }, shNear: { value: one(new THREE.Vector2()) } };
+const shadeUniforms = { shA: { value: OUT[0].texture }, shB: { value: OUT[1].texture }, shGA: { value: FLOOR[0].texture }, shGB: { value: FLOOR[1].texture }, shCl: { value: CLOUDShade.texture }, shClM: { value: one(new THREE.Matrix4()) }, shBoxA: { value: one(new THREE.Vector4()) }, shBoxB: { value: one(new THREE.Vector4()) }, shSun: { value: one(new THREE.Vector4(0, 1, 0, 0)) }, shNear: { value: one(new THREE.Vector2()) }, shEye: { value: one(new THREE.Vector2()) }, shLamp: { value: one(new THREE.Vector4()) } };
 
 /** sunAt(w): 0..1 sun at a point of the scene. openAt(w): 0..1 sky seen from there. sunGround / openGround(p): the same on the ground at map feet (x east, y north) */
 const SHADE = /* glsl */`
 #ifndef SHADE_AT
 #define SHADE_AT
-uniform sampler2D shA, shB, shGA, shGB; uniform vec4 shBoxA, shBoxB, shSun; uniform vec2 shNear;   // box: middle x, z, 1 / size, feet a cell. shSun: to the sun, 1 = on
+uniform sampler2D shA, shB, shGA, shGB; uniform vec4 shBoxA, shBoxB, shSun, shLamp; uniform vec2 shNear, shEye;   // shNear.y: light under a deck as a share of the sky's. Fourth part of shA, shB: share of crowns, or minus the height of a deck with a street under it
+   // shLamp: lamplight against the light of the night sky (0 by day), height of the street, share of the lamps lit, hour. box: middle x, z, 1 / size, feet a cell. shSun: to the sun, 1 = on
 float shH(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float shN(vec2 p){ vec2 i=floor(p), f=fract(p); f*=f*(3.-2.*f); return mix(mix(shH(i),shH(i+vec2(1.,0.)),f.x),mix(shH(i+vec2(0.,1.)),shH(i+1.),f.x),f.y); }
 // holes between the leaves, the same all along a ray of the sun: the light spots on the ground, on a trunk and in the air belong together
 float shGaps(vec3 w, float d){ vec2 q=mod(w.xz-shSun.xz*(w.y/max(shSun.y,.12)),4096.); float n=shN(q/9.)*.62+shN(q/3.1+17.)*.38; return mix(smoothstep(.60,.74,n),.13,smoothstep(120.,420.,d)); }
-float shEdge(vec2 u){ vec2 e=abs(u-.5); return smoothstep(.44,.49,max(e.x,e.y)); }
-void shRead(vec2 xz, out vec4 m, out float cell){ vec2 a=(xz-shBoxA.xy)*shBoxA.z+.5, b=(xz-shBoxB.xy)*shBoxB.z+.5; float k=shEdge(a), f=shEdge(b); cell=mix(shBoxA.w,shBoxB.w,k); m=vec4(-1e4,-1e4,-1e4,0.); if(k<1.) m=textureLod(shA,a,0.); if(k>0.){ vec4 n=mix(textureLod(shB,b,0.),vec4(-1e4,-1e4,-1e4,0.),f); m=k<1.?mix(m,n,k):n; } }
+float shFar(vec2 xz, vec4 box){ vec2 u=abs((xz-box.xy)*box.z), e=abs((xz-shEye)*box.z); return max(smoothstep(.44,.49,max(u.x,u.y)),smoothstep(.27,.365,max(e.x,e.y))); }   // how far a place is on the way out of a map of the shade: counted from the eye, so nothing shows when a map moves on
+void shRead(vec2 xz, out vec4 m, out float cell){ vec2 a=(xz-shBoxA.xy)*shBoxA.z+.5, b=(xz-shBoxB.xy)*shBoxB.z+.5; float k=shFar(xz,shBoxA), f=shFar(xz,shBoxB); cell=mix(shBoxA.w,shBoxB.w,k); m=vec4(-1e4,-1e4,-1e4,0.); if(k<1.) m=textureLod(shA,a,0.); if(k>0.){ vec4 n=mix(textureLod(shB,b,0.),vec4(-1e4,-1e4,-1e4,0.),f); m=k<1.?mix(m,n,k):n; } }
 float shTan(){ return shSun.y/max(length(shSun.xz),.02); }
 // x sun past walls and hills, y sun past the crowns
 vec2 shSun2(vec3 w, float d){ float l=length(shSun.xz), t=shTan(); vec4 m; float c; shRead(w.xz,m,c); vec2 h=shSun.xz/max(l,.02)*1.5*c; vec3 p=w+vec3(h.x,1.5*c*min(t,3.),h.y); shRead(p.xz,m,c); float s=1.+.5*c*min(t,3.); return vec2(smoothstep(-s,s,p.y-m.x),smoothstep(-s-3.,s+3.,p.y-m.y)); }
 float sunAt(vec3 w){ if(shSun.w<.5) return 1.; float d=distance(w,cameraPosition); vec2 s=shSun2(w,d); float g=mix(shGaps(w,d),1.,s.y); return s.x*mix(g,1.,shNear.x*(1.-smoothstep(90.,160.,d))); }
+// street lamps on ground and walls, as a share of the light of the night sky, so that every surface that asks for the sky gets it
+float shLampAt(vec3 w){ if(shLamp.x<=0.) return 0.; vec2 xz=w.xz, a=(w.xz-shBoxA.xy)*shBoxA.z+.5, b=(w.xz-shBoxB.xy)*shBoxB.z+.5; float k=shFar(xz,shBoxA), m=0.; if(k<1.) m=textureLod(shGA,a,0.).a*(1.-k); if(k>0.) m+=textureLod(shGB,b,0.).a*(1.-shFar(xz,shBoxB))*k; return m*shLamp.x*exp(-max(w.y-shLamp.y-10.,0.)/14.); }
+/** light of a lit window, linear, 0 by day. id: two numbers that belong to this window for good. kind: 0 home, 1 office, 2 shop or lobby, 3 hotel or club */
+float windowShare(float kind){ float h=shLamp.w<12.?shLamp.w+24.:shLamp.w; return kind<.5?mix(.62,.05,smoothstep(20.8,24.6,h))+.25*smoothstep(28.8,30.5,h):kind<1.5?mix(.62,.13,smoothstep(17.6,20.5,h))*mix(1.,.35,smoothstep(23.,26.,h)):kind<2.5?mix(.92,.22,smoothstep(21.,24.,h)):mix(.55,.16,smoothstep(22.,26.,h)); }
+vec3 windowLight(vec2 id, float kind){ if(shLamp.z<=0.) return vec3(0.); float a=shH(id+.37), b=shH(id*1.7+91.3), s=windowShare(kind);
+  float lit=smoothstep(-.01,.01,s-a)*smoothstep(b*.8,b*.8+.1,shLamp.z); return lit*mix(vec3(1.,.50,.17),vec3(1.,.70,.38),shH(id+5.1))*mix(.09,.46,b*b)*(kind>1.5&&kind<2.5?1.6:1.); }
+/** the mean of many such windows, for walls so far off that a window is smaller than a dot */
+vec3 windowMean(float kind){ return windowShare(kind)*shLamp.z*vec3(.213,.128,.0585)*(kind>1.5&&kind<2.5?1.6:1.); }
 float shOpen(float wall, float crown){ return mix(1.,.34,crown)*max(.42,1./(1.+max(wall,0.)/110.)); }
-float openAt(vec3 w){ if(shSun.w<.5) return 1.; vec4 m; float c; shRead(w.xz,m,c); return shOpen(m.z-w.y,m.w*smoothstep(12.,-12.,w.y-m.y)); }
+float openAt(vec3 w){ if(shSun.w<.5) return 1.; vec4 m; float c; shRead(w.xz,m,c); float o=shOpen(m.z-w.y,max(m.w,0.)*smoothstep(12.,-12.,w.y-m.y))+shLampAt(w); return m.w<-12.?mix(o,shNear.y,smoothstep(1.5,6.,-m.w-w.y)):o; }
 // red walls, green crowns, blue sky seen, all for a point on the ground
-vec3 shGround(vec2 xz){ vec2 a=(xz-shBoxA.xy)*shBoxA.z+.5, b=(xz-shBoxB.xy)*shBoxB.z+.5; float k=shEdge(a); vec3 m=vec3(1.); if(k<1.) m=textureLod(shGA,a,0.).rgb; if(k>0.) m=mix(m,mix(textureLod(shGB,b,0.).rgb,vec3(1.),shEdge(b)),k); return m; }
+vec3 shGround(vec2 xz){ vec2 a=(xz-shBoxA.xy)*shBoxA.z+.5, b=(xz-shBoxB.xy)*shBoxB.z+.5; float k=shFar(xz,shBoxA); vec3 m=vec3(1.); if(k<1.) m=textureLod(shGA,a,0.).rgb; if(k>0.) m=mix(m,mix(textureLod(shGB,b,0.).rgb,vec3(1.),shFar(xz,shBoxB)),k); return m; }
 float sunGround(vec2 p){ if(shSun.w<.5) return 1.; vec3 m=shGround(vec2(p.x,-p.y)); vec3 w=vec3(p.x,cameraPosition.y,-p.y); float d=distance(w,cameraPosition); return m.r*mix(mix(shGaps(vec3(p.x,0.,-p.y),d),1.,m.g),1.,shNear.x*(1.-smoothstep(90.,160.,d))); }
-float openGround(vec2 p){ return shSun.w<.5?1.:shGround(vec2(p.x,-p.y)).b; }
+float openGround(vec2 p){ return shSun.w<.5?1.:shGround(vec2(p.x,-p.y)).b+shLampAt(vec3(p.x,shLamp.y,-p.y)); }
 #endif
 `;
 /** three's own materials: sun and sky light of every Lambert, Phong and Standard surface. Call once, after installHaze() */
@@ -2502,9 +2548,11 @@ void main(){ vec2 e=texture2D(g,(vU*${G - 1}.+.5)/${G}.).rg; vec2 p=(at+(vU-.5)*
   const sweep = mat('uniform sampler2D t; uniform vec2 o; uniform float dz; void main(){ vec4 a=texture2D(t,vU); vec2 q=vU+o; if(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.) a.rg=max(a.rg,texture2D(t,q).rg-dz); gl_FragColor=a; }', { t: u(null), o: u(new THREE.Vector2()), dz: u(0) });
   // how much stands round about: the middle height of the walls within some 90 ft, and the share of that ground under crowns
   const round = mat(`uniform sampler2D t; uniform float r; void main(){ vec4 a=texture2D(t,vU); float s=0., c=0.; for(int i=0;i<20;i++){ float k=sqrt((float(i)+.5)/20.)*r, b=float(i)*2.39996; vec4 q=texture2D(t,vU+k*vec2(cos(b),sin(b))); s+=min(q.r,a.b+420.); c+=smoothstep(8.,22.,q.g-q.b); } gl_FragColor=vec4(a.r,a.g,s/20.,c/20.); }`, { t: u(null), r: u(0) });
-  const join = mat('uniform sampler2D t, r; void main(){ vec4 a=texture2D(t,vU), b=texture2D(r,vU); gl_FragColor=vec4(a.rg,b.ba); }', { t: u(null), r: u(null) });
-  const onGround = mat(`uniform sampler2D t, h; uniform vec4 d; uniform float cell; void main(){ float g=texture2D(h,vU).b+3.; vec2 o=d.xz*1.5; vec4 m=texture2D(t,vU+o), n=texture2D(t,vU); float l=1.5*cell*min(d.y,3.), s=2.+.5*cell*min(d.y,3.); float cr=n.a; gl_FragColor=vec4(smoothstep(-s,s,g+l-m.r),smoothstep(-s-3.,s+3.,g+l-m.g),mix(1.,.34,cr)*max(.42,1./(1.+max(n.b-g,0.)/110.)),cr); }`, { t: u(null), h: u(null), d: u(new THREE.Vector4()), cell: u(1) });
-  const copy = mat('uniform sampler2D t; void main(){ gl_FragColor=texture2D(t,vU); }', { t: u(null) });
+  const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true; const join = mat('uniform sampler2D t, r, deck; uniform vec3 at; uniform float low; void main(){ vec4 a=texture2D(t,vU), b=texture2D(r,vU); vec2 p=at.xy+(vU-.5)*at.z, q=vec2((p.x+3200.)/3680.,(340.-p.y)/2320.); if(q.x>.002&&q.y>.002&&q.x<.998&&q.y<.998){ float h=texture2D(deck,vec2(q.x,(q.y+2.)/3.)).r*48.; if(h>12.) b.a=-h; } gl_FragColor=vec4(max(a.rg,low),b.ba); }', { t: u(null), r: u(null), low: u(-60), at: u(new THREE.Vector3()), deck: u(none) });      // no shade: a little under the ground, so that a shadow can rise softly
+  const onGround = mat(`uniform sampler2D t, h; uniform vec4 d; uniform float cell; void main(){ float g=texture2D(h,vU).b+3.; vec2 o=d.xz*1.5; vec4 m=texture2D(t,vU+o), n=texture2D(t,vU); float l=1.5*cell*min(d.y,3.), s=2.+.5*cell*min(d.y,3.); float cr=max(n.a,0.); gl_FragColor=vec4(smoothstep(-s,s,g+l-m.r),smoothstep(-s-3.,s+3.,g+l-m.g),mix(1.,.34,cr)*max(.42,1./(1.+max(n.b-g,0.)/110.)),cr); }`, { t: u(null), h: u(null), d: u(new THREE.Vector4()), cell: u(1) });
+  const copy = mat('uniform sampler2D t; void main(){ gl_FragColor=texture2D(t,vU); }', { t: u(null) }), SOFT = .6;      // seconds a new shade takes to come in
+  const slide = mat('uniform sampler2D t, fresh; uniform vec2 o; void main(){ vec2 q=vU+o; gl_FragColor=q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.?texture2D(t,q):texture2D(fresh,vU); }', { t: u(null), fresh: u(null), o: u(new THREE.Vector2()) });
+  const over = mat('uniform sampler2D t; void main(){ gl_FragColor=texture2D(t,vU); }', { t: u(null) }); Object.assign(over, { transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendSrcAlpha: THREE.ConstantAlphaFactor, blendDstAlpha: THREE.OneMinusConstantAlphaFactor });
   // a small copy of the ground's light for the page itself: how dark it is where the eye stands
   const MN = 96, mini = new THREE.WebGLRenderTarget(MN, MN, { depthBuffer: false }), small = new Uint8Array(MN * MN * 4), box = { x: 1e9, z: 1e9 };
   const roof = new THREE.ShaderMaterial({ ...MAX, side: THREE.DoubleSide, vertexShader: 'varying float y; void main(){ vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\n p=instanceMatrix*p;\n#endif\n p=modelMatrix*p; y=p.y; gl_Position=projectionMatrix*viewMatrix*p; }', fragmentShader: `varying float y; void main(){ gl_FragColor=vec4(y,${LOW}.,${LOW}.,0.); }` });
@@ -2521,7 +2569,7 @@ void main(){ vec2 e=texture2D(g,(vU*${G - 1}.+.5)/${G}.).rg; vec2 p=(at+(vU-.5)*
   const mark = (x, z, r) => { let n = 0; const L = gather(x, z, r); for (const o of L) n = (n * 31 + o.geometry.id) % 1e9; return { L, n }; };
 
   function map(k) { const n = N[k], size = SIZE[k], cell = size / n, H = rt(n, { minFilter: THREE.LinearFilter }), data = new Float32Array(G * G * 2), half = new Uint16Array(G * G * 2), ground = new THREE.DataTexture(half, G, G, THREE.RGFormat, HF); ground.minFilter = ground.magFilter = THREE.LinearFilter;
-    const M = { k, n, size, cell, x: 1e9, z: 1e9, out: OUT[k], floor: FLOOR[k], sun: new THREE.Vector3(0, -1, 0), stamp: -1, stale: true, looked: 0 }; M.out.setSize(n, n); M.floor.setSize(n, n);
+    const M = { k, n, size, cell, x: 1e9, z: 1e9, out: rt(n), floor: rt(n, { type: THREE.UnsignedByteType }), seen: [OUT[k], FLOOR[k]], left: 0, sun: new THREE.Vector3(0, -1, 0), stamp: -1, stale: true, looked: 0 }; for (const t of M.seen) t.setSize(n, n);      // out and floor: the newest shade; seen: what the picture shows, on its way there
     // heights, in small steps: land, crowns, then the buildings a few at a time
     M.heights = function* (x, z) { const step = size / (G - 1); for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const X = x + (i - (G - 1) / 2) * step, Y = -(z + (j - (G - 1) / 2) * step), a = (j * G + i) * 2; data[a] = height(X, Y); data[a + 1] = wood(X, Y, k); half[a] = THREE.DataUtils.toHalfFloat(data[a]); half[a + 1] = THREE.DataUtils.toHalfFloat(data[a + 1]); if ((i & 7) === 7) yield 1; }
       ground.needsUpdate = true; soil.uniforms.g.value = ground; soil.uniforms.at.value.set(x, z); soil.uniforms.size.value = size; const T = pair(n)[0]; draw(soil, T); yield 1;
@@ -2533,9 +2581,12 @@ void main(){ vec2 e=texture2D(g,(vU*${G - 1}.+.5)/${G}.).rg; vec2 p=(at+(vU-.5)*
       round.uniforms.t.value = T.texture; round.uniforms.r.value = Math.max(90, cell * 2.2) / size; draw(round, H); yield 9; Object.assign(M, { nx: x, nz: z, stamp, ready: true }); };
     // the shadow of everything, by doubling: after ten passes each spot knows the highest thing on its way to the sun
     M.cast = function* () { const [A, B] = pair(n), d = sun.clone(), l = Math.max(Math.hypot(d.x, d.z), .02), tan = Math.max(d.y, .02) / l, ux = d.x / l / n, uz = d.z / l / n; let from = H, to = A; for (let s = 1; s < n; s *= 2) { sweep.uniforms.t.value = from.texture; sweep.uniforms.o.value.set(ux * s, uz * s); sweep.uniforms.dz.value = tan * cell * s; draw(sweep, to); from = to; to = to === A ? B : A; if (s & 0x2a) yield 9; }
-      join.uniforms.t.value = from.texture; join.uniforms.r.value = H.texture; draw(join, M.out); const q = onGround.uniforms; q.t.value = M.out.texture; q.h.value = soilOf(); q.d.value.set(ux, tan, uz, 0); q.cell.value = cell; draw(onGround, M.floor); M.x = M.nx; M.z = M.nz; M.sun.copy(d); show(M); if (!k) { copy.uniforms.t.value = M.floor.texture; draw(copy, mini); renderer.readRenderTargetPixels(mini, 0, 0, MN, MN, small); box.x = M.x; box.z = M.z; } };
+      join.uniforms.t.value = from.texture; join.uniforms.r.value = H.texture; join.uniforms.low.value = -10 * cell; join.uniforms.at.value.set(M.nx, M.nz, size); join.uniforms.deck.value = api.decks?.value || none; draw(join, M.out); const q = onGround.uniforms; q.t.value = M.out.texture; q.h.value = soilOf(); q.d.value.set(ux, tan, uz, 0); q.cell.value = cell; draw(onGround, M.floor); const mx = (M.nx - M.x) / size, mz = (M.nz - M.z) / size; M.x = M.nx; M.z = M.nz; M.sun.copy(d); if (!k) { copy.uniforms.t.value = M.floor.texture; draw(copy, mini); renderer.readRenderTargetPixels(mini, 0, 0, MN, MN, small); box.x = M.x; box.z = M.z; } api.lamps?.(M, cell);      // js/night.js puts the street lamps into the fourth part
+      // the shade in the picture moves along with the map and then turns softly into the new one: nothing gets its shade from one moment to the next
+      const far = Math.max(Math.abs(mx), Math.abs(mz)) > .5; M.seen.forEach((t, i) => { const to = i ? M.floor : M.out; if (far) { copy.uniforms.t.value = to.texture; draw(copy, t); } else if (mx || mz) { slide.uniforms.t.value = t.texture; slide.uniforms.fresh.value = to.texture; slide.uniforms.o.value.set(mx, mz); draw(slide, pair(n)[0]); copy.uniforms.t.value = pair(n)[0].texture; draw(copy, t); } }); M.left = far ? 0 : SOFT; show(M); };
+    M.soften = dt => { if (M.left <= 0) return; const a = renderer.autoClear, part = Math.min(1, dt / M.left); renderer.autoClear = false; M.seen.forEach((t, i) => { over.uniforms.t.value = (i ? M.floor : M.out).texture; over.blendAlpha = part; draw(over, t); }); renderer.autoClear = a; M.left -= dt; };
     const soilOf = () => { soil.uniforms.g.value = ground; soil.uniforms.at.value.set(M.nx, M.nz); soil.uniforms.size.value = size; const [A, B] = pair(n), t = join.uniforms.t.value === A.texture ? B : A; draw(soil, t); return t.texture; };
-    M.dispose = () => { for (const t of [H, M.out, M.floor]) t.dispose(); ground.dispose(); }; return M; }
+    M.dispose = () => { for (const t of [H, M.out, M.floor, ...M.seen]) t.dispose(); ground.dispose(); }; return M; }
   const S = shadeUniforms, show = M => { S['shBox' + (M.k ? 'B' : 'A')].value.set(M.x, M.z, 1 / M.size, M.cell); };
   S.shBoxA.value.set(1e9, 1e9, 1, 8); S.shBoxB.value.set(1e9, 1e9, 1, 40);
   const maps = [map(0), map(1)]; let job = null, on = true, time = 0;
@@ -2546,9 +2597,9 @@ void main(){ vec2 e=texture2D(g,(vU*${G - 1}.+.5)/${G}.).rg; vec2 p=(at+(vU-.5)*
   /** how far the eye opens up between walls: 1 in the open .. about 2 in a deep shaded street. Under trees it stays, woods are dark */
   const adapt = (dt, p) => { const q = at(p.x, p.z), high = THREE.MathUtils.smoothstep(p.y, 90, 260); let w = 1; if (q) w = 1 + (1 - high) * (1.15 * Math.min(1, (1 - q.open / (1 - .66 * q.crown)) / .5) * (1 - .45 * q.sun) + .15 * (1 - q.sun)); eyes += (w - eyes) * (dt ? 1 - Math.exp(-dt / 1.4) : 1); };
   const api = { at, get eyes() { return eyes; }, settle(p) { adapt(0, p); }, uniforms: S, maps, get on() { return on; }, set on(v) { on = v; }, /** trees or land have changed */ refresh() { for (const M of maps) M.stale = true; },
-    /** camera, direction to the sun or moon; ms = time to spend, Infinity = finish now */ update(dt, camera, dir, clouds = null, ms = level ? 2 : 1.2) { time += dt; if (!on) { S.shSun.value.w = 0; eyes = 1; return; } adapt(dt, camera.position); sun.copy(dir); const t0 = performance.now(), old = renderer.getRenderTarget(), all = ms === Infinity; let n = 0;
+    /** camera, direction to the sun or moon; ms = time to spend, Infinity = finish now */ update(dt, camera, dir, clouds = null, ms = level ? 2 : 1.2) { time += dt; if (!on) { S.shSun.value.w = 0; eyes = 1; return; } adapt(dt, camera.position); sun.copy(dir); const t0 = performance.now(), old = renderer.getRenderTarget(), all = ms === Infinity; let n = 0; S.shEye.value.set(camera.position.x, camera.position.z);
       if (clouds?.texture) { copy.uniforms.t.value = clouds.texture; draw(copy, CLOUDShade); S.shClM.value.copy(clouds.matrix); }
-      do { job ||= next(camera.position.x, camera.position.z); if (!job) break; const r = job.next(); if (r.done) job = null; else if (r.value > 1 && !all) break; } while (all ? n++ < 20000 : performance.now() - t0 < ms); renderer.setRenderTarget(old);
+      do { job ||= next(camera.position.x, camera.position.z); if (!job) break; const r = job.next(); if (r.done) job = null; else if (r.value > 1 && !all) break; } while (all ? n++ < 20000 : performance.now() - t0 < ms); for (const M of maps) M.soften(dt); renderer.setRenderTarget(old);
       S.shSun.value.set(dir.x, Math.max(dir.y, .02), dir.z, maps[0].x < 1e8 ? 1 : 0); },
     dispose() { maps.forEach(m => m.dispose()); for (const k in spare) spare[k].forEach(t => t.dispose()); } };
   return api;
@@ -2567,7 +2618,7 @@ function createBeams({ renderer, dome, shade = null, level = 1 }) {
 ${shade ? shade.glsl.replaceAll('cameraPosition', 'eyeAt') : ''}
 float order(vec2 p){ p=mod(floor(p),4.); float a=mod(p.x+p.y,2.), b=mod(floor(p.x*.5)+floor(p.y*.5),2.), c=mod(p.y,2.), d=mod(floor(p.y*.5),2.); return (a*8.+b*2.+c*4.+d+.5)/16.; }
 void main(){ float z=texture2D(tDepth,vU).r; vec4 a=inv*vec4(vU*2.-1.,1.,1.), h=inv*vec4(vU*2.-1.,z*2.-1.,1.); vec3 rd=normalize(a.xyz/a.w-eyeAt); float dist=z>=1.?1e9:length(h.xyz/h.w-eyeAt), c=max(dot(rd,keyDir),0.), j=order(gl_FragCoord.xy); vec3 o=vec3(0.);
-${shade ? `  if(near>.001){ float R=min(dist,620.), pt=0., L=0.; for(int i=0;i<${steps};i++){ float s=(float(i)+j)/${steps}., t=R*s*s, dt=2.*R*(s+.02)/${steps}.; vec3 w=eyeAt+rd*t; vec4 m; float cl; shRead(w.xz,m,cl); float in_=1.-mix(1.,.34,m.w*smoothstep(12.,-12.,w.y-m.y))/(1.+max(m.z-w.y,0.)/40.); if(in_<.03) continue;
+${shade ? `  if(near>.001){ float R=min(dist,620.), pt=0., L=0.; for(int i=0;i<${steps};i++){ float s=(float(i)+j)/${steps}., t=R*s*s, dt=2.*R*(s+.02)/${steps}.; vec3 w=eyeAt+rd*t; vec4 m; float cl; shRead(w.xz,m,cl); float in_=1.-mix(1.,.34,max(m.w,0.)*smoothstep(12.,-12.,w.y-m.y))/(1.+max(m.z-w.y,0.)/40.); if(in_<.03) continue;
     vec2 q=shSun2(w,t); vec2 g=mod(w.xz-shSun.xz*(w.y/max(shSun.y,.12)),4096.); float hole=smoothstep(.56,.72,shN(g/9.)*.7+shN(g/4.2+17.)*.3); L+=q.x*mix(hole*1.5,1.,q.y)*in_*in_*dt*smoothstep(2.,26.,t)*(1.-smoothstep(480.,620.,t)); }
     o+=keyCol*L*(.075+.10*pow(c,3.)+.32*pow(c,14.))*.0060*near; }` : ''}
   if(z>=1.&&key.z>0.&&far>.001){ vec2 d=key.xy-vU; float l=length(d*vec2(aspect,1.)); d*=min(1.,.62/max(l,1e-3)); float s=0., n=0., v=0.; for(int i=0;i<${taps};i++){ float k=(float(i)+j)/${taps}.; vec2 p=vU+d*k; if(p.x<0.||p.y<0.||p.x>1.||p.y>1.) continue; float e=1.-.55*k, T=texture2D(tCloud,p).a*step(.99999,texture2D(tDepth,p).r); vec2 b=(key.xy-p)*vec2(aspect,1.); float g=exp(-dot(b,b)*9.); s+=T*g*e; v+=T*e; n+=e; }
@@ -2628,20 +2679,21 @@ async function createSky(renderer, scene, { level = 1, height = () => 0 } = {}) 
   const sun = new THREE.DirectionalLight(0xffffff, 1), probe = new THREE.LightProbe(); scene.add(sun, sun.target, probe); scene.fog = new THREE.Fog(0xffffff, 1, 2);
   let target = null, wx = 'fair-cumulus', hurry = 0; const samples = level ? 4 : 2, bufferSize = new THREE.Vector2();
   const beams = createBeams({ renderer, dome, shade: { glsl: SHADE, uniforms: shadeUniforms, on: () => shadeUniforms.shSun.value.w > .5 }, level });
-  const sky = { beams, over, pixels: QUALITYCoreSky[LV[level]].pixels || Infinity, uniforms, sun, probe, env, date, weather: W, dome, precip: P, rate: 1, shade: 0, exposure: 1.45,
-    times: { dawn: 6.1, morning: 8, noon: 12.2, late: 16.4, sunset: 18, night: 22.5 },
-    use(name) { if (name in sky.times) { date.hour = sky.times[name]; W.setDate({ ...date }); sky.setWeather(wx, true); } },
+  const sky = { eye: dome.eye, beams, over, pixels: QUALITYCoreSky[LV[level]].pixels || Infinity, uniforms, sun, probe, env, date, weather: W, dome, precip: P, rate: 1, shade: 0, exposure: 1.45,
+    times: { dawn: 6.1, morning: 8, noon: 12.2, late: 16.4, sunset: 18, night: 22.5, moon: 22.5 },
+    use(name) { if (name in sky.times) { date.hour = sky.times[name]; date.day = name === 'moon' ? 22 : 14; /* the 14th: the moon is down by night. The 22nd: it stands full, high in the south */ W.setDate({ ...date }); sky.setWeather(wx, true); } },
     /** name from weather.names, or null to let the season decide */
     setWeather(name, now = false) { wx = name || null; W.force(wx, now ? 0.02 : 0.2); if (now) { W.update(0.35); dome.cut(); } else hurry = 4; },
     cut() { dome.cut(); },
     update(dt, camera) {
       date.hour += sky.rate * dt / 3600; if (date.hour >= 24) date.hour -= 24; W.focus.x = camera.position.x; W.focus.y = -camera.position.z; if (dt) W.update(Math.max(sky.rate, hurry > 0 ? 260 : 1) * dt / 3600); hurry -= dt;
       const N = W.now; if (N.cells.length) P.bolts.fromCells(N.cells, dt, Math.random, N.low.base); env.lightning.power = P.bolts.power; env.lightning.pos.copy(P.bolts.pos);
-      dome.params.exposure = sky.exposure * (1 + 0.30 * sky.shade) * (sky.eyes || 1); dome.update(dt, camera, date, N, W.spatial); P.hail = N.hail; P.ceiling = N.low.base; P.update(dt, camera, height);
+      dome.params.exposure = sky.exposure * (1 + 0.30 * sky.shade) * (sky.eyes || 1); dome.update(dt, camera, date, N, W.spatial); P.hail = N.hail; P.ceiling = dome.eye.roof ? -1e5 : N.low.base;      /* neither rain nor snow falls under a roof */ P.update(dt, camera, height);
       const K = env.keyColor, A = env.skyColor, H = env.horizonColor, G = env.groundColor, u = uniforms; u.sunDir.value.copy(env.keyDir); u.sunColor.value.set(K.r, K.g, K.b); u.ambUp.value.set(A.r * 0.7 + H.r * 0.3, A.g * 0.7 + H.g * 0.3, A.b * 0.7 + H.b * 0.3); u.ambDown.value.set(G.r, G.g, G.b);
-      { const w = Math.max(env.keyDir.y, 0) * 0.05; u.ambUp.value.multiplyScalar(1.25); u.ambUp.value.x += K.r * w; u.ambUp.value.y += K.g * w; u.ambUp.value.z += K.b * w; }        // bright clouds light the shade too, and take the blue out of it
+      { const w = Math.max(env.keyDir.y, 0) * 0.05; u.ambUp.value.multiplyScalar(1.25); u.ambUp.value.x += K.r * w; u.ambUp.value.y += K.g * w; u.ambUp.value.z += K.b * w; if (dome.glow?.hue > 0) { const v = u.ambUp.value, h = dome.glow.hue, l = (1 + 1.1 * h) * (.2126 * v.x + .7152 * v.y + .0722 * v.z) / .63; v.x += (l - v.x) * h; v.y += (l * .60 - v.y) * h; v.z += (l * .26 - v.z) * h; } if (env.keyIsMoon) u.ambUp.value.multiplyScalar(1 + 2.4 * (1 - Math.min(1, (dome.glow?.hue || 0)))); /* starlight for eyes used to the dark; in town the lamps set the color of the night */ }        // bright clouds light the shade too, and take the blue out of it
       haze.hz0.value.x = H.r; haze.hz0.value.y = H.g; haze.hz0.value.z = H.b; const y = Math.max(env.keyDir.y, 0), up = u.ambUp.value; u.cloudTint.value.set(K.r * (0.10 + 0.05 * y) + up.x * 0.7, K.g * (0.10 + 0.05 * y) + up.y * 0.7, K.b * (0.10 + 0.05 * y) + up.z * 0.7); u.cloudBase.value = N.low.base;
       shared.cloudTex.value = env.cloudShadow.texture || blank; shared.cloudMat.value.copy(env.cloudShadow.matrix);
+      shadeUniforms.shNear.value.y = .010 + .022 / Math.max(.2126 * up.x + .7152 * up.y + .0722 * up.z, 1e-4);      // under the decks: a breath of daylight, and the lamps
       const m = Math.max(K.r, K.g, K.b, 1e-5); sun.color.setRGB(K.r / m, K.g / m, K.b / m, THREE.LinearSRGBColorSpace); sun.intensity = m;
       const sh = probe.sh; sh.zero(); sh.coefficients[0].copy(up).add(u.ambDown.value).multiplyScalar(1.7725); sh.coefficients[1].copy(up).sub(u.ambDown.value).multiplyScalar(1.535);
     },
@@ -2662,11 +2714,12 @@ function joinShade({ renderer, land, sky, city, people, mods, level }) {
   const ring = level ? 3000 : 1500; let eye = { x: 0, y: 0 };
   const trees = (x, y, r, k) => { const o = [], f = F(); if (f) for (const q of f.nearby(eye.x, eye.y, k ? Math.min(r, ring + 400) : ring + 400)) { const H = q.k.H * q.s; if (H > 9 && q.k.sp !== 'log' && q.k.sp !== 'snag') o.push({ x: q.x, y: q.y, z: q.z, h: H, r: Math.max(4, (q.k.R || H * .35) * q.s * .85) }); }
     if (!k) for (const L of streets) { if (!L.length || Math.abs(L[0][0] - x) > r + 3000 || Math.abs(L[0][1] - y) > r + 3000) continue; for (const t of L) if (Math.abs(t[0] - x) < r && Math.abs(t[1] - y) < r) o.push({ x: t[0], y: t[1], z: land.raw.height(t[0], t[1]), h: 34 * t[2], r: 12 * t[2] }); } return o; };
+  const lower = city?.mods?.find(m => m.lower)?.lower; if (city) sky.eye.under = (x, y, z) => city.top(x, y, 1e4) > z + 5 || city.floor?.(x, y, z) > z - 14;      // the eye asks whether it stands under a street or in a room
   const shade = createShade({ renderer, level, height: (x, y) => { const s = land.sample(x, y, 32, S); return s.d < 0 ? Math.max(s.h, s.level) : s.h; }, solids: () => [...(city?.mods || []).map(m => m.group), people?.group], trees,
     wood: (x, y) => land.canopy && Math.hypot(x - eye.x, y - eye.y) > ring ? land.canopy(x, y, 128) : 0 });
   shade.uniforms.shNear.value.x = level ? 1 : 0; F()?.ready?.then?.(() => shade.refresh()); let n = -1, wait = 0;
   const step = shade.update; shade.update = (dt, camera, all) => { eye = { x: camera.position.x, y: -camera.position.z }; wait += dt; const c = F()?.cells?.size ?? 0; if (c !== n && wait > 4) { n = c; wait = 0; shade.refresh(); } step(dt, camera, sky.env.keyDir, sky.env.cloudShadow, all ? Infinity : undefined); sky.eyes = shade.eyes; };
-  land.shade = shade; return shade;
+  if (lower) shade.decks = lower.light; land.shade = shade; return shade;
 }
 
 const shadeJoined = {

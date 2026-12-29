@@ -115,7 +115,7 @@ function makeGrid(spec, height, ground, water, zone) {
   }
   return g;
 }
-const raw = () => ({ h: 0, gx: 0, gy: 0, wet: 0, sand: 0, shelter: 0, flow: 0, d: 0, level: 0, lake: 0, fine: 0, roll: 0, deep: 0, still: 0, half: 60, bend: 0, riv: 0, mud: 0, man: 0 });
+const raw = () => ({ h: 0, gx: 0, gy: 0, wet: 0, sand: 0, shelter: 0, flow: 0, d: 0, level: 0, lake: 0, fine: 0, roll: 0, deep: 0, still: 0, half: 60, bend: 0, riv: 0, mud: 0, cut: 0, man: 0 });
 function read(g, x, y, o) {
   const w = g.w, m = w - 1, n = g.h - 1, H = g.H;
   let c = (x - g.x0) / g.cell - 0.5, r = (g.y1 - y) / g.cell - 0.5; c = c < 0 ? 0 : c > m ? m : c; r = r < 0 ? 0 : r > n ? n : r;
@@ -136,30 +136,33 @@ function read(g, x, y, o) {
 const FIELDS = ['man', 'wet', 'sand', 'shelter', 'flow', 'd', 'level', 'roll', 'deep', 'still'];
 
 /* ---------- rivers and creeks as lines, so a 15 ft creek is as sharp as a 300 ft river ---------- */
+/** what belongs to one year only: js/years.js keeps these apart for every year */
+const YEARLY = ['wear', 'carve', 'rut', 'bar', 'shape', 'pasture', 'crop', 'gravel', 'work', 'trail', 'roads', 'ruts', 'city', 'trails', 'firstRoads', 'country', 'beyond', 'year', 'keepOut', 'cleared', 'woods'];
 const REACH = 130, BIN = 200;
 /** list = streams.json: [{ name, p: [x, y, half width, water level, bend, ...] }] in downstream order. bend: + turns left */
 function makeStreams(list) {
   const seg = [], bins = new Map();
-  for (const { name, p } of list) for (let i = 0; i + 9 < p.length; i += 5) {
-    const n = seg.length; seg.push(p[i], p[i + 1], p[i + 5], p[i + 6], p[i + 2], p[i + 7], p[i + 3], p[i + 8], p[i + 4], p[i + 9], /Mud Lake/.test(name) ? 1 : 0);      // Mud Lake is wading depth
+  for (const { name, p, from } of list) for (let i = 0; i + 9 < p.length; i += 5) {
+    const n = seg.length; seg.push(p[i], p[i + 1], p[i + 5], p[i + 6], p[i + 2], p[i + 7], p[i + 3], p[i + 8], p[i + 4], p[i + 9], /Mud Lake/.test(name) ? 1 : 0, from ? 1 : 0);      // Mud Lake is wading depth; only canals people dug carry a year
     const m = REACH + Math.max(p[i + 2], p[i + 7]), x0 = Math.floor((Math.min(p[i], p[i + 5]) - m) / BIN), x1 = Math.floor((Math.max(p[i], p[i + 5]) + m) / BIN), y0 = Math.floor((Math.min(p[i + 1], p[i + 6]) - m) / BIN), y1 = Math.floor((Math.max(p[i + 1], p[i + 6]) + m) / BIN);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = y * 65536 + x; let b = bins.get(k); if (!b) bins.set(k, b = []); b.push(n); }
   }
-  const S = Float64Array.from(seg), hit = { d: 1e9, level: 0, half: 0, bend: 0, mud: 0 };
+  const S = Float64Array.from(seg), hit = { d: 1e9, level: 0, half: 0, bend: 0, mud: 0, cut: 0 };
   /** nearest stream within REACH feet of its bank; d is feet to that bank, negative in the water; bend: + outer bank, - inner bank */
   return (x, y) => {
     hit.d = 1e9; const b = bins.get(Math.floor(y / BIN) * 65536 + Math.floor(x / BIN)); if (!b) return hit;
     for (let i = 0; i < b.length; i++) {
       const n = b[i], ax = S[n], ay = S[n + 1], ux = S[n + 2] - ax, uy = S[n + 3] - ay, px = x - ax, py = y - ay; let t = (px * ux + py * uy) / (ux * ux + uy * uy + 1e-9); t = t < 0 ? 0 : t > 1 ? 1 : t;
       const w = S[n + 4] + (S[n + 5] - S[n + 4]) * t, d = Math.sqrt((px - ux * t) ** 2 + (py - uy * t) ** 2) - w;
-      if (d < hit.d) { hit.d = d; hit.half = w; hit.mud = S[n + 10]; hit.level = S[n + 6] + (S[n + 7] - S[n + 6]) * t; const side = (ux * py - uy * px) / Math.sqrt(ux * ux + uy * uy + 1e-9) / w; hit.bend = -(S[n + 8] + (S[n + 9] - S[n + 8]) * t) * (side < -1 ? -1 : side > 1 ? 1 : side); }
+      if (d < hit.d) { hit.d = d; hit.half = w; hit.mud = S[n + 10]; hit.cut = S[n + 11]; hit.level = S[n + 6] + (S[n + 7] - S[n + 6]) * t; const side = (ux * py - uy * px) / Math.sqrt(ux * ux + uy * uy + 1e-9) / w; hit.bend = -(S[n + 8] + (S[n + 9] - S[n + 8]) * t) * (side < -1 ? -1 : side > 1 ? 1 : side); }
     }
     return hit;
   };
 }
 
-function makeLand({ world, town, streams = [], patches = [] }) {
-  const near = makeStreams(streams);
+/** common: what every year's land may share (canopy, sun, wheel tracks ...); land.twin(common) gives a second land over the same grids, for another year (js/years.js) */
+function makeLand({ world, town, streams = [], patches = [] }, common = null) {
+  let near = makeStreams(streams);
   // where the wide water is: anything more than 400 ft from a bank, spread to its shores
   const LW = Math.ceil((world.x1 - world.x0) / LAKE_CELL), LH = Math.ceil((world.y1 - world.y0) / LAKE_CELL), k = LAKE_CELL / world.cell; let M = new Float32Array(LW * LH);
   for (let j = 0; j < LH; j++) for (let i = 0; i < LW; i++) { const a = Math.min(world.h - 1, (j + 0.5) * k | 0) * world.w + Math.min(world.w - 1, (i + 0.5) * k | 0); if (world.D[a] < 28) M[j * LW + i] = 1; }
@@ -167,6 +170,7 @@ function makeLand({ world, town, streams = [], patches = [] }) {
   M = pass(pass(M, 6, true), 3, false);
   const lakeAt = (x, y) => { let c = (x - world.x0) / LAKE_CELL - 0.5, r = (world.y1 - y) / LAKE_CELL - 0.5; c = Math.min(LW - 1.001, Math.max(0, c)); r = Math.min(LH - 1.001, Math.max(0, r)); const i = c | 0, j = r | 0, u = c - i, v = r - j, a = j * LW + i; return (M[a] * (1 - u) + M[a + 1] * u) * (1 - v) + (M[a + LW] * (1 - u) + M[a + LW + 1] * u) * v; };
 
+  function make(common) {
   const T = raw(), Z = raw(), P = raw();
   // small sheets of changed ground (made land, ponds, a moved shore), each with its own weight, laid over the grids
   function inside(x, y, o) {
@@ -183,8 +187,8 @@ function makeLand({ world, town, streams = [], patches = [] }) {
     const dh = T.h - o.h; o.gx += (T.gx - o.gx) * w + dh * wx; o.gy += (T.gy - o.gy) * w + dh * wy; o.h += dh * w; for (const f of FIELDS) o[f] += (T[f] - o[f]) * w; o.fine = w; stream(x, y, o);
   }
   function stream(x, y, o) {
-    o.half = 60; o.bend = 0; o.riv = 0; o.mud = 0; const s = near(x, y); if (s.d >= REACH) return;
-    const k = (1 - ss(80, REACH, s.d)) * (1 - o.man), mine = ss(-8, 8, o.still - s.d), d = Math.min(o.still, s.d); o.d += (d - o.d) * k; o.level += (s.level - o.level) * mine * k; o.half += (s.half - o.half) * mine * k; o.bend = s.bend * mine * k; o.mud = s.mud * mine * k; o.riv = 1 - ss(0, 110, s.d);
+    o.half = 60; o.bend = 0; o.riv = 0; o.mud = 0; o.cut = 0; const s = near(x, y); if (s.d >= REACH) return;
+    const k = (1 - ss(80, REACH, s.d)) * (1 - o.man), mine = ss(-8, 8, o.still - s.d), d = Math.min(o.still, s.d); o.d += (d - o.d) * k; o.level += (s.level - o.level) * mine * k; o.half += (s.half - o.half) * mine * k; o.bend = s.bend * mine * k; o.mud = s.mud * mine * k; o.cut = s.cut * mine * k; o.riv = 1 - ss(0, 110, s.d);
   }
   // distance to the edge of the world grid (negative outside)
   const edge = (x, y) => Math.min(x - world.x0, world.x1 - x, y - world.y0, world.y1 - y);
@@ -212,11 +216,11 @@ function makeLand({ world, town, streams = [], patches = [] }) {
     if (o.man > 0) z += (o.base - z) * o.man;      // surveyed 1928 ground: no relief, no shaped shore, dock walls stay upright
     if (d > 90 && o.level > z - 2) o.level = z - 2;       // far from water its level means nothing; keep it below the ground
     if (under && d < -60) z -= o.lake * Math.min(900, -d - 60) * 0.06;      // the measured cells stop at a flat bed; the lake goes on getting deeper, so gale troughs never reach the bottom
-    if (under) { o.wet = Math.max(o.wet, ss(0, -3, d)); if (land.bar) z = land.bar(x, y, z, o.level); } else { if (land.carve) z -= land.carve(x, y, cell); if (land.rut && cell < 9) z += land.rut(x, y); }
+    if (under) { o.wet = Math.max(o.wet, ss(0, -3, d)); if (land.bar) z = land.bar(x, y, z, o.level); } else { if (land.carve) z -= land.carve(x, y, cell); if (land.rut && cell < 9) z += land.rut(x, y); } if (land.lid) z = land.lid(x, y, z); /* under a bridge, canal-bridges.js */
     o.h = city ? city.under(x, y, z, o, cell) : z; return o;
   }
   const land = {
-    world, town, edge, lake: lakeAt,
+    __proto__: common || Object.prototype, world, town, edge, lake: lakeAt, twin: make,
     /** everything at once; `cell` is the spacing you sample at. Fields: h, base, gx, gy (gradient of base), rel, d, level, wet, sand, shelter, flow, lake */
     sample(x, y, cell = 0, o = raw()) {
       const e = edge(x, y);
@@ -224,8 +228,8 @@ function makeLand({ world, town, streams = [], patches = [] }) {
       const w = 1 - ss(0, STRIP, e), by = land.beyond;
       if (by === fallback) outside(x, y, P);
       else {                                          // smooth ground from the endless country; relief goes on afterwards, the same on both sides
-        const h = by.height(x, y), k = 24, a = by.water(x, y), dw = a.d, lv = a.level; P.h = h; P.gx = (by.height(x + k, y) - h) / k; P.gy = (by.height(x, y + k) - h) / k; P.d = P.still = dw; P.level = lv;
-        const g = by.ground(x, y); P.wet = g.wet; P.sand = g.sand; P.shelter = g.shelter; P.flow = g.flow; P.roll = g.roll ?? 0.4; P.deep = g.deep ?? 0; P.half = 60; P.bend = P.riv = P.mud = 0;
+        const h = by.height(x, y), k = cell > 24 && x % 256 === 0 && y % 256 === 0 ? 256 : 24 /* far land answers for these points without working out a whole tile */, a = by.water(x, y), dw = a.d, lv = a.level; P.h = h; P.gx = (by.height(x + k, y) - h) / k; P.gy = (by.height(x, y + k) - h) / k; P.d = P.still = dw; P.level = lv;
+        const g = by.ground(x, y); P.wet = g.wet; P.sand = g.sand; P.shelter = g.shelter; P.flow = g.flow; P.roll = g.roll ?? 0.4; P.deep = g.deep ?? 0; P.half = 60; P.bend = P.riv = P.mud = P.cut = 0;
       }
       if (e <= 0) { o.road = by.road ? by.road(x, y) : 0; o.gx = P.gx; o.gy = P.gy; o.h = P.h; o.half = P.half; o.bend = 0; o.riv = P.riv; o.fine = 0; for (const f of FIELDS) o[f] = P[f]; return finish(x, y, o, cell); }
       inside(x, y, o); o.gx += (P.gx - o.gx) * w; o.gy += (P.gy - o.gy) * w; o.h += (P.h - o.h) * w; o.half += (P.half - o.half) * w; o.bend *= 1 - w; o.riv += (P.riv - o.riv) * w; o.fine *= 1 - w; for (const f of FIELDS) o[f] += (P[f] - o[f]) * w; return finish(x, y, o, cell);
@@ -238,8 +242,11 @@ function makeLand({ world, town, streams = [], patches = [] }) {
     },
     water(x, y) { land.sample(x, y, 16, A); return { d: A.d, level: A.level, lake: A.lake }; },
     ground(x, y) { land.sample(x, y, 16, A); return { wet: A.wet, sand: A.sand, shelter: A.shelter, flow: A.flow, slope: Math.hypot(A.gx, A.gy), roll: A.roll, deep: A.deep }; },
+    /** other rivers from now on: [{ name, p }] as in streams.json. land.dig(year) uses it */ setStreams(list) { land.streams = list; near = makeStreams(list); },
     /** 0..1 how worn the ground is (trails); set by the animals and roads work */ wear: null,
     /** feet to take off the ground (ruts, wallows, hollow ways); same owners */ carve: null, /** feet to add: the ruts of dirt roads (country.js) */ rut: null,
+    ...Object.fromEntries(YEARLY.filter(k => k !== 'wear' && k !== 'carve' && k !== 'rut' && k !== 'beyond').map(k => [k, null])),      // each year's own, never taken from another year
+    beyond: null, raw: null,
   };
   const A = raw(), O = raw(), fallback = {};
   /** The map's own smooth numbers: no fine relief, no endless country. Outside the grid: its edge, held. */
@@ -248,14 +255,31 @@ function makeLand({ world, town, streams = [], patches = [] }) {
     height: (x, y) => rawAt(x, y).h, water(x, y) { rawAt(x, y); return { d: O.d, level: O.level }; },
     ground(x, y) { rawAt(x, y); return { wet: O.wet, sand: O.sand, shelter: O.shelter, flow: O.flow, slope: Math.hypot(O.gx, O.gy), roll: O.roll, deep: O.deep }; },
   };
-  land.beyond = fallback; land.riversOut = []; land.shoreOut = [];
+  land.beyond = fallback;
   return land;
+  }
+  const first = make(common); first.riversOut = []; first.shoreOut = [];
+  return first;
 }
 
-async function loadLand(base = './', onProgress = () => {}, city = '') {
+/** the rivers of one year. canals.json: what people dug, `from` the year it first held water. dry: [river, first point, last point] of the natural lines that fell dry by it; instead: it takes the place of the first of them */
+function riversOf(year, wild, dug) {
+  const now = dug.filter(c => c.from <= year), cuts = new Map(), dry = [], streams = []; for (const c of now) (c.dry || []).forEach(([n, a, b], i) => (cuts.get(n) || cuts.set(n, []).get(n)).push([a, b, c.instead && !i ? c.p : []]));
+  for (const w of wild) { const L = cuts.get(w.name); if (!L) { streams.push(w); continue; } const p = w.p.slice(); for (const [a, b, put] of L.sort((q, r) => r[0] - q[0])) dry.push(p.splice(a * 5, (b - a + 1) * 5, ...put)); if (p.length > 9) streams.push({ ...w, p }); }
+  for (const c of now) if (!c.instead) streams.push(c.natural ? { name: c.name, p: c.p } : c); return { streams, dry, canals: now };
+}
+/** along a river that fell dry the grids' distance to water is measured anew, from the rivers that are left; the low wet ground it ran through stays. Gives back a way to undo it */
+function dryUp(grids, dry, streams) {
+  const C = 512, bins = new Map(), was = []; if (dry.length) for (const { p } of streams) for (let i = 0; i < p.length; i += 5) { const k = Math.floor(p[i] / C) * 65536 + Math.floor(p[i + 1] / C); (bins.get(k) || bins.set(k, []).get(k)).push(p[i], p[i + 1], p[i + 2]); }
+  for (const g of grids) { const seen = new Set(), r = Math.ceil(520 / g.cell); for (const p of dry) for (let n = 0, x = 1e9, y = 0; n < p.length; n += 5) { if (Math.hypot(p[n] - x, p[n + 1] - y) < 90) continue; x = p[n]; y = p[n + 1]; const a = Math.round((x - g.x0) / g.cell), b = Math.round((g.y1 - y) / g.cell); for (let j = Math.max(0, b - r); j <= Math.min(g.h - 1, b + r); j++) for (let i = Math.max(0, a - r); i <= Math.min(g.w - 1, a + r); i++) seen.add(j * g.w + i); }
+    for (const k of seen) { const x = g.x0 + (k % g.w + .5) * g.cell, y = g.y1 - (Math.floor(k / g.w) + .5) * g.cell, I = Math.floor(x / C), J = Math.floor(y / C); let d = (g.Q[k] - 128) * 4; for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) { const b = bins.get(i * 65536 + j); if (b) for (let q = 0; q < b.length; q += 3) d = Math.min(d, Math.hypot(b[q] - x, b[q + 1] - y) - b[q + 2]); } was.push([g, k, g.D[k]]); g.D[k] = Math.max(0, Math.min(255, Math.round(d / 4 + 128))); } }
+  return () => { for (const [g, k, v] of was.reverse()) g.D[k] = v; };
+}
+/** year: canals.json lists the canals people dug, each with the year it first held water; from then on it is a river like any other */
+async function loadLand(base = './', onProgress = () => {}, city = '', year = 0) {
   if (!base.endsWith('/')) base += '/'; let n = 0; const get = f => pixels(base + f).then(p => (onProgress(++n / 8), p)), json = f => fetch(base + f).then(r => r.ok ? r.json() : null).catch(() => null);
   const grid = async name => makeGrid(GRIDS[name], ...await Promise.all(['height', 'ground', 'water', 'zone'].map(k => get(`${name}_${k}.png`))));
-  const [world, town, streams, out] = await Promise.all([grid('world'), grid('town'), json('streams.json'), json('rivers_out.json')]);
+  const [world, town, wild, out, dug] = await Promise.all([grid('world'), grid('town'), json('streams.json'), json('rivers_out.json'), json('canals.json')]), { streams, dry, canals } = riversOf(year, wild || [], dug || []);
   if (city) {      // surveyed 1928 ground, river and shore, blended in by the city's own mask
     const [h, w, m] = await Promise.all(['height', 'water', 'mask'].map(k => pixels(`${city}${k}_1928.png`))); town.M = new Uint8Array(town.H.length);
     for (let i = 0, k = 0; i < town.H.length; i++, k += 4) { const a = m.d[k] / 255; if (!a) continue; town.M[i] = m.d[k]; town.H[i] += ((h.d[k] << 8 | h.d[k + 1]) - town.H[i]) * a; town.D[i] += (w.d[k] - town.D[i]) * a; town.L[i] += ((w.d[k + 1] << 8 | w.d[k + 2]) - town.L[i]) * a; town.B[i] *= 1 - a; town.Q[i] = town.D[i]; }
@@ -263,17 +287,22 @@ async function loadLand(base = './', onProgress = () => {}, city = '') {
   // the made ground of 1926 along the lake, one sheet north and one south of downtown (city/shore, baked by shore28.py); S carries a sheet's weight
   const sheets = city ? await fetch(mapFile('city/shore/patches.json')).then(r => r.json()) : [], patches = await Promise.all(sheets.map(async q => { const [h, w, m] = await Promise.all(['height', 'water', 'mask'].map(k => pixels(mapFile(`city/shore/${q.name}_${k}_1928.png`)))), n = h.w * h.h, B = () => new Uint8Array(n), g = { x0: q.x0, x1: q.x0 + h.w * q.cell, y0: q.y1 - h.h * q.cell, y1: q.y1, cell: q.cell, w: h.w, h: h.h, H: new Uint16Array(n), L: new Uint16Array(n), M: B(), D: B(), W: B(), S: B() }; g.F = g.E = g.R = g.B = B(); g.Q = g.D;
     for (let i = 0, k = 0; i < n; i++, k += 4) { g.H[i] = h.d[k] << 8 | h.d[k + 1]; g.W[i] = h.d[k + 2]; g.D[i] = w.d[k]; g.L[i] = w.d[k + 1] << 8 | w.d[k + 2]; g.S[i] = m.d[k]; g.M[i] = m.d[k + 1]; } return g; }));
-  const land = makeLand({ world, town, streams: streams || [], patches }); land.streams = streams || []; land.riversOut = out?.rivers || []; land.shoreOut = out?.shore || [];
+  const land = makeLand({ world, town, streams: streams || [], patches }); land.streams = streams; land.sheets = patches;
+  const list = L => L.map(({ p, ...c }) => ({ ...c, line: Array.from({ length: p.length / 5 }, (_, i) => p.slice(i * 5, i * 5 + 4)) })); land.canals = list(canals); let undo = dryUp([world, town], dry, streams);
+  /** the rivers and canals of another year, without loading again; then ask water.layRivers() to lay the rivers anew */
+  land.dig = y => { undo(); const now = riversOf(y, wild || [], dug || []); undo = dryUp([world, town], now.dry, now.streams); land.canals = list(now.canals); land.setStreams(now.streams); };
+  land.riversOut = out?.rivers || []; land.shoreOut = out?.shore || [];
   return land;
 }
 
 /* ============ Changes in the land by year =================================================================================== */
 // The real rises, dips, banks and ridges of the ground, measured from old surveys, maps and prints: sheets of numbers laid over the land before its fine relief.
 // A sheet is listed as { file, x0, y1, step, w, h, from, to, why, source } under "hills" of one of the SOURCES. Rows run from north to south.
-// The file holds, one after the other: height (int16, 1/100 ft), distance to the water's edge (int16, 1/50 ft, minus = in the water), sand, damp, and how far the sheet counts (each uint8, 255 = all).
+// The file holds, one after the other: height (int16, 1/100 ft), distance to the water's edge (int16, 1/50 ft, minus = in the water), sand, damp, and how far the sheet counts (each uint8, 255 = all). With `calm`: one more, 255 where the water is the river's or a pool's, 0 where it is the lake's.
 // kind 'add': height to add (int16, 1/100 ft), sand (uint8, 255 = pure sand), damp to add (int8, 1/127). With `wear`: also how bare the earth is (uint8), which goes to land.wear.
+// kind 'cut': no file, a ditch or channel through dry ground: { line: [[x, y], …] from the river to the lake, over: [[year, width, depth], …], slope: how steep its sides are, heap: height of the dug-out sand beside it, 0 where water broke through by itself }; a side branch: [x, y, width] in the line, end: depth at its far end
 // Everything made later (roads, ruts, streets, made land) goes on top, so an old hill is still felt under a younger road.
-const SOURCES = ['relief/sheets.json', 'early-days/first-people/ground.json', 'relief/fort.json'];      // the later one lies on top
+const SOURCES = ['relief/sheets.json', 'early-days/first-people/ground.json', 'relief/fort.json', 'relief/cuts.json'];      // the later one lies on top
 const { min, max } = Math;
 const spline = (t, f, g) => { const u = 1 - t; f[0] = u * u * u / 6; f[1] = (3 * t * t * t - 6 * t * t + 4) / 6; f[2] = (3 * u * u * u - 6 * u * u + 4) / 6; f[3] = t * t * t / 6; g[0] = -u * u / 2; g[1] = (3 * t * t - 4 * t) / 2; g[2] = (4 * u - 3 * u * u) / 2; g[3] = t * t / 2; };
 
@@ -300,18 +329,35 @@ function plain(x, y, s) {
 }
 
 function sheet(q, b) {
-  const n = q.w * q.h, H = new Int16Array(b, 0, n), D = new Int16Array(b, n * 2, n), S = soft(new Uint8Array(b, n * 4, n), q.w, q.h), M = new Uint8Array(b, n * 5, n), W = new Uint8Array(b, n * 6, n), x1 = q.x0 + (q.w - 1) * q.step, y0 = q.y1 - (q.h - 1) * q.step, a = new Float64Array(4), da = new Float64Array(4), c = new Float64Array(4), dc = new Float64Array(4);
+  const n = q.w * q.h, H = new Int16Array(b, 0, n), D = new Int16Array(b, n * 2, n), S = soft(new Uint8Array(b, n * 4, n), q.w, q.h), M = new Uint8Array(b, n * 5, n), W = new Uint8Array(b, n * 6, n), C = q.calm ? new Uint8Array(b, n * 7, n) : null, x1 = q.x0 + (q.w - 1) * q.step, y0 = q.y1 - (q.h - 1) * q.step, a = new Float64Array(4), da = new Float64Array(4), c = new Float64Array(4), dc = new Float64Array(4);
   return { x0: q.x0, y0, x1, y1: q.y1, lay(x, y, s) {
-    const fx = (x - q.x0) / q.step, fy = (q.y1 - y) / q.step, i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, k = j * q.w + i, mix = A => (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + q.w] * (1 - u) + A[k + q.w + 1] * u) * v, w = mix(W) / 255; if (w <= 0) return;
+    const fx = (x - q.x0) / q.step, fy = (q.y1 - y) / q.step, i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, k = j * q.w + i, mix = A => (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + q.w] * (1 - u) + A[k + q.w + 1] * u) * v, w = mix(W) / 255; if (C) { const c = mix(C) / 255, k = max(w, c); s.riv += (c - s.riv) * k; s.calm = (s.calm || 0) * (1 - k) + c * k; } if (w <= 0) return;
     spline(u, a, da); spline(v, c, dc); let h = 0, gx = 0, gy = 0;      // a smooth surface through the numbers: light shows no cells on it
     for (let n = 0; n < 4; n++) { const J = min(q.h - 1, max(0, j + n - 1)) * q.w; let p = 0, o = 0; for (let m = 0; m < 4; m++) { const z = H[J + min(q.w - 1, max(0, i + m - 1))]; p += z * a[m]; o += z * da[m]; } h += p * c[n]; gx += o * c[n]; gy += p * dc[n]; }
     s.h += (h / 100 - s.h) * w; s.gx += (gx / 100 / q.step - s.gx) * w; s.gy += (-gy / 100 / q.step - s.gy) * w; s.d += (mix(D) / 50 - s.d) * w; s.still = s.d; s.level -= s.level * w; let sand = mix(S) / 255; const edge = sand * (1 - sand) * 4; if (edge > .01) sand = min(1, max(0, sand + edge * (.30 * noise(x, y, 26, 401) + .26 * noise(x, y, 9, 402) + .20 * noise(x, y, 3.2, 403)))); s.sand += (sand - s.sand) * w; s.wet += (mix(M) / 255 - s.wet) * w; s.own = 1 - (1 - s.own) * (1 - w); } };
 }
 
+/** A channel through the sandbar. Its edge wanders, its bed is deepest in the middle, the sand from it lies beside it in uneven heaps that the wind takes down again.
+    With a third number at every point of the line (the width there) it is a side branch of the river running up into the prairie: muddy banks, no sand, ever narrower and shallower; `over` then holds shares of that width */
+function channel(q, year) {
+  const O = q.over; let n = 1; while (n < O.length - 1 && year > O[n][0]) n++; const [y0, w0, z0] = O[n - 1], [y1, w1, z1] = O[n] || O[n - 1], k = y1 > y0 ? min(1, max(0, (year - y0) / (y1 - y0))) : 0, half = (w0 + (w1 - w0) * k) / 2, depth = z0 + (z1 - z0) * k, heap = q.heap || 0, slope = q.slope, L = q.line, branch = L[0].length > 2, B = (branch ? half * max(...L.map(p => p[2])) : half) + 75;
+  const len = [0]; for (let i = 1; i < L.length; i++) len.push(len[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1])); const all = len[len.length - 1], r = { d: 0, t: 0, side: 1, half };
+  const near = (x, y) => { let best = 1e9; for (let i = 1; i < L.length; i++) { const [ax, ay] = L[i - 1], bx = L[i][0] - ax, by = L[i][1] - ay, l = len[i] - len[i - 1], u = min(1, max(0, ((x - ax) * bx + (y - ay) * by) / (l * l))), dx = x - ax - bx * u, dy = y - ay - by * u, d = Math.hypot(dx, dy); if (d < best) { best = d; r.t = (len[i - 1] + l * u) / all; r.side = bx * dy - by * dx > 0 ? 1 : -1; if (branch) r.half = half * (L[i - 1][2] + (L[i][2] - L[i - 1][2]) * u); } }
+    r.d = best + (noise(x, y, 62, 431) * 15 + noise(x, y, 19, 432) * 6) * min(1, r.half / 40) * (heap ? .5 : 1) - r.half * (heap || branch ? 1 : .8 + .5 * r.t); };
+  /** height of the ground at a point whose old height is h; r is set */
+  const shape = (x, y, h, dry) => { near(x, y); const d = r.d; if (d <= 0) return -smax(-h, (branch ? depth + ((q.end ?? depth) - depth) * r.t : depth * (1 - .35 * ss(.86, 1, r.t))) * (1 - Math.exp(2.4 * d / r.half)), branch ? .2 : .5);      // a sill of sand lies where it meets the lake
+    const e = d + noise(x, y, 14, 433) * 3, sit = heap * dry * ss(1, 9, e) * (1 - ss(11, 27, e)) * (.75 + .9 * noise(x, y, 27, 434) + .5 * noise(x + r.side * 90, y, 9, 435)); return smin(h, slope * d + .02 * d * d, .6) + max(0, sit) * (1 - ss(.9, 1, r.t)); };
+  const xs = L.map(p => p[0]), ys = L.map(p => p[1]);
+  return { x0: min(...xs) - B, x1: max(...xs) + B, y0: min(...ys) - B, y1: max(...ys) + B, lay(x, y, s) {
+    near(x, y); const d = r.d, t = r.t; if (d > 60) return; const was = s.d, dry = ss(2, 14, was), h0 = s.h, gx = s.gx, gy = s.gy, f = (a, b) => shape(x + a, y + b, h0 + gx * a + gy * b, dry); s.h = f(0, 0); s.gx = (f(.8, 0) - f(-.8, 0)) / 1.6; s.gy = (f(0, .8) - f(0, -.8)) / 1.6;
+    const own = 1 - ss(28, 58, d); if (d < was) { s.d = d > 0 ? smin(was, d, 10) : d; s.still = s.d; } s.own = 1 - (1 - s.own) * (1 - own); s.level *= 1 - own; if (branch) { s.sand *= 1 - own; s.wet = max(s.wet, .85 - .6 * ss(4, 48, d + 10 * noise(x, y, 33, 436))); } else { s.sand = max(s.sand, 1 - ss(heap ? 22 : 14, heap ? 40 : 46, d + 9 * noise(x, y, 21, 436))); s.wet += ((d < 3 ? .7 : .12) - s.wet) * own; }
+    if (was > 0) { const river = branch ? 1 : 1 - ss(.62, .92, t), k = 1 - ss(0, 40, d); s.riv += (river - s.riv) * k; s.calm = (s.calm || 0) * (1 - k) + river * k; } } };
+}
+
 /** land.shape is asked in land.js before the fine relief. s.own tells it how far the shape of the shore is already in the numbers */
 async function joinRelief(land, year) {
   const L = (await Promise.all(SOURCES.map(async src => { const at = mapFile(src), J = await fetch(at).then(r => r.ok ? r.json() : null).catch(() => null); if (src.startsWith('relief/') && J?.ruts) (land.ruts ||= []).push(...J.ruts);      // ages.js cuts them with all the other wagon roads
-    return Promise.all((J?.hills || []).filter(q => (q.from === undefined || year >= q.from) && (q.to === undefined || year < q.to)).map(async q => (q.kind === 'add' ? added : sheet)(q, await (await fetch(new URL(q.file, at))).arrayBuffer()))); }))).flat();
+    return Promise.all((J?.hills || []).filter(q => (q.from === undefined || year >= q.from) && (q.to === undefined || year < q.to)).map(async q => q.kind === 'cut' ? channel(q, year) : (q.kind === 'add' ? added : sheet)(q, await (await fetch(new URL(q.file, at))).arrayBuffer()))); }))).flat();
   const before = land.shape; land.shape = (x, y, s) => { if (before) before(x, y, s); plain(x, y, s); for (let i = 0; i < L.length; i++) { const q = L[i]; if (x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1) q.lay(x, y, s); } return s; };
   const E = L.filter(q => q.wear); if (E.length) { const w0 = land.wear; land.wear = (x, y, c = 0) => { let r = w0 ? w0(x, y, c) : 0; if (c <= 32) for (const q of E) if (x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1) r = max(r, q.wear(x, y, c)); return r; }; }
   const T = E.filter(q => q.trod); if (T.length) { const p0 = land.pasture; land.pasture = (x, y, c = 0) => { let r = p0 ? p0(x, y, c) : 0; if (c <= 32) for (const q of T) if (x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1) { let w = min(1, max(0, (q.wear(x, y, c) - .4) / .25)); if (w > 0) r = max(r, .85 * w * w * (3 - 2 * w)); } return r; }; }      // where people tread daily no stones lie and nothing grows tall
@@ -322,4 +368,4 @@ __proto__: null,
 joinRelief
 };
 
-export { loadLand, relief };
+export { YEARLY, loadLand, relief };

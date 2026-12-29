@@ -1,5 +1,5 @@
 // Dirt roads, plank roads, their edges, and the trails of people.
-// Sections (search for the name): Footprints | Trails of people | Road edges | Kinds of dirt road | Roads by year | Ruts
+// Sections (search for the name): Footprints | Trails of people | Road edges | Kinds of dirt road | Roads by year | Worked ground | Ruts
 
 /* ============ Footprints ==================================================================================================== */
 // Foot and hoof prints and muddy tracks, laid along the ways people and teams really went. They darken and shade whatever ground or wood lies under them, so they fit any soil.
@@ -298,14 +298,14 @@ function vergeMaterial(THREE, V, { stone = [[.150, .136, .114], [.262, .243, .20
   m.onBeforeCompile = s => { Object.assign(s.uniforms, V.uniformsFor(THREE)); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vgP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvgP = vec2(position.x, -position.z);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec2 vgP; ${VERGE_GLSL}
-${VERGE_NOISE}`).replace('#include <map_fragment>', `${from ? `if (distance(vec3(vgP.x, 0., -vgP.y), vec3(cameraPosition.x, 0., cameraPosition.z)) < ${from.toFixed(1)}) discard;` : ''}
+${VERGE_NOISE}`).replace('#include <map_fragment>', `${from ? `float vgD = smoothstep(${from.toFixed(1)}, ${(from * 1.45).toFixed(1)}, distance(vec3(vgP.x, 0., -vgP.y), vec3(cameraPosition.x, 0., cameraPosition.z))); if (vgD <= 0.) discard;` : 'const float vgD = 1.;'}
   float px = fwidth(vgP.x) + fwidth(vgP.y), near = smoothstep(.12, .03, px), mid = smoothstep(1.2, .15, px); vec4 V = vgLook(vgP); if (V.r + V.g + V.b < .03) discard;
   // height of the stones against height of the tufts: the edge is as fine as the things that make it, and from the air it is simply thinner
   float n1 = vgN(vgP * .13), fine = vgFine(vgP, px), soft = .16 + .34 * smoothstep(.4, 6., px);
   vec3 soil = mix(vec3(.082, .063, .042), vec3(.135, .107, .072), n1 * .6 + vgN(vgP * 2.3) * .4) * (.8 + .4 * mix(.5, vgN(vgP * 11.), mid)), st = vgStone(vgP, px, ${c(stone[0])}, ${c(stone[1])});
   float g = smoothstep(fine - soft, fine + soft, V.g * 1.4 - .05) * smoothstep(0., .10, V.g), w = V.r < .02 ? 0. : smoothstep(fine - soft, fine + soft, V.r * 1.05 - .05) * smoothstep(.02, .2, V.r), f = V.b * .5 * smoothstep(fine - soft, fine + soft, V.b);
-  float a = max(w * .92, f); diffuseColor.rgb = mix(soil, st, g / max(.001, max(g, a))); diffuseColor.a = max(g, a); if (diffuseColor.a < .01) discard;`); };
-  m.customProgramCacheKey = () => 'road verge 1 ' + key + stone; return m; }
+  float a = max(w * .92, f); diffuseColor.rgb = mix(soil, st, g / max(.001, max(g, a))); diffuseColor.a = max(g, a) * vgD; if (diffuseColor.a < .01) discard;`); };
+  m.customProgramCacheKey = () => 'road verge 2 ' + key + stone + from; return m; }
 /** a ready mesh for a box of ground; z(x, y) is the height it lies on */
 function vergeMesh(THREE, V, mat, z, x0, y0, x1, y1) { const a = V.apron(x0, y0, x1, y1); if (!a.index.length) return null; const n = a.xy.length / 2, p = new Float32Array(n * 3), no = new Int8Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = a.xy[i * 2]; p[i * 3 + 1] = z(a.xy[i * 2], a.xy[i * 2 + 1]); p[i * 3 + 2] = -a.xy[i * 2 + 1]; no[i * 3 + 1] = 127; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(no, 3, true)); g.setIndex(a.index); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = -4; m.name = 'road verge'; return m; }
@@ -589,37 +589,89 @@ async function loadRoads(land, url, year, trails) {
   return T;
 }
 
+/* ============ Worked ground ================================================================================================= */
+// Yards, lots and field gates where trucks turn, back up and load. No picture of tracks: every wheel that came through is rolled over soft ground here, the oldest first. Mud gives way under it and is pushed up beside it,
+// the next wheel cuts across and breaks the ridge, front and rear wheels part in a bend, rain stands in what is left.
+//   const W = createWorked({ height });   W.add({ trips, soft, seed })     trips: what js/road-ends.js ("Who drove here") plans, [{ rows: [Float32Array x, y, strength ...], wide: [...], load }]
+//   W.at(x, y, o)      adds to o what D.at gives for a road: dz, wear, wet, under, water, loose, edge.    W.any(x, y, r)
+// Worked out once for each place, when the ground near it is first asked for, and kept for the places seen last.
+const WC = .4, WCELL = 64, KEEP = 24;
+function createWorked({ height }) {
+  const grid = new Map(), key = (i, j) => i * 4194304 + j, made = [], all = [], bw = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }; let live = true;
+  function add(q) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const t of q.trips) for (const R of t.rows) for (let i = 0; i < R.length; i += 3) { x0 = Math.min(x0, R[i]); x1 = Math.max(x1, R[i]); y0 = Math.min(y0, R[i + 1]); y1 = Math.max(y1, R[i + 1]); } if (q.dig) for (const e of [0, 2]) { x0 = Math.min(x0, q.dig[e] - 9); x1 = Math.max(x1, q.dig[e] + 9); y0 = Math.min(y0, q.dig[e + 1] - 9); y1 = Math.max(y1, q.dig[e + 1] + 9); } if (x1 < x0) return;
+    const p = { ...q, i0: Math.floor((x0 - 7) / WC), j0: Math.floor((y0 - 7) / WC), i1: Math.ceil((x1 + 7) / WC), j1: Math.ceil((y1 + 7) / WC), g: null }; p.n = p.i1 - p.i0 + 1; p.m = p.j1 - p.j0 + 1; all.push(p);
+    for (let a = Math.floor(p.i0 * WC / WCELL); a <= Math.floor(p.i1 * WC / WCELL); a++) for (let b = Math.floor(p.j0 * WC / WCELL); b <= Math.floor(p.j1 * WC / WCELL); b++) (grid.get(key(a, b)) || grid.set(key(a, b), []).get(key(a, b))).push(p); }
+  /** rolls every wheel over the place */
+  function* work(p) { const { n, m, i0, j0 } = p, H = new Float32Array(n * m), K = new Float32Array(n * m), P = new Uint8Array(n * m), sd = p.seed % 9973, S0 = p.soft ?? .5;
+    /* where anybody drives the ground is lumpy and open, a few feet to both sides of the wheels */
+    for (const t of p.trips) for (const R of t.rows) for (let k = 0; k < R.length; k += 9) { const a = R[k] / WC - i0, b = R[k + 1] / WC - j0, r = 9; for (let j = Math.max(0, Math.ceil(b - r)); j <= Math.min(m - 1, b + r); j++) for (let i = Math.max(0, Math.ceil(a - r)); i <= Math.min(n - 1, a + r); i++) { const v = (1 - Math.hypot(i - a, j - b) / r) * 1.7 * R[k + 2]; if (v > K[j * n + i]) K[j * n + i] = Math.min(1, v); } }
+    const X = i => (i + i0) * WC, Y = j => (j + j0) * WC, soft = new Float32Array(n * m); for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = j * n + i; if (!K[k]) continue; const x = X(i), y = Y(j); soft[k] = S0 * (.42 + 1.05 * bw(.22, .78, vn(x / 13, y / 13, sd) * .7 + vn(x / 4.3, y / 4.3, sd + 1) * .3)); H[k] = K[k] * ((vn(x / 8.5, y / 8.5, sd + 2) - .56) * .34 + (vn(x / 3.1, y / 3.1, sd + 3) - .5) * .16); }
+    /* a trench: what came out of it lies along its left side */
+    if (p.dig) { const [ax, ay, bx, by] = p.dig, l = Math.hypot(bx - ax, by - ay), c = (bx - ax) / l, s = (by - ay) / l; for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const x = X(i) - ax, y = Y(j) - ay, u = x * c + y * s, v = y * c - x * s, k = j * n + i, z = (vn(X(i) / 2.6, Y(j) / 2.6, sd + 4) - .5), e = bw(-3.5, 1.5, Math.min(u, l - u) + z * 2), pit = e * (1 - bw(1.0, 3.5, Math.abs(v) + z * .9)), up = e * bw(2.9, 5.6, -v + z) * (1 - bw(6.2, 11, -v + z * 2)); H[k] += -2.9 * pit + (1.9 + z) * up; K[k] = Math.max(K[k], Math.min(1, 1.6 * e * (1 - bw(8, 13, Math.abs(v) + z * 3)))); } }
+    yield; const last = p.trips.length; for (let a = 0; a < last; a++) { const t = p.trips[a], fresh = (a + 1) / last;
+      /* frost, rain and boots have softened what was here before */
+      if (a) for (let j = 1; j < m - 1; j++) for (let i = 1, k = j * n + 1; i < n - 1; i++, k++) if (K[k]) H[k] += ((H[k - 1] + H[k + 1] + H[k - n] + H[k + n]) / 4 - H[k]) * .13;
+      t.rows.forEach((R, w) => { const half = t.wide[w] / 2, B = half + .85, load = t.load ?? 1; let slip = 0; for (let k = 0; k + 5 < R.length; k += 3) { const x = R[k], y = R[k + 1], dx = R[k + 3] - x, dy = R[k + 4] - y, L = Math.hypot(dx, dy), on = R[k + 2]; if (L < .01 || L > 6 || on < .02) continue; const c = dx / L, s = dy / L; slip = .75 + .5 * vn((x + y) / 6.5, w * 3.7 + a, sd + 5);
+          for (let j = Math.max(1, Math.floor((Math.min(y, R[k + 4]) - B) / WC) - j0); j <= Math.min(m - 2, Math.ceil((Math.max(y, R[k + 4]) + B) / WC) - j0); j++) for (let i = Math.max(1, Math.floor((Math.min(x, R[k + 3]) - B) / WC) - i0); i <= Math.min(n - 2, Math.ceil((Math.max(x, R[k + 3]) + B) / WC) - i0); i++) { const q = j * n + i, u = X(i) - x, v = Y(j) - y, l = u * c + v * s; if (l < -.05 || l > L + .05) continue; const z = vn(X(i) / 1.05, Y(j) / 1.05, sd + 6), e = Math.abs(v * c - u * s) + (z - .5) * .42; if (e > B) continue;
+            const deep = (.04 + .74 * soft[q] ** 1.2 * Math.sqrt(load)) * slip * on, d = 1 - bw(half - .10, half + .26, e); if (d > .03) { const to = -deep * (.82 + .3 * z); H[q] += (to - H[q]) * (to < H[q] ? .56 : .10) * d; P[q] = Math.max(P[q], 255 * d * (.55 + .45 * fresh)); } else { const r = deep * .42 * Math.exp(-(((e - half - .46) / .27) ** 2)) * (.15 + 1.6 * bw(.35, .8, vn(X(i) / 1.7, Y(j) / 1.7, sd + 7))); if (H[q] < r && H[q] > -.12) H[q] += (r - H[q]) * .6; } } } }); yield; }
+    /* clods on what stands up; no wall of mud stands steeper than it can */
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = j * n + i; if (K[k]) H[k] += (vn(X(i) / .8, Y(j) / .8, sd + 8) - .5) * (.05 + .09 * bw(.02, .14, H[k])) * K[k] * (1 - P[k] / 420); }
+    for (let r = 0; r < 2; r++) for (let j = 1; j < m - 1; j++) for (let i = 1, k = j * n + 1; i < n - 1; i++, k++) for (const o of [1, n]) { const d = H[k] - H[k + o]; if (Math.abs(d) > .34) { const v = (Math.abs(d) - .34) * .3 * Math.sign(d); H[k] -= v; H[k + o] += v; } }
+    yield;
+    /* rain: the ground falls with the land, every hollow fills until it runs over, then dries down, one more than the other */
+    const z = (i, j) => height(X(i), Y(j)), za = z(0, 0), zb = z(n - 1, 0), zc = z(0, m - 1), zd = z(n - 1, m - 1), tilt = (i, j) => { const u = i / (n - 1), v = j / (m - 1); return (za * (1 - u) + zb * u) * (1 - v) + (zc * (1 - u) + zd * u) * v; }, G = new Float32Array(n * m), F = new Float32Array(n * m); for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = j * n + i; G[k] = H[k] + tilt(i, j); F[k] = i && j && i < n - 1 && j < m - 1 && K[k] > .1 ? 1e6 : G[k]; }
+    for (let r = 0, more = true; more && r < 14; r++) { more = false; const down = !(r & 1); for (let a = 1; a < m - 1; a++) { const j = down ? a : m - 1 - a; for (let b = 1; b < n - 1; b++) { const i = down ? b : n - 1 - b, k = j * n + i; if (F[k] <= G[k]) continue; const lo = Math.min(F[k - 1], F[k + 1], F[k - n], F[k + n]), v = Math.max(G[k], lo); if (v < F[k]) { F[k] = v; more = true; } } } if (r & 1) yield; }
+    const h = new Int16Array(n * m), a = new Int16Array(n * m), e = new Uint8Array(n * m); for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = j * n + i; h[k] = Math.round(Math.max(-3, Math.min(3, H[k])) * 8192); e[k] = K[k] * 255; const full = Math.min(1.2, F[k] - G[k]), dry = .07 + .42 * bw(.24, .60, vn(X(i) / 21, Y(j) / 21, sd + 9)); a[k] = Math.round(Math.max(-1, Math.min(1, full - dry - .10 * (1 - bw(0, .05, full)))) * 8192); }
+    p.g = { h, a, e, P }; }
+  const step = p => (p.run ||= work(p)).next().done && (p.run = null, true), get = p => { if (!p.g) { while (!step(p)); made.push(p); trim(); } p.used = ++tick; return p.g; }; let tick = 0;
+  function trim() { if (made.length <= KEEP) return; let far = 0; for (let i = 1; i < made.length - 1; i++) if (made[i].used < made[far].used) far = i; made[far].g = null; made.splice(far, 1); }
+  let wx = 1e9, wy = 0, next = null;
+  /** works out the places ahead little by little, so that none holds up a frame when the ground asks for it */
+  function warm(x, y, ms) { if (next?.g) next = null; if (!next) { if (Math.hypot(x - wx, y - wy) < 90) return; let d = 1700; for (const p of all) { if (p.g) continue; const q = Math.hypot((p.i0 + p.n / 2) * WC - x, (p.j0 + p.m / 2) * WC - y); if (q < d) { d = q; next = p; } } if (!next) { wx = x; wy = y; return; } }
+    for (const t = performance.now(); performance.now() - t < ms;) if (step(next)) { made.push(next); next.used = ++tick; trim(); next = null; return; } }
+  return { add, warm, get count() { return made.length; }, show(v) { live = v; },
+    any(x, y, r = 0) { if (!live) return false; for (let a = Math.floor((x - r) / WCELL); a <= Math.floor((x + r) / WCELL); a++) for (let b = Math.floor((y - r) / WCELL); b <= Math.floor((y + r) / WCELL); b++) if (grid.has(key(a, b))) return true; return false; },
+    at(x, y, o, soft) { const c = live && grid.get(key(Math.floor(x / WCELL), Math.floor(y / WCELL))); if (!c) return o;
+      for (const p of c) { const u = x / WC - p.i0, v = y / WC - p.j0, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= p.n - 1 || j >= p.m - 1) continue; const g = get(p), k = j * p.n + i, f = u - i, w = v - j, a = (1 - f) * (1 - w), b = f * (1 - w), d = (1 - f) * w, q = f * w, n = p.n, E = (g.e[k] * a + g.e[k + 1] * b + g.e[k + n] * d + g.e[k + n + 1] * q) / 255; if (E < .01) continue;
+        const P = (g.P[k] * a + g.P[k + 1] * b + g.P[k + n] * d + g.P[k + n + 1] * q) / 255, z = (g.h[k] * a + g.h[k + 1] * b + g.h[k + n] * d + g.h[k + n + 1] * q) / 8192, W = (g.a[k] * a + g.a[k + 1] * b + g.a[k + n] * d + g.a[k + n + 1] * q) / 8192, was = o.edge > 0;
+        o.wear = Math.max(o.wear, (p.grass ? .30 : .86) * Math.min(1, E * 1.6), .97 * P * Math.min(1, E * 2)); o.wet = Math.max(o.wet, Math.min(1, E * 1.5) * Math.min(1, .16 + .30 * P + .9 * bw(-.16, .02, W))); o.loose = Math.max(o.loose, .45 * E * (1 - P)); o.edge = Math.max(o.edge, Math.min(1, E * 2.5)); if (o.d > 4) o.d = 4;
+        if (soft) continue; o.dz += z; const under = was && o.under > -.9 ? Math.max(W, o.under - z) : W; o.under = under; o.water = Math.max(0, under); } return o; } };
+}
+
 /* ============ Ruts ========================================================================================================== */
 // The unpaved roads and park drives of 1928 as real dirt roads: the ruts, mud holes and puddles of dirt.js on the city's street lines, so there is one dirt road for every year and place.
 //   const R = createRutted({ height, wet, edge, stop });  R.add({ p: [[x, y], ...], w })   w = half the width in feet
-//        from, to = first and last year of the road (none = always); kind 'street' = a dirt street of the city: wider worn, wetter, hardly any grass
+//        seed = a whole number of its own, so its holes and puddles are the same whichever road was read in first; from, to = first and last year of the road (none = always); kind 'street' = a dirt street of the city: wider worn, wetter, hardly any grass
+//   R.worked.add(...) yards and lots with the tracks of every wheel, see "Worked ground"
 //   R.setYear(y)      roads outside the year count as not there. Cheap; returns how many changed. Then the ground cover near them must be read again
 //   R.join(land)      after verges.hook: sets land.roads (what the ground cover draws and wheels roll on), land.wear, land.carve
 // height(x, y): the road's grade.  edge(x, y): feet to the road's edge, minus = on it (verges.js).  stop(x, y): feet to a paved street, minus = on it; the ruts run out before it.
 // A road of two lanes has two pairs of tracks: each direction wears its own. Lines are read in when the land there is first asked for.
 const TILE = 1024, { floor, min, max, hypot } = Math, key = (i, j) => i * 4194304 + j, ss = (a, b, v) => { const t = min(1, max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** where the far picture of these roads takes over from the ground's own ruts, in feet */
-const RUTS_TO = [185, 245];
+const RUTS_TO = [430, 620];
 function createRutted({ height, wet, edge, stop = () => 1e9, seed = 1928, rain = .55 }) {
   const tiles = new Map(), T = {}, W = {}; let n = 0, mute = 0, year = null, lo = 1e9, hi = -1e9; const dated = [], there = L => year === null || (L.from ?? -1e9) <= year && year < (L.to ?? 1e9);      // mute: the land is being asked for its height without these roads
   let natural = height; const base = createDirtRoads({ seed, height: (x, y) => natural(x, y), wet: (x, y) => { mute++; const v = wet(x, y); mute--; return v; }, rain });
-  function add({ p, w, rough, from, to, kind }) { const id = ++n, two = w > 8, P = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], m = max(1, Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / 45)); for (let k = 1; k <= m; k++) P.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]); }   // short steps, so the rounded line never leaves the street line
+  function add({ p, w, rough, from, to, kind, seed: own }) { const id = ++n, lot = own ?? id, two = w > 8, P = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], m = max(1, Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / 45)); for (let k = 1; k <= m; k++) P.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]); }   // short steps, so the rounded line never leaves the street line
     if (P.length < 2) return; const N = P.map((q, i) => { const a = P[max(0, i - 1)], b = P[min(P.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; });
-    for (const side of two ? [-1, 1] : [0]) { const L = { id: id * 2 + (side > 0 ? 1 : 0), rank: id * 2 + (side > 0 ? 1 : 0), pts: P.map((q, i) => [q[0] + N[i][0] * side * w * .47, q[1] + N[i][1] * side * w * .47]), width: two ? w * 1.06 : w * 2, rough: rough ?? (kind === 'street' ? .60 : .52) + .16 * ((id * 7919 % 101) / 101), grass: kind === 'street' ? .06 : two ? .2 : .6, wet: kind === 'street' ? .14 : 0, kind: 'wagon', from, to, tiles: [] }; if (from !== undefined || to !== undefined) { L.on = there(L); dated.push(L); hi = -1e9; }
+    for (const side of two ? [-1, 1] : [0]) { const L = { id: id * 2 + (side > 0 ? 1 : 0), rank: id * 2 + (side > 0 ? 1 : 0), pts: P.map((q, i) => [q[0] + N[i][0] * side * w * .47, q[1] + N[i][1] * side * w * .47]), width: two ? w * 1.06 : w * 2, rough: rough ?? (kind === 'street' ? .60 : .52) + .16 * ((lot * 7919 % 101) / 101), sd: own === undefined ? undefined : (own * 131 + (side > 0 ? 977 : 0)) % 2147483647, grass: kind === 'street' ? .06 : two ? .2 : .6, wet: kind === 'street' ? .14 : 0, kind: 'wagon', from, to, tiles: [] }; if (from !== undefined || to !== undefined) { L.on = there(L); dated.push(L); hi = -1e9; }
       const seen = new Set(); for (const q of L.pts) for (const a of [-60, 60]) for (const b of [-60, 60]) { const k = key(floor((q[0] + a) / TILE), floor((q[1] + b) / TILE)); if (seen.has(k)) continue; seen.add(k); const l = tiles.get(k) || tiles.set(k, []).get(k); l.push(L); l.ok = false; L.tiles.push(l); } } }
   const want = (x, y) => { const l = tiles.get(key(floor(x / TILE), floor(y / TILE))); if (!l) return false; if (!l.ok) { l.ok = true; l.live = false; for (const L of l) if (there(L)) { l.live = true; if (!L.in) { L.in = true; base.add(L); } } } return l.live; };
   function setYear(y) { year = y; if (y >= lo && y < hi) return 0; lo = -1e9; hi = 1e9; let n = 0;      // lo, hi: nothing changes between these two years
     for (const L of dated) { const a = L.from ?? -1e9, b = L.to ?? 1e9, on = a <= y && y < b; if (a <= y) lo = max(lo, a); else hi = min(hi, a); if (b <= y) lo = max(lo, b); else hi = min(hi, b); if (on === L.on) continue; L.on = on; n++; if (!on && L.in) { L.in = false; base.drop(L.id); } for (const l of L.tiles) l.ok = false; } return n; }
   const clean = o => { o.d = 1e9; o.l = null; o.s = o.t = o.dz = o.wear = o.wet = o.water = o.loose = o.dir = o.edge = 0; o.under = -1; return o; };
-  function at(x, y, o = {}, h, soft) { if (!want(x, y)) return clean(o); base.at(x, y, o, h, soft); if (o.edge <= 0) return o; const m = ss(1, 14, stop(x, y)); if (m < 1) { o.dz *= m; o.edge *= m; o.under = m < .8 ? -1 : o.under; if (m < .8) o.water = 0; if (stop(x, y) < 0) o.wear = 0; } return o; }
-  const any = (x, y, r = 0) => { let v = false; for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (want(x + a * (r + 48), y + b * (r + 48))) v = true; return v && base.any(x, y, r); };
+  const worked = createWorked({ height: (x, y) => natural(x, y) });      // yards and lots: R.worked.add(...)
+  function at(x, y, o = {}, h, soft) { street(x, y, o, h, soft); return worked.any(x, y) && stop(x, y) > 0 ? worked.at(x, y, o, soft) : o; }
+  function street(x, y, o, h, soft) { if (!want(x, y)) return clean(o); base.at(x, y, o, h, soft); if (o.edge <= 0) return o; const m = ss(1, 14, stop(x, y)); if (m < 1) { o.dz *= m; o.edge *= m; o.under = m < .8 ? -1 : o.under; if (m < .8) o.water = 0; if (stop(x, y) < 0) o.wear = 0; } return o; }
+  const any = (x, y, r = 0) => { let v = false; for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (want(x + a * (r + 48), y + b * (r + 48))) v = true; return v && base.any(x, y, r) || worked.any(x, y, r); }, here_ = (x, y) => want(x, y) && base.any(x, y) || worked.any(x, y);
   const D = { ...base, at, any, height: (x, y) => natural(x, y), surface: (x, y) => { const h = natural(x, y); return h + at(x, y, T, h).dz; } };
-  return { D, add, setYear, base, /** the finished height of the road, ruts and all */ surface: D.surface,
+  return { D, add, setYear, base, worked, /** the finished height of the road, ruts and all */ surface: D.surface,
     join(land) { const old = land.roads, wear0 = land.wear, carve0 = land.carve; natural = (x, y) => { mute++; const h = land.height(x, y); mute--; return h; };
       const here = (x, y) => edge(x, y) < 9 && want(x, y);
-      land.wear = (x, y, c = 0) => { const v = wear0 ? wear0(x, y, c) : 0; if (mute || c > 8 || !here(x, y)) return v; at(x, y, W, 0, true); if (stop(x, y) < 1) return v; return edge(x, y) < -1 ? W.wear : max(v, W.wear); };
+      land.wear = (x, y, c = 0) => { const v = wear0 ? wear0(x, y, c) : 0; if (mute || c > 8 || !here(x, y) && !worked.any(x, y)) return v; at(x, y, W, 0, true); if (edge(x, y) >= 9) return max(v, stop(x, y) < 1 ? 0 : W.wear); if (stop(x, y) < 1) return v; return edge(x, y) < -1 ? W.wear : max(v, W.wear); };
       land.carve = (x, y, c = 0) => { const v = carve0 ? carve0(x, y, c) : 0; if (mute || !here(x, y)) return v; if (c > 8) return v + .55 * ss(-1, -4, edge(x, y)); return v - at(x, y, W, 0, true).dz; };      // wide cells are far off: there the road's own picture lies on top
-      land.roads = !old ? D : { ...old, at: (x, y, o, h, s) => want(x, y) && base.any(x, y) ? at(x, y, o, h, s) : old.at(x, y, o, h, s), any: (x, y, r) => any(x, y, r) || old.any(x, y, r), height: (x, y) => want(x, y) ? natural(x, y) : old.height(x, y), surface: (x, y) => want(x, y) && base.any(x, y) ? D.surface(x, y) : old.surface(x, y) }; } };
+      land.roads = !old ? D : { ...old, at: (x, y, o, h, s) => here_(x, y) ? at(x, y, o, h, s) : old.at(x, y, o, h, s), any: (x, y, r) => any(x, y, r) || old.any(x, y, r), height: (x, y) => here_(x, y) || want(x, y) ? natural(x, y) : old.height(x, y), surface: (x, y) => here_(x, y) ? D.surface(x, y) : old.surface(x, y) }; } };
 }
 
 const rutted = {

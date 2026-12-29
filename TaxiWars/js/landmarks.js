@@ -1,8 +1,9 @@
-// The church on LaSalle Street and the Water Tower with its pumping station.
-// Sections (search for the name): Water Tower shapes | Castle turrets | Water Tower and pumping station | Water Tower, joined to the city | Church parts | Church plan | Church windows | Church outside | Church inside | LaSalle Street church
+// The church on LaSalle Street, the Water Tower with its pumping station, and three churches one can walk into.
+// Sections (search for the name): Water Tower shapes | Castle turrets | Water Tower and pumping station | Water Tower, joined to the city | Churches one can walk into | Church parts | Church plan | Church windows | Church outside | Church inside | LaSalle Street church
 
 import { TRIM, WALL as WALLBuildingParts, DARK as DARKBuildingParts, op, FRAME, GLASS, CANVAS, ROOF, slope, createEngineWaterTowerEngine as createEngine } from './building-parts.js';
 import { SKY_PARS } from './sky.js';
+import { modelFile } from './files.js';
 
 /* ============ Water Tower shapes ============================================================================================ */
 // Four shapes shared with the towers downtown: a rib along a line, a curve, a count of steps by distance, a wall between two rings.
@@ -702,4 +703,185 @@ HERE,
 mount
 };
 
-export { lasalleChurch, waterTowerJoined };
+/* ============ Churches one can walk into ================================================================================== */
+// Holy Name Cathedral, Old St. Patrick's and St. Mary of the Angels: the models of the old game with their interiors, packed by
+// work/churches/pack.mjs. models/churches/<id>.glb holds the outside (near and middle), the inside, the glass, where one can walk and how
+// daylight fills the room; far.glb holds all three as seen from miles away. In the files: metres, y up, the middle of the front door at 0, the street towards +z.
+// Light inside: `light` = daylight already spread through the room, plus the lamps (one small box of light, made again when the hour changes);
+// the sun itself comes through the real windows: once per position of the sun the church is drawn from the sun's side (sunMap), which gives every
+// ray its colour, and the shadow of every pillar and pew. The same picture gives the outside its shadows under cornices and in the portals.
+const churches = (() => {
+  const U = 3.28084, PLACES = [
+    { id: 'holy-name-cathedral', x: -720, y: 3474, z: 17, turn: -Math.PI / 2, from: 1875, box: [-21, 21, -76, 7], lots: [[-738, 3405], [-738, 3543], [-455, 3543], [-455, 3405]] },
+    { id: 'old-st-patricks', x: -5088, y: -2586, z: 8.1, turn: 1.5908, from: 1856, box: [-13, 13, -46, 7] },
+    // later: true = the houses on its lot are still there; take the word out once the new house list (free lot) is in the game
+    { id: 'st-mary-of-the-angels', later: true, x: -11109, y: 9018, z: 8.4, turn: 1.326, from: 1920, box: [-20, 20, -68, 7], lots: [[-11114, 8948], [-11080, 9083], [-11340, 9148], [-11374, 9013]] }];
+
+  /* ---- shaders ---- */
+  const VARY = `varying vec3 cP,cN;varying vec4 cC;varying vec2 cU;flat varying vec4 cM;`;
+  const IN_V = `attribute vec4 _c,_m;uniform mat4 uTo;${VARY}`;
+  const SET_V = `{vec4 q=uTo*modelMatrix*vec4(position,1.);cP=q.xyz;cN=normalize(mat3(uTo)*mat3(modelMatrix)*normal);cC=_c/255.;cM=_m;cU=uv;}`;
+  // what a stone looks like: its picture out of the pile, its colour, how rough it is, and the grain as small bumps
+  const STONE = `precision highp sampler2DArray;uniform sampler2DArray uStone;
+vec3 stoneAt(vec2 u,float l){return l>250.?vec3(1.):texture(uStone,vec3(u,l)).rgb;}
+vec3 grain(vec3 n,vec3 p,vec3 c,float amp){vec3 dx=dFdx(p),dy=dFdy(p);float px=max(length(dx),length(dy));amp*=1.-smoothstep(.01,.05,px);if(amp<.0004)return n;float h=dot(c,vec3(.33));vec2 g=vec2(dFdx(h),dFdy(h))*amp;vec3 r1=cross(dy,n),r2=cross(n,dx);float d=dot(dx,r1);return normalize(abs(d)*n-sign(d)*(g.x*r1+g.y*r2));}`;
+  // rays of the sun: x lit or not, colour of the glass they came through
+  const SUN = `uniform sampler2D uSunZ,uSunG;uniform mat4 uSunM;uniform vec3 uSun,uSunC;uniform vec3 uSunS;   // size of the picture, metres of depth in it, points a metre
+
+float sunLit(vec3 q){if(q.x<0.||q.y<0.||q.x>1.||q.y>1.||q.z>1.)return 1.;vec2 t=q.xy*uSunS.x-.5,f=fract(t);ivec2 i=ivec2(floor(t));vec4 z=vec4(texelFetch(uSunZ,i,0).r,texelFetch(uSunZ,i+ivec2(1,0),0).r,texelFetch(uSunZ,i+ivec2(0,1),0).r,texelFetch(uSunZ,i+ivec2(1,1),0).r);z=step(vec4(q.z),z);return mix(mix(z.x,z.y,f.x),mix(z.z,z.w,f.x),f.y);}
+vec3 sunQ(vec3 p,vec3 n){return (uSunM*vec4(p+n*.05+uSun*.05,1.)).xyz;}
+vec3 sunIn(vec3 q){float w=sunLit(q);if(w<=0.)return vec3(0.);vec4 g=textureLod(uSunG,q.xy,0.);float d=max(0.,q.z-g.a)*uSunS.y;return w*textureLod(uSunG,q.xy,clamp(log2(d*.014*uSunS.z+1.),0.,5.)).rgb;}`;
+
+  const FRAG = `precision highp float;precision highp sampler3D;${VARY}
+${STONE}
+${SUN}
+uniform sampler3D uLight;uniform sampler2D uRoom;uniform vec3 uO,uD,uN,uEye,uR0,uR1,uRP,uGain;uniform float uLamp;
+#ifdef BACK
+uniform float uBack;
+#endif
+#include <common>
+vec3 lightAt(vec3 p,float side){return texture(uLight,vec3((p.x+.5)/uN.x,(p.y+.5)/uN.y,(side*uN.z+p.z+.5)/(uN.z*6.))).rgb;}
+void main(){
+ vec3 n=normalize(cN),v=uEye-cP;float dist=length(v);v/=dist;bool back=dot(n,v)<0.;vec3 g=normalize(cross(dFdx(cP),dFdy(cP)));if(dot(g,v)<0.)g=-g;
+#ifdef BACK
+ if(uBack>0.&&(cP.z>-1.||abs(cP.x)>uBack||cP.y>13.||abs(g.z)<.7&&g.x*cP.x>0.||g.y>.4&&cP.y>3.))discard;   // seen from the street: only the walls behind the open doors
+#endif
+if(dot(n,g)<0.)n=-n;
+ vec3 tex=stoneAt(cU,cM.x);
+#ifdef BACK
+ if(cM.x<250.)tex=mix(textureLod(uStone,vec3(cU,cM.x),7.).rgb,tex,.28);
+#endif
+ vec3 base=cC.rgb*cC.rgb*tex;float rough=cM.y/255.,metal=cM.z/255.,ao=cC.a;
+#ifdef BACK
+ if(back){float w=sin(cP.y*.7+cP.z*.31)*sin(cP.z*.53+cP.x)*.5+sin(cP.y*2.3)*sin(cP.z*1.9+cP.x*2.1)*.3;tex=vec3(1.);base=vec3(.70,.565,.405)*(1.+.05*w);rough=.9;metal=0.;ao=1.;}   // the back of an outer wall: painted plaster, unevenly dried
+#endif
+
+ vec3 b=cM.x<250.&&rough>.25?grain(n,cP,tex,.012):n;
+ vec3 p=clamp((cP+n*.24-uO)/uD,vec3(0.),uN-1.),w=b*b;
+ vec3 day=lightAt(p,b.x<0.?1.:0.)*w.x+lightAt(p,b.y<0.?3.:2.)*w.y+lightAt(p,b.z<0.?5.:4.)*w.z;
+ ao=mix(ao,ao*ao,.6);vec3 c=(base+.012)*day*(.24+.76*ao)*(1.-metal*.6);
+ float nl=dot(b,uSun);vec3 beam=nl>0.&&uSunC.g>0.?sunIn(sunQ(cP,n)):vec3(0.);c+=base*beam*uSunC*max(nl,0.)*(1.-metal*.6);
+ // polished floors, varnish and gilding give back the room: the far wall is met where it really stands
+ if(rough<.7){vec3 r=reflect(-v,n);vec3 t=max((uR1-cP)/r,(uR0-cP)/r);vec3 h=normalize(cP+r*min(t.x,min(t.y,t.z))-uRP);vec3 m=textureLod(uRoom,vec2(atan(h.z,h.x)*.15915494+.5,asin(clamp(h.y,-1.,1.))*.31830989+.5),rough*6.).rgb;
+  float f=(.035+.6*pow(1.-max(dot(n,v),0.),5.))*(1.-rough)*(1.-rough)*2.2;c+=m*m*uGain*ao*mix(vec3(f),base*1.6,metal);vec3 s=normalize(v+uSun);c+=beam*uSunC*pow(max(dot(n,s),0.),mix(400.,30.,rough))*(1.-rough)*.6;}
+ c+=base*cM.w/32.*uLamp;
+ gl_FragColor=vec4(c,1.);
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+}`;
+
+  /* ---- one church ---- */
+  function make({ THREE, renderer, scene, land, sky, quality, phone, loader, shared }, P) {
+    const Q = phone ? 0 : quality, group = new THREE.Group(), z0 = P.z ?? land.height(P.x + 6 * Math.sin(P.turn), P.y - 6 * Math.cos(P.turn)); group.name = P.id; group.position.set(P.x, z0, -P.y); group.rotation.y = P.turn; group.scale.setScalar(U); group.updateMatrixWorld(true);
+    const to = group.matrixWorld.clone().invert(), V = new THREE.Vector3(), W = new THREE.Vector3(), C = [0, 0, 0], u = { uTo: { value: to }, uStone: { value: null }, uSunZ: { value: null }, uSunG: { value: null }, uSunM: { value: new THREE.Matrix4() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Vector3() }, uSunS: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: null }, uRoom: { value: null }, uO: { value: new THREE.Vector3() }, uD: { value: new THREE.Vector3(1, 1, 1) }, uN: { value: new THREE.Vector3(13, 9, 25) }, uEye: { value: new THREE.Vector3() }, uR0: { value: new THREE.Vector3() }, uR1: { value: new THREE.Vector3() }, uRP: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3() }, uLamp: { value: 0 }, uFade: { value: 1 }, uGlass: { value: null }, uDay: { value: new THREE.Vector3() }, uNight: { value: 0 }, uBack: { value: 1 } };
+    const M = {}, S = { group, id: P.id, z0, near: null, state: 'far', triangles: 0, calls: 0, indoors: false };
+    /* stone outside: three's own material, so haze, clouds and the shade of the city are the same as everywhere */
+    const fadeOf = { far: { value: 1 }, middle: { value: 0 }, outside: { value: 0 } };
+    const skin = kind => { const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide, flatShading: kind === 'far' }), f = fadeOf[kind], plain = kind === 'far'; m.name = 'church ' + kind; m.customProgramCacheKey = () => 'church' + plain; m.onBeforeCompile = s => { Object.assign(s.uniforms, { uTo: u.uTo, uStone: u.uStone, uSunZ: u.uSunZ, uSunG: u.uSunG, uSunM: u.uSunM, uSun: u.uSun, uSunC: u.uSunC, uSunS: u.uSunS, uFade: f, uNight: u.uNight });
+      s.vertexShader = IN_V + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SET_V);
+      s.fragmentShader = `${VARY}\nuniform float uFade,uNight;\n${plain ? '' : STONE + SUN}\n` + s.fragmentShader
+        .replace('#include <map_fragment>', `{float d=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));if(uFade>=0.?d>=uFade:d<1.+uFade)discard;}
+ bool pane=cM.x>253.5&&cM.x<254.5;vec3 cT=${plain ? 'vec3(1.)' : 'stoneAt(cU,cM.x)'};diffuseColor.rgb=cC.rgb*cC.rgb*cT*(pane?.12:1.);float cAO=cC.a*cC.a*(1.45-.45*cC.a);`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=pane?.3:max(.3,cM.y/255.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cM.z/255.*.35;')
+        .replace('#include <normal_fragment_maps>', plain ? '' : `#include <normal_fragment_maps>\nif(cM.x<250.)normal=grain(normal,-vViewPosition,cT,.055);`)
+        .replace('#include <lights_fragment_begin>', plain ? '#include <lights_fragment_begin>' : THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n if(uSunS.y>1.5)directLight.color*=sunLit(sunQ(cP,normalize(cN)*(gl_FrontFacing?1.:-1.)));'))
+        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=cAO;reflectedLight.indirectSpecular*=cAO;')
+        .replace('#include <emissivemap_fragment>', 'if(pane)totalEmissiveRadiance+=cC.rgb*cC.rgb*vec3(1.,.78,.5)*uNight*1.3;'); }; return m; };
+    /* stained glass: dark from the street, glowing with the sky from within, and the other way round at night. aOut points out of the church */
+    const glassMat = () => { const m = new THREE.MeshStandardMaterial({ roughness: .25, metalness: 0, side: THREE.DoubleSide }); m.name = 'church glass'; m.onBeforeCompile = s => { Object.assign(s.uniforms, { uTo: u.uTo, uGlass: u.uGlass, uEye: u.uEye, uDay: u.uDay, uNight: u.uNight, uSun: u.uSun, uSunC: u.uSunC }); s.vertexShader = `attribute vec3 aOut;varying vec3 cO;${IN_V}\n` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ncO=aOut;${SET_V}`);
+      s.fragmentShader = `varying vec3 cO;${VARY}\nuniform sampler2D uGlass;uniform vec3 uEye,uDay,uSun,uSunC;uniform float uNight;\n` + s.fragmentShader.replace('#include <map_fragment>', 'vec4 cT=texture2D(uGlass,cU);if(cT.a<.3)discard;vec3 cV=normalize(uEye-cP);float cI=smoothstep(.02,-.02,dot(cV,cO));diffuseColor.rgb=cT.rgb*mix(.16,.05,cI);')
+        .replace('#include <emissivemap_fragment>', 'float cS=max(0.,dot(cO,uSun));totalEmissiveRadiance+=cT.rgb*(cI*(uDay*(.75+.25*clamp(cP.y/9.,0.,1.))+uSunC*cS*(.05+.5*pow(max(0.,dot(-cV,uSun)),24.)))+(1.-cI)*vec3(1.,.78,.5)*uNight);'); }; return m; };
+    const inside = back => { const m = new THREE.ShaderMaterial({ uniforms: u, defines: back ? { BACK: 1 } : {}, vertexShader: IN_V + `void main(){${SET_V}gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, fragmentShader: FRAG, side: THREE.DoubleSide }); m.name = 'church inside'; return m; };
+
+    /* the paved yard: big flagstones from the public walk to the church's feet, a hand's breadth under the first step */
+    if (P.lots) { const L = P.lots, g = new THREE.BufferGeometry(), h = z0 + .12, p = [], n = [], put = (...q) => { const o = q.length / 3; for (let i = 0; i < q.length; i += 3) p.push(q[i], q[i + 2], -q[i + 1]); }; put(...L[0], h, ...L[3], h, ...L[2], h, ...L[0], h, ...L[2], h, ...L[1], h); for (let i = 0; i < 6; i++) n.push(0, 1, 0);
+      for (let i = 0; i < 4; i++) { const a = L[i], b = L[(i + 1) % 4]; put(...a, h, ...b, h, ...b, h - 3, ...a, h, ...b, h - 3, ...a, h - 3); const l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let k = 0; k < 6; k++) n.push(-(b[1] - a[1]) / l, 0, -(b[0] - a[0]) / l); }
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); const m = new THREE.MeshStandardMaterial({ roughness: .95, side: THREE.DoubleSide }); m.name = 'church yard';
+      m.onBeforeCompile = s => { s.vertexShader = 'varying vec2 fP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfP=vec2(position.x,-position.z);'); s.fragmentShader = `varying vec2 fP;float yaH(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}float yaN(vec2 p){vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);return mix(mix(yaH(i),yaH(i+vec2(1.,0.)),f.x),mix(yaH(i+vec2(0.,1.)),yaH(i+1.),f.x),f.y);}\n` + s.fragmentShader.replace('#include <map_fragment>', `{vec2 q=mat2(${Math.cos(P.turn).toFixed(4)},${Math.sin(P.turn).toFixed(4)},${(-Math.sin(P.turn)).toFixed(4)},${Math.cos(P.turn).toFixed(4)})*fP/vec2(4.6,3.4);q.x+=.37*sin(floor(q.y)*2.4)+floor(q.y)*.5;vec2 id=floor(q),e=(.5-abs(fract(q)-.5))*vec2(4.6,3.4);float px=length(fwidth(fP)),j=min(e.x,e.y),w=max(.035,px*.6);vec3 c=mix(vec3(.150,.153,.150),vec3(.245,.235,.212),yaH(id+.5))*(.8+.25*yaN(fP*.13)+.16*(yaN(fP*3.1)-.5)*smoothstep(.6,.05,px));c*=1.-.5*(1.-smoothstep(w*.4,w,j))*min(1.,.05/w);c*=1.-.25*(1.-smoothstep(.02,.5,j))*smoothstep(1.,.1,px)*yaN(fP*.7);diffuseColor.rgb=c;}`); };
+      const yard = new THREE.Mesh(g, m); yard.name = 'church yard'; yard.matrixAutoUpdate = false; yard.matrix.copy(group.matrixWorld).invert(); yard.receiveShadow = true; group.add(yard); }
+    const far = shared.far.scene.getObjectByName(P.id); far.material = skin('far'); far.removeFromParent(); group.add(far); far.castShadow = far.receiveShadow = false; const mesh = { far };
+    const tri = m => (m.geometry.drawRange.count < 1e9 ? m.geometry.drawRange.count : m.geometry.index.count) / 3;
+
+    /* ---- everything else, fetched when one comes near; one step a frame, so nothing stutters ---- */
+    let info = null, floor = null, coming = false, sunRT = null, sunCam = null, sunScene = null, sunWas = new THREE.Vector3(), beams = null, base = null, lamps = null, vol = null, lampWas = -1, dayWas = -1; const rest = () => new Promise(r => setTimeout(r, 0));
+    const pixels = (img, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; };
+    async function fetchNear() { const G = await loader.loadAsync(shared.file(P.id + '.glb')), find = n => G.scene.getObjectByName(n), J = G.parser.json, pic = {}; info = J.scenes[0].extras; await rest();
+      for (let i = 0; i < J.textures.length; i++) pic[J.images[J.textures[i].source ?? J.textures[i].extensions.EXT_texture_webp.source].name] = await G.parser.getDependency('texture', i);
+      const n = Object.keys(pic).filter(k => k.startsWith('layer')).length, s = Q > 0 ? 512 : 256, D = new Uint8Array(s * s * 4 * n); for (let i = 0; i < n; i++) { D.set(pixels(pic['layer' + i].image, s, s), i * s * s * 4); pic['layer' + i].image.close?.(); await rest(); }
+      const A = u.uStone.value = new THREE.DataArrayTexture(D, s, s, n); A.colorSpace = THREE.SRGBColorSpace; A.wrapS = A.wrapT = THREE.RepeatWrapping; A.minFilter = THREE.LinearMipmapLinearFilter; A.magFilter = THREE.LinearFilter; A.generateMipmaps = true; A.anisotropy = Q ? 8 : 2; A.needsUpdate = true;
+      const g = pic.glass; if (!Q) { const c = document.createElement('canvas'); c.width = c.height = 1024; c.getContext('2d').drawImage(g.image, 0, 0, 1024, 1024); g.image = c; } g.colorSpace = THREE.SRGBColorSpace; g.flipY = false; g.anisotropy = 4; g.needsUpdate = true; u.uGlass.value = g; u.uRoom.value = pic.room; pic.room.colorSpace = THREE.SRGBColorSpace; pic.room.wrapS = THREE.RepeatWrapping; pic.room.needsUpdate = true;
+      { const L = find('light'), e = L.userData, [a, b, c] = e.size, N = a * b * c; base = new Float32Array(N * 6 * 3); for (let k = 0; k < 6; k++) { const q = L.geometry.attributes['_l' + k]; for (let i = 0; i < N; i++) { const o = (k * N + i) * 3; base[o] = q.getX(i) ** 2 / 65025; base[o + 1] = q.getY(i) ** 2 / 65025; base[o + 2] = q.getZ(i) ** 2 / 65025; } } if (L.geometry.attributes._l0.normalized) for (let i = 0; i < base.length; i++) base[i] *= 65025;
+        // the lamps, spread over the same box of light: distance and direction to each of them
+        lamps = new Float32Array(N * 6 * 3); const ax = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]; for (const [x, y, z, I, , col = 0xffc58a] of info.lamps) { const lc = new THREE.Color(col); for (let i = 0; i < N; i++) { const dx = x - e.origin[0] - e.step[0] * (i % a), dy = y - e.origin[1] - e.step[1] * (Math.floor(i / a) % b), dz = z - e.origin[2] - e.step[2] * Math.floor(i / a / b), d2 = dx * dx + dy * dy + dz * dz, d = Math.sqrt(d2) || 1; for (let k = 0; k < 6; k++) { const n = (dx * ax[k][0] + dy * ax[k][1] + dz * ax[k][2]) / d, f = I * (Math.max(0, n) * .85 + .12) / (d2 + 7) / 6; const o = (k * N + i) * 3; lamps[o] += lc.r * f; lamps[o + 1] += lc.g * f; lamps[o + 2] += lc.b * f; } } }
+        vol = new THREE.Data3DTexture(new Uint16Array(N * 6 * 4), a, b, c * 6); vol.format = THREE.RGBAFormat; vol.type = THREE.HalfFloatType; vol.minFilter = vol.magFilter = THREE.LinearFilter; u.uLight.value = vol; u.uO.value.fromArray(e.origin); u.uD.value.fromArray(e.step); u.uN.value.fromArray(e.size); u.uRP.value.fromArray(info.room[0]); u.uR0.value.fromArray(info.room[1]); u.uR1.value.fromArray(info.room[2]); } await rest();
+      { const w = find('walk'), q = w.geometry.attributes._h; floor = { ...w.userData, h: new Int16Array(q.count * 2) }; for (let i = 0; i < q.count; i++) { floor.h[i * 2] = q.getX(i); floor.h[i * 2 + 1] = q.getY(i); } }
+      // which way is out, for every corner of the glass: the window it belongs to says so
+      { const m = find('glass'), q = m.geometry.attributes.position, O = new Float32Array(q.count * 3); m.updateMatrix(); for (let i = 0; i < q.count; i++) { V.fromBufferAttribute(q, i).applyMatrix4(m.matrix); let b = null, bd = 1e9; for (const w of info.windows) { const d = Math.hypot(V.x - w.c[0], V.y - w.c[1], V.z - w.c[2]); const e = Math.max(0, Math.abs((V.x - w.c[0]) * w.a[0] + (V.z - w.c[2]) * w.a[2]) - w.w / 2) + Math.max(0, Math.abs(V.y - w.c[1]) - w.h / 2) + Math.abs((V.x - w.c[0]) * w.n[0] + (V.z - w.c[2]) * w.n[2]) + d * .001; if (e < bd) { bd = e; b = w; } } O.set(b.n, i * 3); } m.geometry.setAttribute('aOut', new THREE.BufferAttribute(O, 3)); }
+      for (const [k, mat] of [['middle', skin('middle')], ['glass', glassMat()], ['outside', skin('outside')], ['inside', inside()]]) { const m = mesh[k] = find(k); m.material = mat; m.removeFromParent(); m.visible = false; m.castShadow = m.receiveShadow = false; group.add(m); await rest(); }
+      mesh.outside.part = mesh.outside.userData.groups[0]; if (!phone) beams = air(); { const o = mesh.outside, g = new THREE.BufferGeometry(); for (const k in o.geometry.attributes) g.setAttribute(k, o.geometry.attributes[k]); g.setIndex(o.geometry.index); g.setDrawRange(0, o.part); g.boundingSphere = o.geometry.boundingSphere; const m = mesh.wall = new THREE.Mesh(g, inside(true)); o.updateMatrix(); m.applyMatrix4(o.matrix); m.material.polygonOffset = true; m.material.polygonOffsetFactor = m.material.polygonOffsetUnits = -1; m.renderOrder = 1; m.visible = false; group.add(m); }
+      S.near = mesh; }
+
+    /* ---- the church as the sun sees it ---- */
+    function sunMap() { const s = Q > 1 ? 2048 : 1024; if (!sunRT) { sunRT = new THREE.WebGLRenderTarget(s, s, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true }); sunRT.depthTexture = new THREE.DepthTexture(s, s, THREE.UnsignedIntType); sunRT.depthTexture.minFilter = sunRT.depthTexture.magFilter = THREE.NearestFilter; sunCam = new THREE.OrthographicCamera(); sunScene = new THREE.Scene(); sunScene.matrixAutoUpdate = false;
+        const block = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }), pass = new THREE.ShaderMaterial({ uniforms: { t: u.uGlass, s: u.uSun }, side: THREE.DoubleSide, depthWrite: false, depthTest: false, vertexShader: 'attribute vec3 aOut;uniform vec3 s;varying vec2 v;varying float z;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);z=gl_Position.z*.5+.5;if(dot(aOut,s)<.04)gl_Position=vec4(2.,2.,2.,1.);}', fragmentShader: 'uniform sampler2D t;varying vec2 v;varying float z;void main(){vec4 c=texture2D(t,v);if(c.a<.3)discard;gl_FragColor=vec4(c.rgb,z);}' });
+        for (const [k, m] of [['outside', block], ['inside', block], ['glass', pass]]) { const q = new THREE.Mesh(k === 'outside' ? S.full : mesh[k].geometry, m); mesh[k].updateMatrix(); q.matrixAutoUpdate = false; q.matrix.copy(mesh[k].matrix); q.matrixWorldNeedsUpdate = true; q.frustumCulled = false; q.renderOrder = k === 'glass' ? 2 : 1; sunScene.add(q); } S.box = new THREE.Box3(); mesh.outside.geometry.computeBoundingBox(); S.box.copy(mesh.outside.geometry.boundingBox).applyMatrix4(mesh.outside.matrix); }
+      const D = u.uSun.value, b = S.box, c = b.getCenter(new THREE.Vector3()), r = 200; sunCam.position.copy(c).addScaledVector(D, r); sunCam.up.set(0, Math.abs(D.y) > .9 ? 0 : 1, Math.abs(D.y) > .9 ? 1 : 0); sunCam.lookAt(c); sunCam.updateMatrixWorld(); const e = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0; i < 8; i++) { V.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(sunCam.matrixWorldInverse); [V.x, V.y, V.z].forEach((q, j) => { e[j] = Math.min(e[j], q); e[j + 3] = Math.max(e[j + 3], q); }); }
+      const wide = Math.max(e[3] - e[0], e[4] - e[1]) / 2 + .5, mx = (e[0] + e[3]) / 2, my = (e[1] + e[4]) / 2; Object.assign(sunCam, { left: mx - wide, right: mx + wide, bottom: my - wide, top: my + wide, near: -e[5] - 1, far: -e[2] + 1 }); sunCam.updateProjectionMatrix();
+      const was = renderer.getRenderTarget(), col = renderer.getClearColor(new THREE.Color()), al = renderer.getClearAlpha(), ac = renderer.autoClear, sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true; renderer.setClearColor(0xffffff, 1); renderer.setRenderTarget(sunRT); renderer.clear(); renderer.render(sunScene, sunCam); renderer.setRenderTarget(was); renderer.setClearColor(col, al); renderer.autoClear = ac; renderer.shadowMap.autoUpdate = sh;
+      u.uSunM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(sunCam.projectionMatrix).multiply(sunCam.matrixWorldInverse); u.uSunZ.value = sunRT.depthTexture; u.uSunG.value = sunRT.texture; u.uSunS.value.set(s, sunCam.far - sunCam.near, s / (2 * wide)); sunWas.copy(D); }
+
+    /* ---- dust in the sunbeams: thin sheets of every window's picture, pushed along the rays ---- */
+    function air() { const N = Q > 1 ? 44 : Q ? 28 : 20, P = [], T = [], X = [], O = [], I = []; for (const w of info.windows) { if (!w.uv) continue; const [ux, uy, uw, uh] = w.uv; for (let i = 0; i < N; i++) { const o = P.length / 3; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(w.c[0] + w.a[0] * a * w.w / 2, w.c[1] + b * w.h / 2, w.c[2] + w.a[2] * a * w.w / 2); T.push((i + .5) / N); X.push(ux + uw * (a + 1) / 2, uy + uh * (1 - b) / 2); O.push(...w.n); } I.push(o, o + 1, o + 2, o, o + 2, o + 3); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(T, 1)); g.setAttribute('uv', new THREE.Float32BufferAttribute(X, 2)); g.setAttribute('aOut', new THREE.Float32BufferAttribute(O, 3)); g.setIndex(I);
+      const m = new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: `attribute vec3 aOut;attribute float t;uniform vec3 uSun,uEye;varying vec2 vU;varying vec3 vP;varying float vT,vE;void main(){vU=uv;vT=t;float f=dot(aOut,uSun);vP=position-uSun*(.3+t*30.);vec3 e=vP-uEye;float l=length(e);vE=smoothstep(.1,.5,abs(dot(e/l,aOut)))*smoothstep(1.,6.,l)*f*step(.08,uSun.y);gl_Position=f>.08?projectionMatrix*modelViewMatrix*vec4(vP,1.):vec4(2.,2.,2.,1.);}`,
+        fragmentShader: `precision highp float;varying vec2 vU;varying vec3 vP;varying float vT,vE;uniform sampler2D uGlass;${SUN}
+#include <common>
+void main(){vec3 q=(uSunM*vec4(vP,1.)).xyz;float w=sunLit(q);if(w<=0.)discard;vec4 g=textureLod(uGlass,vU,1.+vT*3.5);float d=.75+.25*sin(vP.x*1.1+vP.y*1.7)*sin(vP.z*1.3-vP.y*.9);float l=dot(g.rgb,vec3(.33));gl_FragColor=vec4(mix(g.rgb,vec3(l),vT*.5)*uSunC*w*(1.-vT)*(1.-vT)*d*vE*${(3.2 / N).toFixed(4)},1.);
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+}` }); const b = new THREE.Mesh(g, m); b.name = 'church air'; b.frustumCulled = false; b.renderOrder = 5; b.visible = false; group.add(b); return b; }
+
+    /* ---- the hour ---- */
+    function hour(sun, all) { if (!sun) return; sun.getWorldPosition(V); sun.target.getWorldPosition(W); V.sub(W).normalize(); const D = u.uSun.value.copy(V).applyAxisAngle(W.set(0, 1, 0), -P.turn); const I = sun.intensity, up = Math.max(0, Math.min(1, D.y * 6 + .1)), day = Math.max(0, Math.min(1, I / 2.2)) * up; u.uSunC.value.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(I * up); if (D.y < .03) u.uSunC.value.set(0, 0, 0);
+      S.day = day; u.uDay.value.set(.80, .92, 1.08).multiplyScalar(.02 + 1.6 * day); // at night the eye of the game opens up to ten times wider: lamps and lit glass keep the look they have in the dusk
+      const lamp = (1 - .55 * day) * Math.max(.12, Math.min(1, 3.4 / (sky?.env?.exposure || 1))); u.uLamp.value = lamp * 1.6; u.uNight.value = (1 - day) * .9 * lamp; if (!S.near) return;
+      if (Math.abs(lamp / lampWas - 1) > .06 || Math.abs(day - dayWas) > .02) { lampWas = lamp; dayWas = day; const H = THREE.DataUtils.toHalfFloat, d = vol.image.data, a = .02 + 7 * day, b = .62 * lamp; let m = 0; for (let i = 0, j = 0; i < base.length; i += 3, j += 4) { for (let k = 0; k < 3; k++) { const q = base[i + k] * a * (k === 2 ? 1.04 : 1) + lamps[i + k] * b; d[j + k] = H(q); m += q; } d[j + 3] = 15360; } vol.needsUpdate = true; u.uGain.value.setScalar(1.1 * a + .25 * b); }
+      if (S.full && (all || sunWas.distanceToSquared(D) > 1.2e-5) && D.y > .03) sunMap(); }
+
+    const reach = [Q > 1 ? 900 : Q ? 520 : 230, Q > 1 ? 9000 : Q ? 5200 : 2600];
+    S.local = (x, y) => { V.set(x, 0, -y).applyMatrix4(to); return [V.x, V.z]; };
+    S.update = (dt, cam, sun) => { cam.getWorldPosition(V); u.uEye.value.copy(V).applyMatrix4(to); const e = u.uEye.value, d = Math.max(0, Math.hypot(e.x, e.z + 26) - 26) * U; if (!P.on) { group.visible = false; S.triangles = S.calls = 0; S.indoors = false; return; } group.visible = true;
+      if (!coming && d < reach[1] * 1.15) { coming = true; fetchNear().catch(q => console.warn(P.id, q)); }
+      if (mesh.inside && !S.full) S.full = (() => { const g = new THREE.BufferGeometry(), o = mesh.outside.geometry; g.setAttribute('position', o.attributes.position); g.setIndex(o.index); return g; })();
+      hour(sun, false);
+      if (!S.near) { fadeOf.far.value = 1; S.triangles = tri(far); S.calls = 1; return; }
+      // from one model to the next over a stretch of road, pixel by pixel: nothing jumps
+      const mix = (a, b) => Math.max(0, Math.min(1, (b - d) / (b - a))), nearK = mix(reach[0] * .72, reach[0]), midK = mix(reach[1] * .8, reach[1]); S.deep = floor && e.z < -1.5 && inBox(e);
+      mesh.outside.visible = nearK > 0; fadeOf.outside.value = nearK >= 1 ? 1 : nearK; mesh.middle.visible = nearK < 1 && midK > 0; fadeOf.middle.value = nearK > 0 ? nearK - 1 : midK >= 1 ? 1 : midK; far.visible = midK < 1; fadeOf.far.value = midK > 0 ? midK - 1 : 1; mesh.glass.visible = midK > 0;
+      const front = e.z > -2 && Math.abs(e.x) < e.z * 1.2 + 12; mesh.inside.visible = S.deep || d < 330 && front; if (beams) beams.visible = S.deep && u.uSunC.value.y > .01; mesh.wall.visible = mesh.inside.visible; u.uBack.value = S.deep ? 0 : info.walls[0][2] - .35; if (S.deep) mesh.outside.visible = mesh.middle.visible = false;
+      S.triangles = S.calls = 0; for (const k in mesh) if (mesh[k].visible) { S.triangles += tri(mesh[k]); S.calls++; } if (beams?.visible) S.calls++;
+      // deep inside, looking away from the open doors, nothing of the city can be seen
+      cam.getWorldDirection(W).transformDirection(to); const D = info.door; let see = false; for (const x of [-1, 1]) for (const y of [D.bottom, D.top]) { V.set(D.x + x * D.halfWidth, y, D.z).sub(e).normalize(); if (V.dot(W) > .45) see = true; } S.indoors = S.deep && e.z < -7 && !see; };
+    const inBox = e => { for (const [x, z, hx, hz, h] of info.walls) if (Math.abs(e.x - x) < hx - .3 && Math.abs(e.z - z) < hz - .3 && e.y < h + 12) return true; return false; };
+
+    /* ---- walking: two heights for every .24 m of floor; 0 = open ground outside, 32767 = wall, pillar, pew ---- */
+    const cell = (x, z) => { if (!floor) return -1; const i = Math.round((x - floor.origin[0]) / floor.step), j = Math.round((z - floor.origin[1]) / floor.step); return i < 0 || j < 0 || i >= floor.size[0] || j >= floor.size[1] ? -1 : (j * floor.size[0] + i) * 2; };
+    const onLot = (x, y) => { let k = false; const L = P.lots; for (let i = 0, j = 3; i < 4; j = i++) if (L[i][1] > y !== L[j][1] > y && x < (L[j][0] - L[i][0]) * (y - L[i][1]) / (L[j][1] - L[i][1]) + L[i][0]) k = !k; return k; };
+    S.covers = (x, y) => { if (!P.on || Math.abs(x - P.x) > 280 || Math.abs(y - P.y) > 280) return false; if (P.lots && onLot(x, y)) return true; const [a, b] = S.local(x, y); return a > P.box[0] && a < P.box[1] && b > P.box[2] && b < P.box[3]; };
+    /** height of the floor under an eye at z (or the main floor) */
+    S.top = (x, y, z = 1e9) => { if (!P.on || Math.abs(x - P.x) > 300 || Math.abs(y - P.y) > 300) return -Infinity; const [a, b] = S.local(x, y), c = cell(a, b), yard = P.lots && onLot(x, y) && z > z0 + 3.4 ? z0 + .12 : -Infinity; if (c < 0) return yard; let t = -Infinity; for (const k of [0, 1]) { const h = floor.h[c + k], f = z0 + h * .01 * U; if (h <= 5 || h > 32000) continue; if (z > 1e8) return f; if (f < z - 3.4) t = Math.max(t, f); } return t > -1e9 ? t : yard; };
+    S.solid = (x, y, z = 1e9) => { if (!P.on || Math.abs(x - P.x) > 300 || Math.abs(y - P.y) > 300) return false; const [a, b] = S.local(x, y), c = cell(a, b); if (c < 0) return false; const h0 = floor.h[c], h1 = floor.h[c + 1]; if (Math.abs(h0) <= 5) { return false; } if (z > 1e8) return h0 > 32000 && h1 > 32000; const foot = (z - 5.5 - z0) / U * 100; for (const h of [h0, h1]) if (h < 32000 && h - foot < 48 && foot - h < 150) return false; return foot < 2600; };
+    return S; }
+
+  async function mount(ctx) { const { THREE, scene, land, quality = 1, phone = false, year = 1928 } = ctx, [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')]), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), file = f => modelFile('churches/' + f);
+    const shared = { file, far: await loader.loadAsync(file('far.glb')) }, group = new THREE.Group(), list = PLACES.map(P => { P.on = !P.later && year >= P.from; const c = make({ ...ctx, quality, phone, loader, shared }, P); group.add(c.group); return c; }), stats = { triangles: 0, calls: 0, mb: 0 }; group.name = 'churches'; for (const k of ['wear', 'pasture']) { const was = land[k]; if (was) land[k] = (x, y, c) => { for (const q of list) if (q.covers(x, y)) return k === 'wear' ? 1 : 0; return was(x, y, c); }; }   // nothing grows up through the floor
+    let sun = null, seek = 0, wide = 0; const indoors = () => list.some(c => c.indoors);
+    return { group, stats, list, lots: PLACES.filter(P => P.lots && P.on).map((P, i) => ({ outline: P.lots, ground: list[PLACES.indexOf(P)].z0 + .7 })), get indoors() { return indoors(); },
+      setYear(y) { for (const P of PLACES) P.on = !P.later && y >= P.from; },
+      update(dt, cam) { seek -= dt; if (!sun || seek <= 0) { sun = null; seek = 2; scene.traverse(o => { if (o.isDirectionalLight && (!sun || o.intensity > sun.intensity)) sun = o; }); } stats.triangles = stats.calls = 0; for (const c of list) { c.update(dt, cam, sun); stats.triangles += c.triangles; stats.calls += c.calls; }
+        if (indoors()) { if (!wide) wide = cam.far; cam.far = 420; cam.updateProjectionMatrix(); } else if (wide) { cam.far = wide; wide = 0; cam.updateProjectionMatrix(); } },
+      top(x, y, z) { let t = -Infinity; for (const c of list) t = Math.max(t, c.top(x, y, z)); return t; }, solid(x, y, z) { return list.some(c => c.solid(x, y, z)); } }; }
+  return { __proto__: null, PLACES, mount };
+})();
+
+export { churches, lasalleChurch, waterTowerJoined };

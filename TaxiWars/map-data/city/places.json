@@ -108,5 +108,15 @@
   "pitch": -16,
   "year": 1928,
   "light": "morning"
+ },
+ {
+  "name": "1928: drive into the corn",
+  "x": -32860,
+  "y": 13432,
+  "z": 6,
+  "yaw": 10.5,
+  "pitch": 0,
+  "year": 1928,
+  "light": "morning"
  }
 ]

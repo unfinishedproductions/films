@@ -1,0 +1,411 @@
+{
+ "why": "Channels cut through the sandbar at the river mouth. The bar that Point du Sable saw whole is opened twice: first by the soldiers' spades, then by the river itself; the harbor of 1834 ends it. The side branches of the town are here as well.",
+ "hills": [
+  {
+   "id": "soldiers-cut",
+   "kind": "cut",
+   "from": 1828.4,
+   "to": 1834,
+   "line": [
+    [
+     770,
+     507
+    ],
+    [
+     860,
+     500
+    ],
+    [
+     1010,
+     494
+    ],
+    [
+     1120,
+     490
+    ]
+   ],
+   "slope": 0.55,
+   "heap": 3.4,
+   "over": [
+    [
+     1828,
+     26,
+     2.6
+    ],
+    [
+     1829,
+     30,
+     3.0
+    ],
+    [
+     1831,
+     38,
+     3.2
+    ],
+    [
+     1834,
+     46,
+     3.4
+    ]
+   ],
+   "guess": "width, depth and month; the exact line",
+   "why": "The garrison dug a narrow way straight to the lake at the river's elbow, just wide enough for small boats. The lake filled it with sand again and again; the picture map of 1833 shows it open.",
+   "source": [
+    "Encyclopedia of Chicago, Chicago River",
+    "WTTW, The History of the Chicago River",
+    "picture map 'Chicago, Incorporated as a Town August 5 1833'"
+   ]
+  },
+  {
+   "id": "outlet-1830",
+   "kind": "cut",
+   "from": 1829.3,
+   "to": 1839,
+   "line": [
+    [
+     440,
+     -405
+    ],
+    [
+     540,
+     -480
+    ],
+    [
+     670,
+     -548
+    ],
+    [
+     860,
+     -572
+    ],
+    [
+     960,
+     -580
+    ]
+   ],
+   "slope": 0.1,
+   "heap": 0,
+   "over": [
+    [
+     1829,
+     95,
+     4
+    ],
+    [
+     1833,
+     150,
+     5
+    ],
+    [
+     1835,
+     130,
+     3.5
+    ],
+    [
+     1839,
+     60,
+     1.6
+    ]
+   ],
+   "guess": "how and when it broke open, width and depth, the year it closed",
+   "why": "The river's outlet in the survey of February 1830, a good way north of the old mouth: what is left of the bar south of it lies as an island. When the harbor takes the river's water it slowly fills with sand.",
+   "source": [
+    "Harrison and Howard, survey of February 1830",
+    "picture map 'Chicago, Incorporated as a Town August 5 1833'"
+   ]
+  },
+  {
+   "id": "state-street-slough",
+   "kind": "cut",
+   "to": 1843.0,
+   "line": [
+    [
+     -606,
+     345,
+     104
+    ],
+    [
+     -616,
+     235,
+     82
+    ],
+    [
+     -622,
+     120,
+     66
+    ],
+    [
+     -626,
+     -60,
+     58
+    ],
+    [
+     -672,
+     -240,
+     52
+    ],
+    [
+     -790,
+     -312,
+     48
+    ],
+    [
+     -850,
+     -375,
+     46
+    ],
+    [
+     -985,
+     -480,
+     42
+    ],
+    [
+     -1085,
+     -530,
+     38
+    ],
+    [
+     -1250,
+     -625,
+     32
+    ],
+    [
+     -1340,
+     -690,
+     26
+    ],
+    [
+     -1375,
+     -745,
+     22
+    ],
+    [
+     -1400,
+     -860,
+     14
+    ],
+    [
+     -1410,
+     -1000,
+     6
+    ]
+   ],
+   "slope": 0.32,
+   "heap": 0,
+   "end": 0.5,
+   "over": [
+    [
+     1700,
+     1,
+     4.2
+    ],
+    [
+     1834,
+     1,
+     4.2
+    ],
+    [
+     1840,
+     0.8,
+     2.94
+    ],
+    [
+     1843,
+     0.55,
+     1.47
+    ]
+   ],
+   "why": "leaves the river just east of State Street, crosses Lake, Dearborn and Randolph Streets, ends in wet ground near Clark and Washington",
+   "source": [
+    "picture map of 1833; Cleaver and Andreas tell of the slough"
+   ],
+   "guess": "width, depth and the year it was filled up"
+  },
+  {
+   "id": "state-street-spur",
+   "kind": "cut",
+   "to": 1838.5,
+   "line": [
+    [
+     -645,
+     -165,
+     24
+    ],
+    [
+     -540,
+     -186,
+     17
+    ],
+    [
+     -400,
+     -190,
+     11
+    ],
+    [
+     -240,
+     -200,
+     4
+    ]
+   ],
+   "slope": 0.32,
+   "heap": 0,
+   "end": 0.3,
+   "over": [
+    [
+     1700,
+     1,
+     1.8
+    ],
+    [
+     1836,
+     1,
+     1.8
+    ],
+    [
+     1838.5,
+     0.5,
+     0.72
+    ]
+   ],
+   "why": "short wet arm going east from the bend, just north of Lake Street",
+   "source": [
+    "picture map of 1833"
+   ],
+   "guess": "width, depth, end year"
+  },
+  {
+   "id": "lasalle-slough",
+   "kind": "cut",
+   "to": 1840.0,
+   "line": [
+    [
+     -1694,
+     350,
+     86
+    ],
+    [
+     -1692,
+     230,
+     66
+    ],
+    [
+     -1692,
+     100,
+     54
+    ],
+    [
+     -1689,
+     -80,
+     42
+    ],
+    [
+     -1686,
+     -265,
+     33
+    ],
+    [
+     -1698,
+     -450,
+     22
+    ],
+    [
+     -1708,
+     -680,
+     6
+    ]
+   ],
+   "slope": 0.32,
+   "heap": 0,
+   "end": 0.4,
+   "over": [
+    [
+     1700,
+     1,
+     3.2
+    ],
+    [
+     1834,
+     1,
+     3.2
+    ],
+    [
+     1840,
+     0.6,
+     1.28
+    ]
+   ],
+   "why": "straight in from the river between LaSalle and Clark, over South Water and Lake Streets, stops before Randolph",
+   "source": [
+    "picture map of 1833"
+   ],
+   "guess": "width, depth, end year"
+  },
+  {
+   "id": "north-spur",
+   "kind": "cut",
+   "to": 1857.0,
+   "line": [
+    [
+     -2545,
+     470,
+     150
+    ],
+    [
+     -2580,
+     640,
+     112
+    ],
+    [
+     -2612,
+     850,
+     84
+    ],
+    [
+     -2625,
+     1150,
+     62
+    ],
+    [
+     -2580,
+     1460,
+     46
+    ],
+    [
+     -2550,
+     1770,
+     28
+    ],
+    [
+     -2540,
+     2300,
+     10
+    ]
+   ],
+   "slope": 0.32,
+   "heap": 0,
+   "end": 0.5,
+   "over": [
+    [
+     1700,
+     1,
+     5
+    ],
+    [
+     1850,
+     0.9,
+     4.0
+    ],
+    [
+     1857,
+     0.6,
+     2.0
+    ]
+   ],
+   "why": "narrow arm that runs north from the main river just east of the forks, woods on both sides",
+   "source": [
+    "picture map of 1833"
+   ],
+   "guess": "how far north it goes past y 1770, depth, end year"
+  }
+ ]
+}

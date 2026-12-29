@@ -29,6 +29,9 @@ async function createNet({ base = mapFile('traffic/'), waiting = false, read = n
     const z = D.z[i]; if (z) for (let j = 0; j < z.length; j++) Z[S[i] + j] = z[j] / 10;
   }
   const half = Float32Array.from(D.w, v => v / 2), wait = new Uint8Array(M), rec = new Uint8Array(M); for (const i in D.wait) wait[i] = D.wait[i]; for (const i of D.rec) rec[i] = 1;
+  // Market streets of 1928 (market-streets.js): wagons stand at both kerbs, so nobody parks, delivers or drives there: [free half width, lanes each way, from x, to x]; 0 lanes = the whole street is given over to the stalls
+  const MARKET = { 'Randolph Street': [13.5, 1, -6930, -5092], 'Fulton Market': [10.5, 1, -6005, -5119] }, free = {}, closed = [34431, /* did not cross the canals in 1928 (canal-bridges.js) */ 4698, 36160, 15746, 12070, 32683, 7278, 7538, 6435];
+  for (let i = 0; i < M; i++) { const m = MARKET[D.names[D.n[i]]]; if (m && min(nx[A[i]], nx[B[i]]) >= m[2] - 2 && max(nx[A[i]], nx[B[i]]) <= m[3] + 2) { free[i] = m[0]; D.lanes[i] = m[1]; D.park[i] = 0; } }
   const live = i => waiting || !wait[i];
   const at = new Int32Array(NN + 1); for (let i = 0; i < M; i++) if (live(i)) { at[A[i] + 1]++; at[B[i] + 1]++; } for (let i = 0; i < NN; i++) at[i + 1] += at[i];
   // arcs leaving a node. An arc is an edge with a direction: 2 * edge from a to b, 2 * edge + 1 from b to a
@@ -44,7 +47,7 @@ async function createNet({ base = mapFile('traffic/'), waiting = false, read = n
   const banned = new Set(D.ban || []), allowed = (from, to) => (from ^ 1) !== to && abs(bend(from, to)) < MAX_TURN && !banned.has(from * 131072 + to);
 
   /** distance of lane k from the center line; lane 0 is the innermost. Kerb parking keeps 7.5 ft */
-  const lanes = i => D.lanes[i], offset = (i, k) => { if (D.off[i]) return D.off[i]; const u = half[i] - (D.park[i] ? 7.5 : 0); return (k + .5) * u / D.lanes[i]; };
+  const lanes = i => D.lanes[i], offset = (i, k) => { if (D.off[i]) return D.off[i]; const u = free[i] || half[i] - (D.park[i] ? 7.5 : 0); return (k + .5) * u / D.lanes[i]; };
 
   // --- where the lanes stop short of a crossing, so that every turn has room for its curve
   const trims = new Float32Array(2 * M), done = new Uint8Array(NN);     // trims[arc] = at the arc's first node
@@ -160,7 +163,7 @@ async function createNet({ base = mapFile('traffic/'), waiting = false, read = n
   const edges = (x, y, r) => { const o = new Set(); for (let i = floor((x - r) / G); i <= floor((x + r) / G); i++) for (let j = floor((y - r) / G); j <= floor((y + r) / G); j++) for (const e of grid.get(i * 4096 + j) || []) o.add(e); return [...o]; };
 
   const edge = i => ({ id: i, a: A[i], b: B[i], name: D.names[D.n[i]], half: half[i], length: L[i], kind: D.classes[D.cls[i]], busy: D.busy[i] / 100, horse: D.horse[i] / 100, tracks: D.tracks[i], trackOffset: 5.2, lanes: D.lanes[i], parking: !!D.park[i], mph: D.mph[i], trucks: !!D.trucks[i], surface: D.surfaces[D.sur[i]], recorded: !!rec[i], opened: D.yo?.[i] ? 1800 + D.yo[i] : 0, paved: D.yp?.[i] ? 1800 + D.yp[i] : 0, surfaceIn: y => !D.yo?.[i] ? D.surfaces[D.sur[i]] : y < 1800 + D.yo[i] ? null : y < 1800 + D.yp[i] ? 'dirt' : y < 1800 + D.yn[i] ? OLD[D.so[i]] || D.surfaces[D.sur[i]] : D.surfaces[D.sur[i]], waiting: wait[i], raised: !!D.z[i], points: P.subarray(2 * S[i], 2 * S[i + 1]) });
-  return { count: M, nodes: { count: NN, x: nx, y: ny }, kinds: D.kinds, edge, edges, nearest: near1, spot, lane, offset, turn, turns, control, allowed, head, tail, leaving: n => outs.subarray(at[n], at[n + 1]), trims: a => (room(tail(a)), trims[a]), update, near, places, squares: D.squares, load: k => load(k)?.ready, leave, arrive, search, route };
+  return { market: i => free[i] > 0, closed, count: M, nodes: { count: NN, x: nx, y: ny }, kinds: D.kinds, edge, edges, nearest: near1, spot, lane, offset, turn, turns, control, allowed, head, tail, leaving: n => outs.subarray(at[n], at[n + 1]), trims: a => (room(tail(a)), trims[a]), update, near, places, squares: D.squares, load: k => load(k)?.ready, leave, arrive, search, route };
 }
 
 const net = {
@@ -250,9 +253,9 @@ const LEVELS = 4, PICTURE = 4;
 // how tall 1.9 m has to be on the screen (pixels) for each mesh, how many of the two best, and the share of the page's budget
 const PLANS = {
   phone: { near: [1e9, 230, 95, 30], most: [0, 2, 5], tris: 17000, calls: 13, small: true, steps: 10, shadows: false },
-  fast: { near: [330, 130, 62, 26], most: [2, 5, 12], tris: 52000, calls: 40, small: true, steps: 12, shadows: false },
-  good: { near: [170, 70, 40, 23], most: [8, 14, 40], tris: 170000, calls: 80, small: false, steps: 16, shadows: true },
-  best: { near: [130, 55, 32, 22], most: [16, 30, 80], tris: 320000, calls: 110, small: false, steps: 16, shadows: true },
+  fast: { near: [260, 100, 46, 20], most: [2, 7, 22], tris: 130000, calls: 60, small: true, steps: 12, shadows: false },
+  good: { near: [120, 52, 28, 14], most: [14, 26, 70], tris: 420000, calls: 130, small: false, steps: 16, shadows: true },
+  best: { near: [90, 40, 22, 11], most: [30, 50, 130], tris: 800000, calls: 180, small: false, steps: 16, shadows: true },
 };
 class Fleet {
   constructor({ sky, plan, first = 0 }) { this.first = first; this.plan = plan; this.group = new THREE.Group(); this.group.scale.setScalar(FT); this.types = {}; this.bytes = 0; this.packs = {}; this.at = new THREE.Vector3(1e9, 0, 0); this.queue = []; this.busy = 0; this.dead = false;
@@ -265,7 +268,7 @@ class Fleet {
   async lettering() { const b = await (await fetch(textureFile('cars/letters.png'))).blob(), t = new THREE.Texture(await createImageBitmap(b)); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 2; t.needsUpdate = true; this.letters = t; this.bytes += 1024 * 1024 * 4 * 1.33; }
   /** ask for one detail level; it comes in a later frame */
   want(T, L) { if (T.asked[L]) return; T.asked[L] = 1; this.queue.push([T, L]); }
-  async work() { if (this.busy || !this.queue.length || this.dead) return; this.busy = 1; const [T, L] = this.queue.shift(); try { const d = T.info.levels[L], b = await this.pack(`cars${L < 2 ? '-near' : ''}/${T.info.name}.mesh`), buf = await inflate(b.slice(d.at[0], d.at[0] + d.at[1])); if (!this.dead) this.make(T, L, buf); } catch (e) { console.warn('traffic:', e); setTimeout(() => { T.asked[L] = 0; }, 8000); } this.busy = 0; }
+  async work() { if (this.busy > 3 || !this.queue.length || this.dead) return; this.busy++; const [T, L] = this.queue.shift(); try { const d = T.info.levels[L], b = await this.pack(`cars${L < 2 ? '-near' : ''}/${T.info.name}.mesh`), buf = await inflate(b.slice(d.at[0], d.at[0] + d.at[1])); if (!this.dead) this.make(T, L, buf); } catch (e) { console.warn('traffic:', e); setTimeout(() => { T.asked[L] = 0; }, 8000); } this.busy--; }
   make(T, L, buf) { const t = T.info, d = t.levels[L], U = { ...this.U, uQ: { value: t.q * 32767 }, uFore: { value: new THREE.Vector3(...(t.fore || [0, 0, 0])) }, uPiv: { value: Array.from({ length: 8 }, (_, i) => new THREE.Vector4(...(t.pivots[i] || [0, 0, 0, 0]))) } }, inst = { cap: 0, n: 0 }, parts = []; let off = 0; const take = (A, n) => { const a = new A(buf, off, n); off += n * A.BYTES_PER_ELEMENT; this.bytes += n * A.BYTES_PER_ELEMENT; return a; };
     const add = (g, mat, order) => { const m = new THREE.InstancedMesh(g, mat, 1); m.frustumCulled = false; m.renderOrder = order; m.matrixAutoUpdate = false; m.visible = false; m.castShadow = this.plan.shadows && order === 0 && L < 3; m.receiveShadow = this.plan.shadows && order < 2; if (m.castShadow) m.customDepthMaterial = this.shade(U); parts.push(m); this.group.add(m); };
     const body = n => { const g = new THREE.BufferGeometry(), p = new THREE.InterleavedBuffer(take(Int16Array, n * 4), 4), N = new THREE.InterleavedBuffer(take(Int8Array, n * 4), 4); g.setAttribute('position', new THREE.InterleavedBufferAttribute(p, 3, 0, true)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(N, 3, 0, true)); g.setAttribute('aAo', new THREE.InterleavedBufferAttribute(N, 1, 3, true)); g.vat = p; return g; }, later = [];
@@ -295,10 +298,10 @@ class Fleet {
     this.F.setFromProjectionMatrix(this.M.multiplyMatrices(camera.projectionMatrix, this.I.copy(camera.matrixWorld).invert())); const pxm = vh / (2 * Math.tan(camera.fov * Math.PI / 360)) * 1.9 * FT, see = this.see; see.length = 0; st.triangles = st.calls = 0; st.levels.fill(0);
     for (const n in this.types) { const Y = this.types[n]; for (let L = 0; L < 4; L++) if (Y.lods[L]) Y.lods[L].inst.n = 0; } this.pics.inst.n = 0;
     for (const v of list) { const T = this.types[v.type], c = this.S.center.set(v.x + Math.sin(v.yaw) * T.mid * FT, v.z + T.h * FT / 2, -v.y - Math.cos(v.yaw) * T.mid * FT); this.S.radius = T.rad * FT; v.dist = Math.max(.3, c.distanceTo(cp) - this.S.radius * .5); if (!this.F.intersectsSphere(this.S)) { v.lod = -1; v.t = 1; continue; } v.px = pxm / v.dist; see.push(v); }
-    see.sort((a, b) => a.dist - b.dist); let tris = see.length * 4, calls = 2; const used = new Set(), n = [0, 0, 0, 0];
-    for (const v of see) { const T = this.types[v.type]; let L = PICTURE; for (let i = this.first; i < 4; i++) if (v.px > P.near[i] * (v.lod >= 0 && v.lod <= i ? .86 : 1)) { L = i; break; }
+    see.sort((a, b) => (b.driven || 0) - (a.driven || 0) || a.dist - b.dist); let tris = see.length * 4, calls = 2; const used = new Set(), n = [0, 0, 0, 0];
+    for (const v of see) { const T = this.types[v.type]; let L = PICTURE; if (v.driven) L = 0; else for (let i = this.first; i < 4; i++) if (v.px > P.near[i] * (v.lod >= 0 && v.lod <= i ? .86 : 1)) { L = i; break; }
       // what the page can afford, nearest first
-      for (; L < PICTURE; L++) { const d = T.info.levels[L], k = v.type + L, parts = (d.solid ? 1 : 0) + (d.glass ? 1 : 0) + (d.decal ? 1 : 0), stay = v.lod === L ? 1.12 : 1; if (L < 3 && n[L] >= P.most[L] + (stay > 1 ? 1 : 0) || tris + d.tris > P.tris * stay || !used.has(k) && calls + parts > P.calls * stay) continue; if (!T.lods[L]) { this.want(T, L); let q = L + 1; while (q < PICTURE && !T.lods[q]) q++; if (q > L) { if (q < PICTURE) L = q - 1; else { L = PICTURE; break; } continue; } } tris += d.tris; n[L]++; if (!used.has(k)) { used.add(k); calls += parts; } break; }
+      for (; L < PICTURE; L++) { const d = T.info.levels[L], k = v.type + L, parts = (d.solid ? 1 : 0) + (d.glass ? 1 : 0) + (d.decal ? 1 : 0), stay = v.lod === L ? 1.12 : 1; if (!v.driven && (L < 3 && n[L] >= P.most[L] + (stay > 1 ? 1 : 0) || tris + d.tris > P.tris * stay || !used.has(k) && calls + parts > P.calls * stay)) continue; if (!T.lods[L]) { this.want(T, L); let q = L + 1; while (q < PICTURE && !T.lods[q]) q++; if (q > L) { if (q < PICTURE) L = q - 1; else { L = PICTURE; break; } continue; } } tris += d.tris; n[L]++; if (!used.has(k)) { used.add(k); calls += parts; } break; }
       if (v.lod !== L) { if (v.lod >= 0 && v.t >= 1) { v.old = v.lod; v.t = 0; } else if (v.lod < 0) { v.t = 1; v.old = -1; } v.lod = L; } if (v.t < 1) { v.t += dt / .3; if (v.t >= 1) v.old = -1; }
       this.E.set(v.pitch || 0, Math.PI - v.yaw, v.roll || 0, 'YXZ'); this.Q.setFromEuler(this.E); this.I.compose(this.V.set((v.x - A.x) / FT, (v.z - A.y) / FT, (-v.y - A.z) / FT), this.Q, this.one); const f = v.fade ?? 1;
       if (v.old >= 0 && v.t < 1 && T.lods[v.old]) { this.put(T, v.old, v, -Math.max(.001, v.t)); this.put(T, L, v, Math.max(.001, v.t)); } else this.put(T, L, v, f); st.levels[L]++; }
@@ -407,7 +410,11 @@ class Trips {
     // all are out, but gathered in the wrong streets: one that nobody sees goes home early
     if (room <= 0 && this.list.length) { const c = this.list[Math.floor(this.rnd() * this.list.length)], e = c.path[c.k].e; if (e && c.state !== 'stay' && !see(c.x, c.y)) { const w = W.find(w => w.e === e && w.d === c.path[c.k].d); if (!w || count(w)[0] > w.aim * 1.6 + 1) this.drop(c); } } return made; }
   /** the light is green for this way. The greater street gets the longer half; late: seconds more for one who waits to turn left */
-  green(T, late = 0) { const n = T.node; if (n.control !== 'lights') return true; if (n.half === undefined) { let a = 0, b = 0; for (const l of n.arcs) { const e = this.roads.edge(l >> 1), p = this.roads.net.spot(e.i, 0), q = this.roads.net.spot(e.i, e.len); if (Math.abs(q[1] - p[1]) > Math.abs(q[0] - p[0])) a = Math.max(a, e.rank); else b = Math.max(b, e.rank); } n.half = a > b ? 29 : a < b ? 17 : 23; } const p = (this.t + ((n.x * .013 + n.y * .021) % 1 + 1) % 1 * 50) % 50; return T.ns ? p < n.half - 2 + late || p > 50 - .01 : p > n.half + 2 && p < 46 + late; }
+  green(T, late = 0) { const n = T.node; if (n.control !== 'lights') return true; const h = this.half(n), p = this.turn(n); return T.ns ? p < h - 2 + late || p > 50 - .01 : p > h + 2 && p < 46 + late; }
+  /** what the signal at a crossing shows, for js/night.js: [north and south, east and west], 0 red, 1 amber, 2 green */
+  signal(k) { const n = this.roads.node(k), h = this.half(n), p = this.turn(n); return [p < h - 2 || p > 50 - .01 ? 2 : p < h + 1 ? 1 : 0, p > h + 2 && p < 46 ? 2 : p >= 46 && p < 49 ? 1 : 0]; }
+  turn(n) { return (this.t + ((n.x * .013 + n.y * .021) % 1 + 1) % 1 * 50) % 50; }
+  half(n) { if (n.half === undefined) { let a = 0, b = 0; for (const l of n.arcs) { const e = this.roads.edge(l >> 1), p = this.roads.net.spot(e.i, 0), q = this.roads.net.spot(e.i, e.len); if (Math.abs(q[1] - p[1]) > Math.abs(q[0] - p[0])) a = Math.max(a, e.rank); else b = Math.max(b, e.rank); } n.half = a > b ? 29 : a < b ? 17 : 23; } return n.half; }
   /** may it drive into the crossing now? */
   ask(c, T, dist) { const n = T.node; if (c.node === n && c.has === T) return true; for (const q of T.from.cars) if (q !== c && q.s > c.s && !q.has && !(q.lat > 5 && q.state === 'stay')) { rm(n.wait, c); return false; } const major = T.from.e.rank, lights = n.control === 'lights'; let top = n.top; if (top === undefined) { top = 0; for (const e of this.roads.around(n)) top = Math.max(top, e.rank); n.top = top; } const minor = !lights && n.arcs.length > 2 && (n.control === 'stop' ? major < top : major < top); let tail = 1e9; for (const o of T.to.cars) if (!(o.lat > 5 && o.state === 'stay')) tail = Math.min(tail, o.s - o.T.back); for (const o of n.occ) if (o.has.to === T.to && o !== c) tail -= o.T.front + o.T.back + 8; const long = c.T.front + c.T.back;
     // a stretch between two crossings that is shorter than the car: go in only if the next crossing is free too, and out of it first of all
@@ -468,19 +475,38 @@ function mix(e, still, loop) { const h = e.horse, key = `${e.cls}${still ? 's' :
     if (e.trucks) M.push(...more([['aa_lorry', 6], ['a_pickup', 4], ['a_van', 4], ['mack_van', 2.2], ['mack_coal', 2.6]], works ? 3.6 : e.cls === 'homes' ? .5 : 1)); let s = 0; for (const m of M) s += m[1]; if (h > .02) M.push(['milk_wagon', s * h / (1 - Math.min(.8, h))]); return M; })(); }
 
 async function mount({ THREE, renderer, land, sky, quality = 0, phone = false, year = 1928, top = null, net: net$1 = null, light = false, first = 0 }) {
-  phone ||= light; let on = true; const plan = PLANS[phone ? 'phone' : ['fast', 'good', 'best'][quality]] || PLANS.fast, amount = phone ? { max: 230, still: 80, r: 1700 } : quality ? { max: 720, still: 300, r: 2900 } : { max: 600, still: 190, r: 2400 };
+  phone ||= light; let on = true; const plan = PLANS[phone ? 'phone' : ['fast', 'good', 'best'][quality]] || PLANS.fast, amount = phone ? { max: 230, still: 80, r: 1700 } : quality ? { max: 720, still: 300, r: 2900 } : { max: 320, still: 120, r: 2000 };
   const fleet = new Fleet({ sky, plan, first }), group = fleet.group, stats = fleet.stats; group.name = 'traffic'; let roads = null, trips = null, dead = false, shown = year >= span[0] && year < span[1], ready = false;
   let seed = 1928; const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   /* ---- the street net, and the places on it: one file, a square at a time ---- */
   const rest = () => new Promise(r => setTimeout(r, 0));
-  const start = (async () => { const open = fleet.open(); if (!net$1) { const { createNet } = net; net$1 = await createNet(); } await rest(); roads = new Roads(net$1); while (!roads.settle(4)) await rest(); await open; if (dead) return;
+  const start = (async () => { const open = fleet.open(); if (!net$1) { const { createNet } = net; net$1 = await createNet(); } await rest(); roads = new Roads(net$1); while (!roads.settle(4)) await rest(); for (const i of net$1.closed || []) roads.good[2 * i] = roads.good[2 * i + 1] = 0; await open; if (dead) return;
     const types = {}; for (const n in USE) { const t = fleet.types[n]?.info; if (!t) continue; const back = Math.min(...t.pivots.slice(0, 6).map(p => p[2])); types[n] = { ...USE[n], front: t.box[1][2] * FT, back: -t.box[0][2] * FT, wide: t.box[1][0] * FT, base: -back * FT, wheel: t.pivots[0][1], horse: t.kind === 'horse' }; }
     trips = new Trips(roads, { types, mix: (e, still) => mix(e, still, e.mx > -3300 && e.mx < 1200 && e.my > -5200 && e.my < 1500 ? 1 : 0), make: dress, free() {}, rnd, max: amount.max, still: amount.still, radius: amount.r });
     // The Loop's rule against parking by day, 7 to 6: Wacker Drive, Michigan, Harrison and Market Street, where a car might stop for three minutes and a truck for thirty (city code as amended in March 1929, City of Chicago v. McKinley; that it held in 1928 already is a guess)
-    trips.noPark = e => { const h = sky?.date?.hour ?? 14; return h > 7 && h < 18 && e.mx > -3050 && e.mx < 400 && e.my > -4450 && e.my < 350; }; ready = true; })().catch(e => console.warn('traffic:', e));
+    trips.noPark = e => { const h = sky?.date?.hour ?? 14; return h > 7 && h < 18 && e.mx > -3050 && e.mx < 400 && e.my > -4450 && e.my < 350; }; ready = true; for (const [o, ...a] of waiting.splice(0)) Object.assign(o, stand(...a, true)), own[own.length - 1] = o; })().catch(e => console.warn('traffic:', e));
   /* ---- one vehicle's picture ---- */
   const dress = c => { const T = fleet.types[c.name], v = c.v = { type: c.name, x: c.x, y: c.y, z: 0, yaw: c.yaw, pitch: 0, roll: 0, spin: rnd() * 9, steer: 0, gait: 0, paint: Math.floor(rnd() * T.cols.length), lod: -1, old: -1, t: 1, fade: born ? 0 : 1, still: c.state === 'stay' }; c.px = c.x; c.py = c.y; c.pyaw = c.yaw; c.pspin = 0; c.zf = c.zr = NaN; c.when = 0; c.lean = c.nod = 0; };
   let born = false;
+  /* ---- out of the traffic: what the player took, and what other parts of the city park at a kerb. The same models, drawn together with the rest ---- */
+  const own = [], close = [], waiting = [];
+  const stand = (type, x, y, z, yaw, paint, parked) => { const T = trips.types[type], mid = (T.front - T.back) / 2, o = { name: type, T, u: 0, state: 'stay', parked, driven: false }; o.v = { type, x: x + Math.sin(yaw) * mid * -1, y: y + Math.cos(yaw) * mid * -1, z, yaw, pitch: 0, roll: 0, spin: rnd() * 9, steer: 0, gait: 0, paint: paint ?? Math.floor(rnd() * 9), lod: -1, old: -1, t: 1, fade: 1, still: true }; own.push(o); return o; };
+  /** how far a point is from a vehicle's body, feet; along and across in its own directions */
+  const reach = (c, x, y) => { const v = c.v, T = c.T, dx = x - v.x, dy = y - v.y, s = Math.sin(v.yaw), o = Math.cos(v.yaw), f = dx * s + dy * o, q = dx * o - dy * s, a = Math.max(f - T.front, -T.back - f, 0), b = Math.max(Math.abs(q) - T.wide, 0); return Math.hypot(a, b); };
+  const tall = c => fleet.types[c.name].h * FT;
+  const api = {
+    /** the vehicle someone on foot at x, y, z (his soles) can get into: { name, T, v, u, title } or null */
+    near(x, y, z, far = 4.5) { let best = null, bd = far; for (const c of close) { if (c.T.horse || c.driven || c.u > 10 || Math.abs(c.v.z - z) > 5) continue; const d = reach(c, x, y); if (d < bd) { bd = d; best = c; } } return best; },
+    title: c => fleet.types[c.name].info.title.replace(/,.*/, '').replace(/^Your y|^Y(?=ellow c)/, 'y').replace(/^D(?=ouble)/, 'd').replace(/^P(?=olice)/, 'p'),
+    /** size and weight for js/cab.js */ info: c => fleet.types[c.name].info,
+    /** out of the traffic with it: from now on its driver writes c.v, and the streets see only this one */
+    take(c) { let o = c; if (!own.includes(c)) { trips.drop(c); o = { name: c.name, T: c.T, v: c.v, u: c.u }; o.v.fade = 1; own.push(o); } o.parked = false; o.driven = true; o.v.driven = 1; o.v.still = false; o.v.beam = undefined; o.v.slope = undefined; const L = own.filter(q => !q.parked && !q.driven); if (L.length > 24) own.splice(own.indexOf(L[0]), 1); return o; },
+    /** left standing where it is */ leave(o) { o.driven = false; o.v.driven = 0; o.v.still = true; o.u = 0; },
+    /** parks a vehicle for another part of the city; x, y: its middle. Returns a handle; handle.v.z may be set when the paving comes in */
+    park(type, x, y, z, yaw, paint) { const o = { type }; if (ready) return stand(type, x, y, z, yaw, paint, true); waiting.push([o, type, x, y, z, yaw, paint]); return o; },
+    /** a vehicle's body stands there */ solid(x, y, z, r = .6) { for (const c of close) if (!c.driven && z < c.v.z + tall(c) - .5 && z > c.v.z - 5 && reach(c, x, y) < r) return true; return false; },
+    /** pushes a round body out of all vehicles but one: { x, y, nx, ny, u } or null */
+    push(x, y, z, r, but) { let hit = null; for (const c of close) { if (c === but || Math.abs(c.v.z - z) > 6 || reach(c, x, y) >= r) continue; const v = c.v, T = c.T, s = Math.sin(v.yaw), o = Math.cos(v.yaw), dx = x - v.x, dy = y - v.y, f = dx * s + dy * o, q = dx * o - dy * s, cf = clamp(f, -T.back, T.front), cq = clamp(q, -T.wide, T.wide); let nf = f - cf, nq = q - cq, d = Math.hypot(nf, nq), push; if (d > 1e-3) { nf /= d; nq /= d; push = r - d; } else { const e = [T.front - f, f + T.back, T.wide - q, q + T.wide], k = e.indexOf(Math.min(...e)); nf = [1, -1, 0, 0][k]; nq = [0, 0, 1, -1][k]; push = e[k] + r; } const nx = nf * s + nq * o, ny = nf * o - nq * s; x += nx * push; y += ny * push; hit = { x, y, nx, ny, u: c.u || 0, c }; if (c.state !== 'stay') c.u = 0; } return hit; } };
   // the road under a wheel: the deck of a raised street as the net gives it, else what the city says, else the ground itself
   const floor = (x, y, z) => { const a = top ? top(x, y, z === z ? z + 1 : undefined) : -1e9; if (z === z) return a > z - 1.5 && a < z + 1.5 ? a : z; return a > -1e8 ? a : land.height(x, y); };
   // Is the street really drawn? The net can be ahead of the page: a street that is not there yet carries nobody. Asked for every street within reach, a few each frame
@@ -490,7 +516,7 @@ async function mount({ THREE, renderer, land, sky, quality = 0, phone = false, y
   function update(dt, camera) {
     if (!ready || dead || !shown || !on) return; const t0 = performance.now(), x = camera.position.x, y = -camera.position.z, far = Math.hypot(x - P.x, y - P.y); clock += dt; tick++; group.visible = true;
     // the places round here: a fresh list when the viewer has moved on
-    if (!P.busy && Math.hypot(x - P.px, y - P.py) > 1500) { P.busy = true; const a = x, b = y; net$1.update(a, b, phone ? 4500 : 6500).then(() => { P.px = a; P.py = b; trips.setPlaces([...net$1.places.values()]); P.busy = false; }).catch(() => { P.busy = false; }); }
+    if (!P.busy && Math.hypot(x - P.px, y - P.py) > 1500) { P.busy = true; const a = x, b = y; net$1.update(a, b, phone ? 4500 : 6500).then(() => { P.px = a; P.py = b; trips.setPlaces([...net$1.places.values()].filter(p => !net$1.market?.(p.edge))); P.busy = false; }).catch(() => { P.busy = false; }); }
     if (!known()) { stats.waiting = 1; P.x = 1e9; return; } if (far > amount.r * .3) survey(x, y, phone ? 6500 : 8500); if (!look(filling > 0 || far > 1e6 ? 6 : 1.5)) { if (far > amount.r * .8) return; }
     if (far > amount.r * .8) { for (let i = trips.list.length - 1; i >= 0; i--) trips.drop(trips.list[i]); filling = 90; trips.cx = 1e9; } if (far > amount.r * .3) { P.x = x; P.y = y; } if (!trips.kinds.size) return;
     const up = camera.position.y - land.height(x, y), fx = camera.matrixWorld.elements; trips.radius = amount.r * (1 + clamp((up - 60) / 900, 0, .5));
@@ -499,16 +525,17 @@ async function mount({ THREE, renderer, land, sky, quality = 0, phone = false, y
     if (filling > 0) { born = false; const n = trips.tend(x, y, () => false, 60, phone ? 6 : 5); filling = n ? filling - 1 : filling - 12; } else if (tick % 6 === 0) { born = true; trips.tend(x, y, see, 1, 1.5); }
     if (tick % 600 === 0) { const used = new Set(); for (const c of trips.list) for (const l of c.path) if (l.e) used.add(l.e.i); roads.sweep(x, y, amount.r * 2.2, used); }
     // they brake for whoever stands in the road, and for the player's own cab
-    const A = trips.avoid; A.length = 0; const cab = globalThis.__land?.cab; if (cab?.on) { wheel.x = cab.car.x; wheel.y = cab.car.y; wheel.u = Math.max(0, cab.car.v || 0); A.push(wheel); } else if (up < 14) { me.x = x; me.y = y; A.push(me); }
+    const A = trips.avoid; A.length = 0; const cab = globalThis.__land?.cab; for (const o of own) if (!o.parked && Math.hypot(o.v.x - x, o.v.y - y) < amount.r) for (const k of [.8, 0, -.8]) { const T = o.T, f = (T.front - T.back) / 2 + k * (T.front + T.back) / 2; A.push({ x: o.v.x + Math.sin(o.v.yaw) * f, y: o.v.y + Math.cos(o.v.yaw) * f, r: T.wide + .4, u: Math.max(0, o.u) }); }
+    if (cab?.on) { if (!cab.mine) { wheel.x = cab.car.x; wheel.y = cab.car.y; wheel.u = Math.max(0, cab.car.v || 0); A.push(wheel); } } else if (up < 14) { me.x = x; me.y = y; A.push(me); }
     acc = Math.min(acc + dt, H * 3); let n = 0; while (acc >= H && n++ < 3) { acc -= H; for (const c of trips.list) { c.px = c.x; c.py = c.y; c.pyaw = c.yaw; c.pspin = c.spin; } trips.spent = 0; trips.step(H); }
-    const k = acc / H; list.length = 0;
+    const k = acc / H; list.length = close.length = 0; for (const o of own) { const d = Math.hypot(o.v.x - x, o.v.y - y); if (d > amount.r * 1.3) { if (!o.parked && !o.driven && d > 6000) own.splice(own.indexOf(o), 1); continue; } list.push(o.v); if (d < 130) close.push(o); }
     for (const c of trips.list) { const v = c.v, T = c.T, q = (c.x - x) ** 2 + (c.y - y) ** 2; let w = c.yaw - c.pyaw; if (w > Math.PI) w -= 2 * Math.PI; else if (w < -Math.PI) w += 2 * Math.PI; v.x = c.px + (c.x - c.px) * k; v.y = c.py + (c.y - c.py) * k; v.yaw = c.pyaw + w * k; v.spin = (c.pspin + (c.spin - c.pspin) * k) / FT / T.wheel; v.steer = -c.steer; v.still = c.state === 'stay'; if (v.fade < 1) v.fade = Math.min(1, v.fade + dt / .8); if (T.horse) v.gait += (Math.min(1, c.u / 3.6) - v.gait) * Math.min(1, dt * 4);
       // where the wheels stand; far ones are asked less often
       if (clock >= c.when || c.zf !== c.zf) { const s = Math.sin(c.yaw), o = Math.cos(c.yaw), first = c.zf !== c.zf; c.when = clock + (q < 9e4 ? 0 : q < 1e6 ? .12 : .5) + (c.state === 'stay' ? 2 : 0); c.tf = floor(c.x, c.y, c.z); c.tr = floor(c.x - s * T.base, c.y - o * T.base, c.z === c.z ? c.tf : NaN); if (Math.abs(c.tr - c.tf) > T.base * .35) c.tr = c.tf; if (first) { c.zf = c.tf; c.zr = c.tr; } if (fleet.U.uNight.value > .02 && !v.still) { const z = floor(c.x + s * 50, c.y + o * 50, c.z === c.z ? c.tf : NaN); c.tb = Math.abs(z - c.tf) < 5 ? z - c.tf : c.tf - c.tr; } }
       const g = Math.min(1, dt * (1 + c.u * .35)); c.zf += (c.tf - c.zf) * g; c.zr += (c.tr - c.zr) * g; c.nod += (clamp(-c.a, -6, 9) * .0016 - c.nod) * Math.min(1, dt * 5); c.lean += (clamp(c.u * c.u * Math.tan(c.steer) / T.base, -9, 9) * .0024 - c.lean) * Math.min(1, dt * 4);
-      v.z = c.zf; v.beam = c.tb === undefined ? undefined : -Math.atan2(c.tb, 50); v.slope = -Math.atan2(c.zf - c.zr, T.base); v.pitch = v.slope + (T.horse ? 0 : c.nod); v.roll = T.horse ? 0 : c.lean; list.push(v); }
+      if (q < 16900) close.push(c); v.z = c.zf; v.beam = c.tb === undefined ? undefined : -Math.atan2(c.tb, 50); v.slope = -Math.atan2(c.zf - c.zr, T.base); v.pitch = v.slope + (T.horse ? 0 : c.nod); v.roll = T.horse ? 0 : c.lean; list.push(v); }
     const h = sky?.date?.hour ?? 14; fleet.U.uNight.value = Math.max(ss(17.7, 18.5, h), 1 - ss(5.4, 6.4, h)); fleet.U.uTown.value = x > -3300 && x < 900 && y > -5200 && y < 1500 ? .92 : .6; renderer.getDrawingBufferSize(size); fleet.update(dt, camera, size.y, list); stats.ms = performance.now() - t0; stats.cars = list.length; }
-  return { group, stats, start, update, setYear(y) { shown = y >= span[0] && y < span[1]; group.visible = shown && on; }, get on() { return on; }, set on(v) { on = !!v; group.visible = shown && on; }, dispose() { dead = true; fleet.dispose(); trips = roads = null; },
+  return { group, stats, start, update, ...api, own, setYear(y) { shown = y >= span[0] && y < span[1]; group.visible = shown && on; }, get on() { return on; }, set on(v) { on = !!v; group.visible = shown && on; }, dispose() { dead = true; fleet.dispose(); trips = roads = null; },
     get net() { return net$1; }, get trips() { return trips; }, fleet };
 }
 

@@ -488,8 +488,8 @@ const F1 = 36.95, F20 = LEVELFamousBuildings.terrace + .2, F25 = LEVELFamousBuil
 const HU = 17, V0 = -7.4, VW = ENTFamousBuildings.face - ENTFamousBuildings.back, DOOR = 3.6, HIGH = 7.2, LU = 4.2, HALF = 2.85, DEEP = 2.6, LV = V0 - .7 - DEEP; // lobby: half width, back wall, glass wall; lifts
 const VR = 8.2, ZS = 36.4 + ENTFamousBuildings.top - ENTFamousBuildings.w / 2, ZE = 57.2, CU = 9.1, CV = [13.6, 7.1, .6, -5.9]; // vault, underside of the beams, columns
 const DU = 3.7, DR = 3.05; // turning doors
-const TU = 19.5, TV = 6.6, ZB = 276.6; // hall by the balconies
-const RL = 16.6, ZL = 364.6, W = 4.96, RO = TOP.oct - 1.1, ZO = 382; // lookout: half width, ceiling; well of the stair; eight-sided room
+const TU = 19.5, TV = 6.6, ZB = 284.7; // hall by the balconies
+const RL = 16.6, ZL = 372.7, W = 4.96, RO = TOP.oct - 1.1, ZO = 390.1; // lookout: half width, ceiling; well of the stair; eight-sided room
 const KIND = '#c0b09a', MARBLE = { m: M.MARBLE, c: KIND, k: 3 }, PALE = { m: M.CREAM, c: '#c9bda2', k: 3 }, DK = { m: M.DARK, c: '#2a2420' }, ink = { m: M.DARK, c: INK }, MAHO = { m: M.WOOD, c: '#5e2f1d' }, DMAHO = { m: M.WOOD, c: '#43200f' }, gold = { m: M.GOLD, c: GILT }, brass = { m: M.GOLD, c: BRASS }, bronze = { m: M.GOLD, c: BRONZE }, iron = { m: M.IRON, c: '#26302b' }, ivory = { m: M.PLASTER, c: '#d9cba8' }, terra = { m: M.STONE, c: '#d6cab0' }, glow = { m: M.LIGHT, c: '#ffd9a2', s: 1.05 }, PANE = { m: M.GLASS, c: '#1c2226' };
 
 /** letters: gilt on wood or cut into marble */
@@ -576,7 +576,7 @@ function colonnade(r, fine) { const n = 32, z = FC, R1 = TOP.drum + 1, u = (k, t
   const m = TOP.n; for (let i = 0; i < m; i++) { const a = (i + .5) / m * 2 * PI, b = (i + 1.5) / m * 2 * PI, P = (t, y) => { const A = rnd(TOP.col, a, y), B = rnd(TOP.col, b, y); return A.map((v, j) => v + (B[j] - v) * t); }; for (const y of [z + .5, z + 3]) bar(r, P(.2, y), P(.8, y), .06, iron, 5); const k = fine ? 5 : 3; for (let j = 0; j < k; j++) { const t = .25 + .5 * j / (k - 1); bar(r, P(t, z), P(t, z + 3), .04, iron, 4); } } r.lathe(0, 0, [[.1, LEVELFamousBuildings.ring + 9.6], [.55, LEVELFamousBuildings.ring + 9.9], [.55, LEVELFamousBuildings.ring + 11], [.1, LEVELFamousBuildings.ring + 11.5], [.05, LEVELFamousBuildings.ring + 14.4]], 8, glow); return { lamps: [[0, 0, LEVELFamousBuildings.ring + 10.4]], size: 5 }; }
 
 const oct = (u, v) => max(abs(u), abs(v), (abs(u) + abs(v)) * Math.SQRT1_2), box = (u, v) => max(abs(u), abs(v)), up = z => z > 335;
-const near = (u, v, z, k) => z > 335 && z < 425 && hypot(u, v) < k, FOUR = [0, 1, 2, 3].map(i => i * PI / 2);
+const near = (u, v, z, k) => z > 335 && z < 435 && hypot(u, v) < k, FOUR = [0, 1, 2, 3].map(i => i * PI / 2);
 const plan = {
   id: 'wrigley', frame: { c: WR.c, yaw: WR.yaw + PI }, dz: 0, box: [-33.2, 33.2, -20.6, 22], own: (u, v, z) => z > 335 ? box(u, v) < 21.5 : z > 255 ? z < 300 && (abs(u) < 33 && abs(v) < 20.2) : z > 30 && z < 78 && abs(u) < 18.4 && v > V0 - 7,
   lift: { half: HALF, deep: DEEP, high: HIGH, door: DOOR, front: V0, speed: 32, accel: 6, leaf: (r, w, h) => liftLeaf(r, w, h, { c: '#a98a58', pic: R.DOOR, rows: 8, cols: 2 }), cab: r => liftCar(r, HALF, DEEP, 8.6, DOOR, HIGH, { wood: '#5e2f1d' }) },
@@ -584,10 +584,10 @@ const plan = {
   doors: { round: 3.1, light: { amb: [.34, .30, .24] }, leaf: r => leaf(r, [.05, 0], [2.92, 0], .06, 7.7, { mid: 3.3, c: BRASS }), list: [-1, 1].flatMap(s => [0, 1, 2, 3].map(wing => ({ u: s * DU, v: VW, z: F1, wing }))) },
   rooms: [
     { build: lobby, light: { lamps: { o: [0, -2.65, 51.8], p: [1, 6.5], n: [1, 3], power: 120 }, amb: [.20, .17, .13], day: [0, 1, VW, 10], dayK: .6 }, see: (u, v, z) => z > 28 && z < 100 && v > V0 - 9 && (v < 23 && abs(u) < 19 || v < 330 && abs(u) < 12 + (v - 20) * 2) },
-    { build: balconies, light: { lamps: { o: [-13, -.4, 273.4], p: [13, 1], n: [3, 1], power: 24 }, amb: [.19, .165, .13], day: [0, 0, 0, 1], dayK: .2 }, see: (u, v, z) => z > 250 && z < 300 && abs(v) < 120 && abs(u) < 140 },
-    { build: lookout, light: { lamps: { o: [-11, -9, 360.4], p: [22, 18], n: [2, 2], power: 34 }, amb: [.17, .155, .13], day: [0, 0, 0, 1], dayK: .42 }, see: (u, v, z) => near(u, v, z, 60) && z < FC - 6 },
-    { build: stairs, light: { lamps: { o: [0, 0, 378], p: [1, 1], n: [1, 1], power: 30 }, amb: [.17, .16, .14], day: [0, 0, 0, 1], dayK: .4 }, see: (u, v, z) => near(u, v, z, 60) },
-    { build: drum, light: { lamps: { o: [-5.8, -5.8, 378.2], p: [11.6, 11.6], n: [2, 2], power: 18 }, amb: [.17, .155, .13], day: [0, 0, 0, 1], dayK: .3 }, see: (u, v, z) => near(u, v, z, 70) && z > F25 + 9 },
+    { build: balconies, light: { lamps: { o: [-13, -.4, 281.5], p: [13, 1], n: [3, 1], power: 24 }, amb: [.19, .165, .13], day: [0, 0, 0, 1], dayK: .2 }, see: (u, v, z) => z > 250 && z < 300 && abs(v) < 120 && abs(u) < 140 },
+    { build: lookout, light: { lamps: { o: [-11, -9, 368.5], p: [22, 18], n: [2, 2], power: 34 }, amb: [.17, .155, .13], day: [0, 0, 0, 1], dayK: .42 }, see: (u, v, z) => near(u, v, z, 60) && z < FC - 6 },
+    { build: stairs, light: { lamps: { o: [0, 0, 386.1], p: [1, 1], n: [1, 1], power: 30 }, amb: [.17, .16, .14], day: [0, 0, 0, 1], dayK: .4 }, see: (u, v, z) => near(u, v, z, 60) },
+    { build: drum, light: { lamps: { o: [-5.8, -5.8, 386.3], p: [11.6, 11.6], n: [2, 2], power: 18 }, amb: [.17, .155, .13], day: [0, 0, 0, 1], dayK: .3 }, see: (u, v, z) => near(u, v, z, 70) && z > F25 + 9 },
     { build: colonnade, light: { amb: [.05, .05, .045], day: [0, 0, 0, 1], dayK: 1 }, sky: 1.25, see: (u, v, z) => z > 355 && z < 520 && hypot(u, v) < 200 },
   ],
   panes: [r => { const w = ENTFamousBuildings.w / 2; r.wall([w, VW], [-w, VW], F1, ZS, PANE).wall([-w, VW], [w, VW], F1, ZS, PANE); for (let i = 0; i < 10; i++) { const p = i / 10 * PI, q = (i + 1) / 10 * PI, P = t => [w * cos(t), VW, ZS + w * sin(t)]; r.quad([0, VW, ZS], P(p), P(q), P(q), PANE).quad([0, VW, ZS], P(q), P(p), P(p), PANE); } r.box(-w, w, VW + .02, VW + .3, F1 + 8, F1 + 10.3, bronze, 'n'); for (let i = 1; i < 8; i += 1) { const u = -w + i * ENTFamousBuildings.w / 8; r.box(u - .1, u + .1, VW + .02, VW + .12, F1 + 10.3, ZS + sqrt(w * w - u * u), bronze, 'n'); } for (let z = 49.5; z < 66; z += 2.05) { const k = z > ZS ? sqrt(w * w - (z - ZS) ** 2) : w; r.box(-k, k, VW + .02, VW + .12, z - .08, z + .08, bronze, 'n'); } },

@@ -77,6 +77,38 @@
    "source": [
     "W. C. Alden, Chicago folio, US Geological Survey 1902"
    ]
+  },
+  {
+   "file": "sandbar.dat",
+   "x0": 120,
+   "y1": 1200,
+   "step": 5,
+   "w": 301,
+   "h": 781,
+   "calm": 1,
+   "to": 1848,
+   "guess": true,
+   "why": "the long sand bar between the river and the lake: beach, dunes, pools, places where storms broke over it, shoals before the mouth",
+   "source": [
+    "Harrison and Howard, survey of February 1830",
+    "survey of 1818 (Andreas, History of Chicago)"
+   ]
+  },
+  {
+   "file": "sandbar-shut.dat",
+   "x0": 120,
+   "y1": -1850,
+   "step": 5,
+   "w": 137,
+   "h": 151,
+   "calm": 1,
+   "from": 1802.4,
+   "to": 1804.3,
+   "guess": true,
+   "why": "the mouth stopped up by sand from the lake: no boat gets in, the river is dead water",
+   "source": [
+    "Lt. James S. Swearingen, journal, August 1803"
+   ]
   }
  ]
 }

@@ -1,5 +1,5 @@
-// Driving the yellow cab: suspension, damage, spray.
-// Sections (search for the name): Cab and suspension | Riding along | Dust and spray | Driving
+// Driving: the yellow cab, and any car, truck or bus taken from the street. Suspension, damage, spray, walls.
+// Sections (search for the name): Cab and suspension | Riding along | Dust and spray | Vehicles from the street | Driving
 
 import { modelFile } from './files.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -36,7 +36,7 @@ const TUNE = {
   tyreK: 66000, rimK: 4.2e5, section: .078,  // per 5 cm of tread and row; stiffness once pinched to the rim; depth of tyre
   gripMax: .85,
   brakeT: [640, 500], handT: 520,     // N m at one wheel
-  gears: [3.12, 1.85, 1], final: 3.78, reverse: 3.75,
+  gears: [3.12, 1.85, 1], final: 3.78, reverse: 3.75, power: 1, pace: 1,   // power for its weight against the cab's; pace: speeds at which it changes gear
   lock: .5, steerRate: .95,           // rad, rad/s at the road wheels
   drag: .9, roll: .018,
   mudSink: .11, mudDrag: .32, digMax: .07,
@@ -45,13 +45,14 @@ const TUNE = {
   damage: 1,                          // overall scale; 0 = nothing ever breaks
 };
 
-const R0 = .37846, HUB = .373, TRACK = .711, BASE = 2.629, CGZ = -1.39, G = 9.81;
-const NAMES = ['FL', 'FR', 'RL', 'RR'], WX = [TRACK, -TRACK, TRACK, -TRACK], WZ = [0, 0, -BASE, -BASE], SIDE = [1, -1, 1, -1];
+const G = 9.81, CAB = { R0: .37846, HUB: .373, TRACK: .711, BASE: 2.629, CGZ: -1.39, length: 13, width: 5 };      // wheel radius, its middle at rest, half the track, wheelbase, centre of gravity behind the front axle (m); length and width of the body (ft)
+const NAMES = ['FL', 'FR', 'RL', 'RR'], SIDE = [1, -1, 1, -1];
 const ROW = .045, DU = .05, NU = 7;
 const clampCabSuspension = (v, a, b) => v < a ? a : v > b ? b : v, sat = x => x / Math.sqrt(1 + x * x);
 
-function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEvent = () => {}, seed = 1928, ground = true, tune = {}, tracks = null } = {}) { // tracks: { at(x, z), firm(x, z, soft) } = what wheels have pressed into the ground, in the units of sample
+function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEvent = () => {}, seed = 1928, ground = true, tune = {}, size = {}, tracks = null } = {}) { // tracks: { at(x, z), firm(x, z, soft) } = what wheels have pressed into the ground, in the units of sample
   const T = { ...TUNE, ...tune, limit: { ...TUNE.limit, ...tune.limit }, wear: { ...TUNE.wear, ...tune.wear } };
+  const { R0, HUB, TRACK, BASE, CGZ, length, width } = { ...CAB, ...size }, WX = [TRACK, -TRACK, TRACK, -TRACK], WZ = [0, 0, -BASE, -BASE], RS = R0 / CAB.R0;
   const h = T.h, V3 = THREE.Vector3, Quat = THREE.Quaternion, part = n => cab.parts[n];
   let rs = seed >>> 0; const rnd = () => { rs = rs + 0x6D2B79F5 | 0; let t = Math.imul(rs ^ rs >>> 15, 1 | rs); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
@@ -129,7 +130,7 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
   // ------------------------------------------------------------ one tyre on the road
   // Every tread point presses along its own radius, so a hole's far edge pushes back as well as up.
   function touch(i, X, Z, hd, yc, tilt, vy, vl) {
-    const w = W[i], sh = Math.sin(hd), ch = Math.cos(hd), flat = w.flat, R = w.off ? .16 : flat ? .3 : R0, K = T.tyreK * (w.off ? 5 : flat ? 2.2 : 1), sec = w.off ? 9 : flat ? .02 : T.section;
+    const w = W[i], sh = Math.sin(hd), ch = Math.cos(hd), flat = w.flat, R = RS * (w.off ? .16 : flat ? .3 : CAB.R0), K = T.tyreK * (w.off ? 5 : flat ? 2.2 : 1), sec = w.off ? 9 : flat ? .02 : T.section;
     const c = cell(Math.round(X / grid.c), Math.round(Z / grid.c)); w.water = grid.wet[c]; w.soft = w.raw = grid.soft[c]; if (tracks && w.raw > 0) { w.soft *= tracks.firm(X * unit, Z * unit, w.raw); if (w.water > 0) w.water = Math.max(0, w.water - tracks.at(X * unit, Z * unit) / unit); } w.grip = grid.grip[c]; w.rough = grid.rough[c];
     // stones and joints too small for the grid, felt as a fine shake
     let n = 0; if (w.rough > 0) { const a = (X * sh + Z * ch) / .11, k = Math.floor(a), t = a - k; n = (grain(k, i & 1) * (1 - t) + grain(k + 1, i & 1) * t) * Math.min(w.rough, .03) * .8; }
@@ -155,19 +156,19 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
     if (S.gear < 0 !== gas < 0 && gas) return 0;                       // wrong gear for this pedal: the brake sees to it first
     const v = Math.abs(S.speed); let g = S.gear;
     if (gearWait > 0) gearWait -= h; else if (g > 0) {
-      if (g === 1 && v > 6.6 || g === 2 && v > 11.8) { S.gear++; gearWait = .45; } else if (g === 3 && v < 8 || g === 2 && v < 3) { S.gear--; gearWait = .35; }
+      if (g === 1 && v > 6.6 * T.pace || g === 2 && v > 11.8 * T.pace) { S.gear++; gearWait = .45; } else if (g === 3 && v < 8 * T.pace || g === 2 && v < 3 * T.pace) { S.gear--; gearWait = .35; }
     }
     const ratio = (S.gear < 0 ? -T.reverse : T.gears[S.gear - 1]) * T.final, rpm = Math.abs(spin * ratio) * 9.549; S.rpm += (Math.max(rpm, 480 + 900 * Math.abs(gas) * (v < 2 ? 1 : 0)) - S.rpm) * Math.min(1, h * 9);
     if (gearWait > 0) return 0;
     const q = rpm < 1400 ? 173 : rpm < 2200 ? 173 - (rpm - 1400) * .055 : rpm < 2800 ? 129 - (rpm - 2200) * .035 : Math.max(0, 108 - (rpm - 2800) * .18);
-    if (!gas) return rpm > 650 ? -30 * ratio * Math.sign(spin * ratio) : 0;
-    return q * Math.abs(gas) * ratio * .88 * (.35 + .65 * life);
+    if (!gas) return rpm > 650 ? -30 * Math.sqrt(T.power) * ratio * Math.sign(spin * ratio) : 0;
+    return q * T.power * Math.abs(gas) * ratio * .88 * (.35 + .65 * life);
   }
 
   // ------------------------------------------------------------ one fixed step
   const fs = [0, 0, 0, 0], HOLD = { gas: 0, brake: 1, steer: 0, hand: 1 }; let parked = false;
   // ------------------------------------------------------------ deep water: drag, current and lift come from the water module
-  const FT = 3.28084, deep = { ax: 0, az: 0, yaw: 0, lift: 0, depth: 0 }, give = { x: 0, y: 0, z: 0, heading: 0, vx: 0, vy: 0, length: 13, width: 5, wheels: W.map(() => ({ x: 0, y: 0, z: 0, r: R0 * FT })) };
+  const FT = 3.28084, deep = { ax: 0, az: 0, yaw: 0, lift: 0, depth: 0 }, give = { x: 0, y: 0, z: 0, heading: 0, vx: 0, vy: 0, length, width, wheels: W.map(() => ({ x: 0, y: 0, z: 0, r: R0 * FT })) };
   // the cab as water.car() wants it. x, y = middle of the body; z = underside of the body; each wheel's z = the lowest point of the tyre, also when it hangs in the air
   S.forWater = () => {
     give.x = st.X * FT; give.y = -st.Z * FT; give.z = (st.Y + base + T.belly) * FT; give.heading = Math.atan2(Math.sin(Math.PI - st.h), Math.cos(Math.PI - st.h)); give.vx = st.vx * FT; give.vy = -st.vz * FT;
@@ -213,7 +214,7 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
     for (let i = 0; i < 4; i++) {
       const f = i >> 1, w = W[i], x = WX[i], z = WZ[i] - CGZ, de = f ? 0 : turn, sd = Math.sin(de), cd = Math.cos(de), vl = w.v, vs = w.lat, Nn = w.load, av = Math.abs(vl);
       let mu = T.gripMax * Math.min(w.grip, 1 - .55 * w.soft) * (w.off ? .7 : w.flat ? .75 : 1); if (w.water > .006 && av > 15) mu *= 1 - clampCabSuspension((av - 15) / 25, 0, .6) * clampCabSuspension(w.water / .02, 0, 1);
-      const lim = mu * Nn, I = 2.4, Rr = w.off ? .16 : w.flat ? .3 : .365;
+      const lim = mu * Nn, I = 2.4, Rr = RS * (w.off ? .16 : w.flat ? .3 : .365);
       let Fy = -lim * Math.tanh(vs / (.11 * av + .1)), Fx = 0;
       if (driving && !w.off) {
         const Tb = h * (brake * T.brakeT[f] + (f ? (inp.hand || 0) * T.handT : 0)), w1 = w.w + (f ? t[i - 2] : 0) * h / I, mq = T.mass / 4, L = lim * h, den = Rr * Rr / I + 1 / mq;
@@ -339,7 +340,7 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
     own.update.call(cab, dt); if (S.enabled) pose();
   };
   cab.repair = () => { own.repair.call(cab); mend(); };
-  function mend() { H.leaf.fill(1); H.shock.fill(1); H.axle.fill(1); bend.fill(0); rs = seed >>> 0; aside = false; host = null; queue = []; const v = [st.vx, st.vz, st.r, st.steer]; settle(); pose(); [st.vx, st.vz, st.r, st.steer] = v; for (let i = 0; i < 4; i++) { W[i].w = (v[0] * Math.sin(st.h) + v[1] * Math.cos(st.h)) / .365; } }
+  function mend() { H.leaf.fill(1); H.shock.fill(1); H.axle.fill(1); bend.fill(0); rs = seed >>> 0; aside = false; host = null; queue = []; const v = [st.vx, st.vz, st.r, st.steer]; settle(); pose(); [st.vx, st.vz, st.r, st.steer] = v; for (let i = 0; i < 4; i++) { W[i].w = (v[0] * Math.sin(st.h) + v[1] * Math.cos(st.h)) / (.365 * RS); } }
   if (ground && typeof cab.groundY !== 'function') { // glass and fallen parts lie on the true road, in holes too
     const seen = new Map(); cab.groundY = (x, z) => { x += S.origin.x; z += S.origin.z; const c = .08 * unit, i = Math.round(x / c), j = Math.round(z / c), k = i * 67108864 + j; let y = seen.get(k); if (y === undefined) { if (seen.size > 6000) seen.clear(); y = sample(i * c, j * c, {}).y; seen.set(k, y); } return y - S.origin.y; };
   }
@@ -384,6 +385,7 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
     return Object.assign(ret, { pull: st.pull + bend[0] * .4 - bend[1] * .4, grip: gr, stuck: S.stuck, y: (st.Y + base) * unit, pitch: st.th, roll: st.ph });
   };
   S.repair = () => cab.repair();
+  S.rolling = .365 * RS; S.push = v => { st.vx = Math.sin(st.h) * v; st.vz = Math.cos(st.h) * v; for (const w of W) w.w = v / S.rolling; S.speed = v; };      // set going at once, m/s
   S.refresh = forget;                // call after the road under the cab has been changed by hand
   S.dispose = () => { for (const k of ['update', 'repair']) if (own.had[k]) cab[k] = own[k]; else delete cab[k]; cab.groundY = own.groundY; };
   readTyres(); S.place(root.getWorldPosition(new V3()).x + S.origin.x, root.getWorldPosition(new V3()).z, new THREE.Euler().setFromQuaternion(root.getWorldQuaternion(new Quat()), 'YXZ').y);
@@ -465,22 +467,52 @@ function createSpray(THREE, scene, { many = 900 } = {}) {
       uT.value = T; mesh.visible = T < until; if (dirty) { A.needsUpdate = B.needsUpdate = C.needsUpdate = true; dirty = false; } } };
 }
 
+/* ============ Vehicles from the street ====================================================================================== */
+// A car, truck or bus out of the traffic (js/traffic.js) on the same springs, tyres and engine, with its own wheels, wheelbase, height, pull and top speed.
+// Everything is worked out for the cab's weight: what one feels is power, brakes and springs for each pound, and that is given here.
+//   top: miles an hour on the flat; pull: ft/s2 from a standstill; lock: how far the front wheels turn; cg: height of the weight, m; stiff: springs; stop: brakes. From car tests and catalogues of the 1920s where there are any, else estimated.
+const FEEL = { car: { top: 60, pull: 13, lock: .5, cg: .66, stiff: 1, stop: 1 }, truck: { top: 32, pull: 6, lock: .56, cg: .95, stiff: 1.7, stop: .8 }, bus: { top: 34, pull: 5.5, lock: .6, cg: 1.15, stiff: 2.2, stop: .85 },
+  t_coupe: { top: 43, pull: 9 }, t_touring: { top: 43, pull: 9.5 }, chevrolet: { top: 52, pull: 11.5 }, studebaker: { top: 67, pull: 13 }, packard: { top: 74, pull: 12.5, cg: .7 }, duesenberg: { top: 108, pull: 19, cg: .6, stiff: 1.3, stop: 1.3 }, racer: { top: 115, pull: 23, cg: .48, stiff: 1.8, stop: 1.3 },
+  yellow25: { top: 50, pull: 10, cg: .72 }, stude_cab: { top: 58, pull: 12 }, checker22: { top: 48, pull: 9.5, cg: .74 }, checker23: { top: 48, pull: 9.5, cg: .74 }, a_pickup: { top: 58, pull: 12.5 }, a_van: { top: 55, pull: 11.5, cg: .74 },
+  aa_lorry: { top: 42, pull: 8, cg: .82 }, mack_van: { top: 28, pull: 5.2, cg: 1.15, stiff: 2.1 }, mack_coal: { top: 24, pull: 4.6, cg: 1.05, stiff: 2 } };
+const U = 3.28084;
+function borrow(THREE, o, info, at0, { ground, tracks, onEvent }) {      // at0: { x, y, heading } of its middle
+  const F = { ...FEEL[info.kind === 'truck' || info.kind === 'bus' ? info.kind : 'car'], ...FEEL[o.name] }, [lo, hi] = info.box, front = info.pivots.filter(p => p[3] > .5 && p[2] > -.5), track = Math.abs(front[0][0]), wheel = front[0][1], base = -Math.min(...info.pivots.slice(0, 6).map(p => p[2])), heavy = info.kind !== 'car';
+  const top = F.top * .44704, final = 2700 / 9.549 * wheel / top, power = F.pull / U * TUNE.mass / (173 * TUNE.gears[0] * final * .88 / wheel), long = (base / CAB.BASE) ** 2, wide = track / CAB.TRACK;
+  const tune = { damage: 0, final, reverse: final, power, pace: top / 27.3, drag: Math.max(.15, (power * final / wheel * 95 - 215) / top ** 2), lock: F.lock, steerRate: heavy ? .8 : .95, cg: F.cg, rollC: .46 * Math.max(1, F.cg / .9), brakeT: TUNE.brakeT.map(v => v * F.stop * wheel / CAB.R0), handT: TUNE.handT * wheel / CAB.R0,
+    spring: TUNE.spring.map(v => v * F.stiff), bump: TUNE.bump.map(v => v * Math.sqrt(F.stiff)), rebound: TUNE.rebound.map(v => v * Math.sqrt(F.stiff)), arm: TUNE.arm.map(v => v * wide), axleI: TUNE.axleI.map(v => v * wide * wide), Ipitch: TUNE.Ipitch * long, Iyaw: TUNE.Iyaw * long, Iroll: TUNE.Iroll * wide * wide * Math.max(1, F.cg / .66) };
+  // the body's zero is the front axle on the ground; the root is the middle of the vehicle
+  const root = new THREE.Group(), body = new THREE.Group(), rig = new THREE.Group(), mid = (hi[2] + lo[2]) / 2, parts = {}, away = { parent: 1 }; body.scale.setScalar(U); body.position.z = -mid * U; body.add(rig); root.add(body); root.position.set(at0.x, 0, -at0.y); root.rotation.y = at0.heading + Math.PI / 2;
+  for (const w of NAMES) { parts['wheel_' + w] = { kind: 'wheel', state: 'ok', hp: 1, hp0: 1, node: { parent: null }, home: away, spinA: 0 }; parts['tyre_' + w] = { kind: 'tyre', state: 'ok', hp: 1, hp0: 1, flat: false }; }
+  const S = createSuspension({ THREE, cab: { root: body, rig, parts, spinV: 0, update() {}, repair() {}, hurtPart() {} }, root, unit: U, ground: false, tracks, onEvent, tune, sample: (x, z, out) => ground(x, -z, out),
+    size: { R0: wheel + .0055, HUB: wheel, TRACK: track, BASE: base, CGZ: -base * (heavy ? .58 : .53), length: (hi[2] - lo[2]) * U, width: (hi[0] - lo[0]) * U } });
+  const at = new THREE.Vector3();
+  return { S, root, item: o, half: Math.max(-lo[0], hi[0]) * U, length: (hi[2] - lo[2]) * U, height: hi[1] * U,
+    /** the traffic draws it where the springs have put it */ show() { rig.updateWorldMatrix(true, false); at.setFromMatrixPosition(rig.matrixWorld); const v = o.v, p = S.origin; v.x = at.x + p.x; v.y = -(at.z + p.z); v.z = at.y + p.y; v.yaw = Math.PI - root.rotation.y; v.pitch = S.state.th; v.roll = S.state.ph; v.steer = S.state.steer; v.spin = (S.wheels[2].spin + S.wheels[3].spin) / 2; o.u = S.speed * U; } };
+}
+
 /* ============ Driving ======================================================================================================= */
 // The yellow cab on this land, on its own springs, tyres and engine: cab-suspension.js drives it, as on the rough roads page.
 // The wheels stand on the ground that is drawn: ruts, holes, mud and standing water of land.roads, boards and bridges on top of them, bare soil elsewhere (tall grass closes round the body).
-//   const cab = await mountCab({ THREE, scene, land, trails: { top(x, y) }, water, cover, phone });   cab.enter(me); cab.step(dt, keys, stick, me); cab.leave(me)
+//   const cab = mountCab({ THREE, scene, land, trails: { top(x, y) }, water, cover, phone, traffic, walls });
+//   await cab.fetch(); cab.enter(me)      the yellow cab, set down in the nearest street;   cab.back(me) gets into it where it stands
+//   cab.take(c, me)                       a vehicle of the traffic: c = traffic.near(x, y, z)
+//   cab.step(dt, keys, stick, me); cab.leave(me); cab.roll(dt) every frame: what was left moving rolls to a stop
 // Map feet, x east, y north, z up; car.heading in radians, 0 = east, growing to the north.
-const U = 3.28084, clamp = (v, a, b) => v < a ? a : v > b ? b : v, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), deg = 180 / Math.PI;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), deg = 180 / Math.PI;
 /** One mesh for each material in each moving part of the cab: a few dozen draws instead of 268. */
 function mergeParts(THREE, root, keep) {
   root.traverse(o => { const g = o.geometry; if (g) for (const k in g.attributes) if (g.attributes[k].isInterleavedBufferAttribute) g.setAttribute(k, deinterleaveAttribute(g.attributes[k])); }); root.updateMatrixWorld(true); const by = new Map(), home = o => { while (o !== root && !keep(o)) o = o.parent; return o; };
   root.traverse(o => { if (!o.isMesh || Array.isArray(o.material)) return; const h = home(o), g = o.geometry, k = h.uuid + o.material.uuid + Object.keys(g.attributes).sort() + !!g.index; if (!by.has(k)) by.set(k, { h, m: o.material, L: [] }); by.get(k).L.push(o); });
   for (const { h, m, L } of by.values()) { if (L.length < 2) continue; const inv = h.matrixWorld.clone().invert(), G = mergeGeometries(L.map(o => o.geometry.clone().applyMatrix4(inv.clone().multiply(o.matrixWorld)))); if (!G) continue; const q = new THREE.Mesh(G, m); L.forEach(o => { if (o.children.length) { const e = new THREE.Object3D(); e.name = o.name; e.position.copy(o.position); e.quaternion.copy(o.quaternion); e.scale.copy(o.scale); while (o.children.length) e.add(o.children[0]); o.parent.add(e); } o.removeFromParent(); }); h.add(q); }
 }
-async function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null }) {
-  const root = new THREE.Group(); root.rotation.order = 'YXZ'; const g = await new GLTFLoader().loadAsync(modelFile('cab/cab.glb')), model = g.scene; model.scale.setScalar(U); model.position.z = 1.31 * U;
+function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null, traffic = () => null, walls = () => null, collisions = null, blocked = () => false }) {
+  let S = null, now = null, mine = null;      // springs and body of what is driven: the yellow cab or a vehicle from the street
+  const yellow = { root: new THREE.Group(), half: 2.8, length: 13, height: 5.9, show() {} }, root = yellow.root; root.rotation.order = 'YXZ'; root.visible = false; let fetching = null;
+  const fetch = () => fetching ||= (async () => { const g = await new GLTFLoader().loadAsync(modelFile('cab/cab.glb')), model = g.scene; model.scale.setScalar(U); model.position.z = 1.31 * U;
   if (phone) { const done = new Set(); model.traverse(m => { const t = m.material?.map; if (!t || done.has(t) || t.image.width < 1024) return; done.add(t); const i = t.image, c = document.createElement('canvas'); c.width = i.width / 2; c.height = i.height / 2; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); i.close?.(); t.source = new THREE.Source(c); t.needsUpdate = true; }); }
-  const apart = splitCab(THREE, model); mergeParts(THREE, model, apart); model.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); root.add(model); root.visible = false; scene.add(root);
+  const apart = splitCab(THREE, model); mergeParts(THREE, model, apart); model.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); root.add(model); scene.add(root);
+    const ride = createRide(THREE, { root, model, ground: feel, tracks: pressed, onEvent: heard }); yellow.S = ride.S; api.ride = ride; })().catch(e => { fetching = null; throw e; });
   const car = { x: 0, y: 0, z: 0, heading: 0, v: 0, steer: 0, pitch: 0, roll: 0 }, spot = {}, road = {};
 
   /* ---- what a wheel stands on ---- */
@@ -491,20 +523,20 @@ async function mountCab({ THREE, scene, land, trails, water, cover, phone, net =
     if (D?.any(x, y)) { const h = D.height(x, y), d = D.at(x, y, road, h);      // the same sum as the ground's close-up picture (cover2/roads/window.js), so a wheel sits in the rut you see
       if (d.edge > 0) { const e = Math.min(1, d.edge * 3), z = h + d.dz; o.y += (z - o.y) * e; if (d.water > 0) level = z + d.water; o.soft = mud(d); o.grip = .66 - .24 * d.wet; o.rough = .012 * d.edge; } }
     if (s.d < 0) { level = Math.max(level, s.level); o.y = Math.max(o.y, s.level - FLOAT); o.grip = .4; }
-    const t = Math.max(trails.top(x, y), water?.top?.(x, y) ?? -1e9); if (t > o.y + .04) { o.y = t; o.soft = 0; o.grip = .55; }      // boards, bridges, stones, paving
+    const N = walls(), t = Math.max(trails.top(x, y), water?.top?.(x, y) ?? -1e9, N?.ready ? N.top(x, y, car.z, 1.1) : -1e9); if (t > o.y + .04) { o.y = t; o.soft = 0; o.grip = .55; }      // boards, bridges, stones, paving, kerbs: as they are drawn
     if (level > o.y) o.water = (level - o.y) / U; return o;
   }
   /** how deep a wheel works into the road: damp ruts give a little, a mud hole a lot */
   const mud = d => clamp(d.wet * (.18 + 1.05 * d.loose) - .06, 0, .85);
 
-  const note = createNote(), spray = createSpray(THREE, scene, { many: phone ? 380 : 900 });
-  const ride = createRide(THREE, { root, model, ground: feel, tracks: { at: (x, z) => land.tracks ? land.tracks.at(x, -z) : 0, firm: (x, z, soft) => land.tracks ? land.tracks.firm(x, -z, soft) : 1 }, onEvent: e => { if (e.type === 'splash') spray.slam(S.wheels[e.wheel], car, e.force); else if (e.type === 'stuck') note('Stuck in the mud. Rock the cab: forward, back, forward.'); } }), S = ride.S;
+  const note = createNote(), spray = createSpray(THREE, scene, { many: phone ? 380 : 900 }), pressed = { at: (x, z) => land.tracks ? land.tracks.at(x, -z) : 0, firm: (x, z, soft) => land.tracks ? land.tracks.firm(x, -z, soft) : 1 };
+  const heard = e => { if (!S) return; if (e.type === 'splash') spray.slam(S.wheels[e.wheel], car, e.force); else if (e.type === 'stuck' && api.on) note('Stuck in the mud. Rock it free: forward, back, forward.'); };
   /** how much the ground takes a print: loose or damp road soil far more than turf */
   const mark = {}, give = (x, y, raw) => { const D = land.roads, top = Math.max(trails.top(x, y), water?.top?.(x, y) ?? -1e9); let z = land.height(x, y), v = clamp(raw, .05, .85); if (D?.any(x, y)) { const h = D.height(x, y), d = D.at(x, y, mark, h); if (d.edge > .2) { z = h + d.dz; v = clamp(raw, .10 + .30 * d.loose + .55 * Math.max(0, d.wet - .3), .85); } } return top > z + .04 ? 0 : v; };
   /** every wheel leaves its track in soft ground, and the next wheel rolls in it. Boards, bridges and paving take none */
   function print() { const T = land.tracks; if (!T) return; const back = S.speed < 0 ? Math.PI : 0; S.wheels.forEach((w, i) => { const x = w.X, y = -w.Z; if (!w.contact || Math.abs(S.speed) < .05 && Math.abs(w.slip) < .8) { T.lift(i); return; } const soft = give(x, y, w.raw); if (!soft) { T.lift(i); return; }
     T.roll(i, x, y, car.heading + (i < 2 ? car.steer : 0) + back, { soft, load: w.load / 4200, slip: w.slip }); }); }
-  const read = () => { const p = root.position, o = S.origin, q = S.state; car.x = p.x + o.x; car.y = -(p.z + o.z); car.z = p.y + o.y; car.heading = q.h - Math.PI / 2; car.v = S.speed * U; car.steer = q.steer; car.pitch = -q.th; car.roll = q.ph; };
+  const read = () => { const p = now.root.position, o = S.origin, q = S.state; car.x = p.x + o.x; car.y = -(p.z + o.z); car.z = p.y + o.y; car.heading = q.h - Math.PI / 2; car.v = S.speed * U; car.steer = q.steer; car.pitch = -q.th; car.roll = q.ph; now.show(); };
   const put = (x, y, heading) => { S.place(x, -y, heading + Math.PI / 2); for (let i = 0; i < 4; i++) land.tracks?.lift(i); read(); };
 
   /* ---- getting in and out ---- */
@@ -516,10 +548,38 @@ async function mountCab({ THREE, scene, land, trails, water, cover, phone, net =
   /** never in the water, on a cliff or in a hole: the closest firm, level spot */
   function dry(x, y, heading) { const o = {}, ok = (a, b) => { const s = land.sample(a, b, 0, o); if (s.d < 14) return false; const z = s.h; for (const [i, j] of [[9, 0], [-9, 0], [0, 9], [0, -9]]) if (Math.abs(land.height(a + i, b + j) - z) > 4) return false; return true; }; if (ok(x, y)) return { x, y, heading };
     for (let r = 15; r < 6000; r *= 1.12) for (let k = 0; k < 16; k++) { const a = heading + k * .3927 * (k & 1 ? 1 : -1), X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r; if (ok(X, Y)) return onRoad(X, Y, heading) || { x: X, y: Y, heading }; } return { x, y, heading }; }
-  const api = { car, ride, root, spray, feel, on: false,
-    enter(me) { const h = (90 - me.yaw) / deg, x = me.x + Math.cos(h) * 12, y = me.y + Math.sin(h) * 12, at = onStreet(x, y, h) || onRoad(x, y, h) || dry(x, y, h); if (at.z > -1e3) car.z = at.z; put(at.x, at.y, wrap(at.heading)); input.steer = 0; cam.h = car.heading; cam.z = car.z; cam.turn = cam.tilt = 0; cam.yaw = null; api.on = root.visible = true; },
-    leave(me) { api.on = false; me.x = car.x + Math.sin(car.heading) * 6; me.y = car.y - Math.cos(car.heading) * 6; me.z = feel(me.x, me.y, {}).y + 5.5; me.pitch = 0; cover()?.car?.(0); note(''); },
+  const seat = () => { input.steer = 0; cam.h = car.heading; cam.z = car.z; cam.turn = cam.tilt = 0; cam.yaw = null; cam.long = 24 + (now.length - 13) * .8; cam.up = 9.5 + Math.max(0, now.height - 5.9) * .8; cam.aim = 5 + Math.max(0, now.height - 5.9) * .45; api.on = api.fresh = true; api.rolling = 0; };
+  const drop = () => { if (mine) traffic()?.leave(mine.item); mine = null; }, use = what => { now = what; S = what.S; };
+  /** the eye glides from where it was into its place behind the car */
+  const glide = me => { cam.from = [me.x, me.y, me.z, me.yaw, me.pitch]; cam.t = 0; };
+  const api = { car, ride: null, root, spray, feel, fetch, on: false, rolling: 0, /** 0 to 1: how deep in tall corn, set by js/corn.js */ inCrop: 0, /** the body shivers under blows */ rattle(k) { cam.shake = Math.max(cam.shake, k); }, /** what is driven or was left last, when it is not the yellow cab */ get mine() { return mine?.item || null; }, get now() { return now; },
+    enter(me, again = null) { const h = (90 - me.yaw) / deg, x = me.x + Math.cos(h) * 12, y = me.y + Math.sin(h) * 12, at = onStreet(x, y, h) || onRoad(x, y, h) || dry(x, y, h); if (!again) drop(); use(again || yellow); if (mine = again) again.item = traffic().take(again.item); if (at.z > -1e3) car.z = at.z; put(at.x, at.y, wrap(at.heading)); seat(); if (!again) root.visible = true; },
+    /** into the yellow cab where it stands */ back(me) { glide(me); drop(); use(yellow); read(); seat(); }, /** is the yellow cab within reach of someone on foot? */ beside: (x, y, z) => root.visible && !api.on && Math.hypot(root.position.x - x, -root.position.z - y) < 8 && Math.abs(root.position.y - z) < 5,
+    take(c, me) { const T = traffic(); glide(me); drop(); const speed = c.u || 0, o = T.take(c), v = o.v, m = (o.T.front - o.T.back) / 2; car.z = v.z; use(mine = borrow(THREE, o, T.info(o), { x: v.x + Math.sin(v.yaw) * m, y: v.y + Math.cos(v.yaw) * m, heading: Math.PI / 2 - v.yaw }, { ground: feel, tracks: pressed, onEvent: heard })); for (let i = 0; i < 4; i++) land.tracks?.lift(i); read(); if (speed > 1) S.push(speed / U); seat(); },
+    leave(me) { const gone = now; api.on = false; api.rolling = Math.abs(S.speed) > .3 ? 6 : 0; const out = gone.half + 2.4, right = [Math.sin(car.heading), -Math.cos(car.heading)], z = feel(car.x, car.y, {}).y; let side = 1; for (const k of [1, -1]) if (!blocked(car.x + right[0] * out * k, car.y + right[1] * out * k, z + 5.5)) { side = k; break; }
+      me.x = car.x + right[0] * out * side; me.y = car.y + right[1] * out * side; me.z = feel(me.x, me.y, {}).y + 5.5; me.pitch = 0; cover()?.car?.(0); note(''); if (mine && !api.rolling) traffic()?.leave(mine.item); return mine; },
+    /** nobody at the wheel */ roll(dt) { if (api.on || !(api.rolling > 0)) return; api.rolling -= dt; Object.assign(S.input, { steer: 0, gas: 0, brake: .25, hand: 1 }); bump(dt); S.step(dt); read(); if (Math.abs(S.speed) < .15 || api.rolling <= 0) { api.rolling = 0; if (mine) traffic()?.leave(mine.item); } },
     step(dt, keys, stick, me) { drive(dt, keys, stick); spray.wheels(S.wheels, car, dt, land.roads); look(dt, me); }, look };
+
+  /* ---- walls, rails, posts and other vehicles: the body is a row of three round ones. A blow takes the speed into the wall and turns the car by it ---- */
+  const last = [null, null, null], RIM = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]), within = new Uint8Array(24);
+  /** houses that say themselves where they are solid: which way out? What the car already stood in when it was taken doesn't count */
+  function house(k, x, y, z, r, first) { let nx = 0, ny = 0; for (let i = 0; i < 8; i++) { const [a, b] = RIM[i], in_ = blocked(x + a * r, y + b * r, z + 5.5), j = k * 8 + i; if (first) within[j] = in_ ? 1 : 0; else if (!in_) within[j] = 0; else if (!within[j]) { nx -= a; ny -= b; } } const l = Math.hypot(nx, ny); return l > .1 ? { x: x + nx / l * .3, y: y + ny / l * .3, nx: nx / l, ny: ny / l } : null; }
+  function bump(dt) {
+    const st = S.state, near = walls(), T = traffic(), r = now.half * .92, reach = Math.max(0, now.length / 2 - r), fx = Math.cos(car.heading), fy = Math.sin(car.heading), z = car.z; near?.update(car.x, car.y, dt); const fresh = api.fresh; api.fresh = false; let mx = 0, my = 0, worst = 0;
+    for (let k = 0; k < 3; k++) {
+      const x = car.x + fx * reach * (1 - k) + mx, y = car.y + fy * reach * (1 - k) + my, was = last[k]; let q = null;
+      const v = T?.push?.(x, y, z, r, mine?.item); if (v) q = v;
+      if (!q && near?.ready) { const p = near.push(x, y, z + 1.7, z + 4.6, r); if (p.hit) q = p; }
+      if (!q) q = house(k, x, y, z, r, fresh);
+      if (!q && collisions?.size && was && Math.hypot(was[0] - x, was[1] - y) < 12) { const p = collisions.hit(was[0], was[1], x, y, { z, radius: r, height: 4.6, step: 1.1, speed: Math.abs(car.v) }); if (p) { if (p.breaks) { collisions.break(p.id, { x: p.x, y: p.y, z: z + 2, vx: fx * car.v, vy: fy * car.v, power: Math.abs(car.v) }); st.vx *= .82; st.vz *= .82; } else q = p; } }
+      last[k] = [q ? q.x : x, q ? q.y : y]; if (!q) continue;
+      const l = Math.hypot(q.nx, q.ny) || 1, nx = q.nx / l, nz = -q.ny / l, ax = (x - nx * r - st.X * U) / U, az = (-y - nz * r - st.Z * U) / U, c = az * nx - ax * nz, vn = st.vx * nx + st.vz * nz + st.r * c - (q.u ? (Math.sin(q.c.v.yaw) * nx - Math.cos(q.c.v.yaw) * nz) * q.u / U : 0);
+      mx += q.x - x; my += q.y - y; st.X += (q.x - x) / U; st.Z -= (q.y - y) / U;
+      if (vn < 0) { const j = -(1.18 * vn) / (1 / S.tune.mass + c * c / S.tune.Iyaw); st.vx += j * nx / S.tune.mass; st.vz += j * nz / S.tune.mass; st.r = clamp(st.r + j * c / S.tune.Iyaw, -2.5, 2.5); st.vth += clamp(vn * (nx * Math.sin(st.h) + nz * Math.cos(st.h)) * -.05, -.6, .6); const u = st.vx * Math.sin(st.h) + st.vz * Math.cos(st.h); for (const w of S.wheels) w.w = u / S.rolling; worst = Math.max(worst, -vn); }
+    }
+    if (worst > 2) cam.shake = Math.min(1, worst / 9);
+  }
 
   /* ---- driving ---- */
   const input = { steer: 0 };
@@ -528,16 +588,23 @@ async function mountCab({ THREE, scene, land, trails, water, cover, phone, net =
     input.steer += (side - input.steer) * Math.min(1, dt * (side ? 4.2 : 7));
     Object.assign(S.input, { steer: input.steer, gas: up || (back ? -.7 * down : 0), brake: up ? (S.speed < -.6 ? .8 : 0) : back ? 0 : down, hand: k.Space ? 1 : 0 });
     if (water?.car) { const w = water.car(S.forWater(), dt); w.lift = Math.min(w.lift, .45); S.inWater(w); }      // the wheels keep over half the weight, so the cab can always wade out
-    S.step(dt); read(); print();
+    bump(dt); S.step(dt); read(); print();
   }
 
   /* ---- the eye: 24 ft behind the car and 9.5 ft up, looking at a point 5 ft over it. Dragging walks round the cab, down to the wheels; it swings back once you drive on ---- */
-  const cam = { h: 0, z: 0, turn: 0, tilt: 0, yaw: null, pitch: 0, rest: 0 }, BACK = 24, UP = 9.5;
+  const cam = { h: 0, z: 0, turn: 0, tilt: 0, yaw: null, pitch: 0, rest: 0, long: 24, up: 9.5, aim: 5, from: null, t: 1, shake: 0, near: 1 };
   function look(dt, me) {
+    const deep = api.inCrop || 0, BACK = cam.long * (1 - .22 * deep), UP = cam.up * (1 - .34 * deep);      // in tall corn (js/corn.js) the eye comes down between the walls of the lane
     if (cam.yaw !== null) { const a = ((me.yaw - cam.yaw + 540) % 360 - 180) / deg, b = me.pitch - cam.pitch; if (a || b) { cam.turn = wrap(cam.turn + a * 1.4); cam.tilt = clamp(cam.tilt - b / deg, -.31, .75); cam.rest = 0; } else if ((cam.rest += dt) > 2.5 && Math.abs(car.v) > 6) { const e = Math.exp(-dt * 1.2); cam.turn *= e; cam.tilt *= e; } }
     cam.h += wrap(car.heading - cam.h) * (1 - Math.exp(-dt * 3.2)); cam.z = Math.abs(car.z - cam.z) > 8 ? car.z : cam.z + (car.z - cam.z) * (1 - Math.exp(-dt * 7));
-    const h = cam.h - cam.turn, e = Math.atan2(UP, BACK) + cam.tilt, R = Math.hypot(UP, BACK), d = R * Math.cos(e), cx = car.x - Math.cos(h) * d, cy = car.y - Math.sin(h) * d, low = cam.tilt < -.05, cz = Math.max(cam.z + R * Math.sin(e), land.height(cx, cy) + (low ? 1.3 : 4)), aim = 5 + 12 * Math.min(0, cam.tilt), ahead = 12 * Math.max(0, Math.cos(cam.turn)) * (low ? .3 : 1);
-    me.x = cx; me.y = cy; me.z = cz; cam.yaw = me.yaw = (90 - h * deg + 720) % 360; cam.pitch = me.pitch = Math.atan2(cam.z + aim - cz, d + ahead) * deg; me.bob = 0; cover()?.car?.(car.x, car.y, car.heading);
+    const h = cam.h - cam.turn, e = Math.atan2(UP, BACK) + cam.tilt, R = Math.hypot(UP, BACK), d = R * Math.cos(e), cx = car.x - Math.cos(h) * d, cy = car.y - Math.sin(h) * d, low = cam.tilt < -.05, cz = Math.max(cam.z + R * Math.sin(e), land.height(cx, cy) + (low ? 1.3 : 4)), aim = cam.aim + 12 * Math.min(0, cam.tilt), ahead = 12 * Math.max(0, Math.cos(cam.turn)) * (low ? .3 : 1);
+    // a wall between the car and the eye brings the eye in at once, and lets it out slowly; posts and wires don't
+    { const N = walls(), oz = cam.z + aim + 1.5, L = Math.hypot(cx - car.x, cy - car.y, cz - oz), ux = (cx - car.x) / L, uy = (cy - car.y) / L, uz = (cz - oz) / L, f = Math.hypot(ux, uy) || 1; let free = 1; if (N?.ready) { let far = 0; for (const k of [-1.3, 1.3]) far = Math.max(far, N.ray(car.x - uy / f * k, car.y + ux / f * k, oz, ux, uy, uz, L + 1)?.t ?? 1e9); free = clamp((far - 2.5) / L, .3, 1); } for (let d = 9; d < L * free; d += 1.5) if (blocked(car.x + ux * d, car.y + uy * d, oz + uz * d)) { free = clamp((d - 2) / L, .3, 1); break; }
+      cam.near = free < cam.near ? cam.near + (free - cam.near) * (1 - Math.exp(-dt * 24)) : cam.near + (free - cam.near) * (1 - Math.exp(-dt * 2)); me.x = car.x + (cx - car.x) * cam.near; me.y = car.y + (cy - car.y) * cam.near; me.z = oz + (cz - oz) * cam.near; }
+    let yaw = (90 - h * deg + 720) % 360, pitch = Math.atan2(cam.z + aim - cz, d + ahead) * deg;
+    if (cam.shake > .01) { me.z += (Math.random() - .5) * cam.shake * .5; cam.shake *= Math.exp(-dt * 9); }
+    if (cam.from) { cam.t += dt / .7; const k = clamp(cam.t, 0, 1), e = 1 - k * k * (3 - 2 * k), [x, y, z, a, b] = cam.from; me.x += (x - me.x) * e; me.y += (y - me.y) * e; me.z += (z - me.z) * e; yaw = (yaw + ((a - yaw + 1260) % 360 - 180) * e + 360) % 360; pitch += (b - pitch) * e; if (k >= 1) cam.from = null; }
+    cam.yaw = me.yaw = yaw; cam.pitch = me.pitch = pitch; me.bob = 0; cover()?.car?.(car.x, car.y, car.heading);
   }
   return api;
 }

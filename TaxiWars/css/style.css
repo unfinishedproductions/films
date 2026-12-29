@@ -1,14 +1,59 @@
-html,body{margin:0;height:100%;overflow:hidden;background:#8fa3b3;font:15px/1.4 system-ui,sans-serif;color:#fff;-webkit-user-select:none;user-select:none}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}canvas.look{cursor:none}canvas.drag{cursor:grab}canvas.drag:active{cursor:grabbing}
-.ui{position:fixed;display:flex;gap:8px;align-items:center;text-shadow:0 1px 3px #0009}
-#burger{left:12px;top:12px;width:52px;height:48px;font-size:24px;line-height:1;justify-content:center;z-index:41;padding:0}
-#bar{left:0;top:0;bottom:0;width:min(330px,86vw);box-sizing:border-box;padding:70px 14px 20px;flex-direction:column;align-items:stretch;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;background:#1d2a2ef2;border-right:1px solid #ffffff30;z-index:40}#bar[hidden]{display:none}
-#bar h3{margin:12px 2px 0;font-size:13px;font-weight:600;color:#ffd58a}#bar button{min-height:46px;text-align:left;flex:none}
-#dot{position:fixed;left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0008;pointer-events:none}#dot[hidden]{display:none}
-#hint{left:14px;bottom:14px;opacity:.9;transition:opacity 1s;pointer-events:none}
-#act{left:50%;bottom:120px;transform:translateX(-50%)}#use{font-weight:600;background:#7a4b12e6}#use[hidden]{display:none}
-#credit{right:10px;bottom:6px;gap:4px;font-size:11px;opacity:.75}#credit a{color:inherit}
-#place{max-width:min(340px,calc(100vw - 24px))}select,button{font:inherit;color:#fff;background:#1d2a2ecc;border:1px solid #ffffff40;border-radius:8px;padding:8px 12px;min-height:40px}button:hover,select:hover{background:#2c3d42e0}
-#stick{left:24px;bottom:28px;width:120px;height:120px;border-radius:50%;background:#1d2a2e66;border:1px solid #ffffff50;display:none;touch-action:none}#knob{position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:#ffffffb0}
-#load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:#3c4a50;transition:opacity .8s;font-size:18px}
-@media (pointer:coarse){#stick{display:block}#hint{display:none}}
+/* The page over the picture. Black enamel, thin nickel lines, cream letters: the look of a car's instrument board of the twenties. */
+@font-face { font-family: Josefin; src: url(fonts/josefin-sans.woff2) format('woff2'); font-weight: 100 700; font-display: swap; }
+:root { --ink: #14130ff0; --plate: #171612c8; --line: #d9cdb038; --cream: #f1e7d0; --dim: #b9ae97; --brass: #e0b35c; --red: #c2361f; --edge: 20px; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #8fa3b3; color: var(--cream); font: 400 16px/1.35 Josefin, 'Century Gothic', sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#view.look { cursor: none; } #view.drag { cursor: grab; } #view.drag:active { cursor: grabbing; }
+.ui { position: fixed; display: flex; gap: 8px; align-items: center; text-shadow: 0 1px 3px #000b; }
+button, select { font: inherit; color: var(--cream); background: var(--plate); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px 7px; min-height: 42px; cursor: pointer; }
+button:hover, select:hover { background: #2a2720e6; border-color: #d9cdb070; } button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+
+/* menu */
+#burger { right: var(--edge); top: var(--edge); width: 46px; height: 46px; min-height: 0; padding: 0; justify-content: center; font: 24px/1 system-ui, sans-serif; border-radius: 50%; z-index: 41; }
+#bar { right: 0; top: 0; bottom: 0; width: min(330px, 86vw); box-sizing: border-box; padding: 78px 18px 24px; flex-direction: column; align-items: stretch; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; background: var(--ink); border-left: 1px solid var(--line); z-index: 40; }
+#bar h3 { margin: 14px 2px 0; font-size: 14px; font-weight: 600; color: var(--brass); } #bar button { min-height: 46px; text-align: left; flex: none; }
+#place { max-width: min(340px, calc(100vw - 24px)); }
+
+/* marks over the picture */
+#dot { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #0008; pointer-events: none; }
+#hint { left: 50%; bottom: 22px; transform: translateX(-50%); max-width: 46vw; text-align: center; opacity: .92; transition: opacity 1s; pointer-events: none; }
+#credit { right: 12px; bottom: 5px; gap: 4px; font: 11px system-ui, sans-serif; opacity: .7; } #credit a { color: inherit; }
+#act { left: 50%; bottom: 120px; transform: translateX(-50%); } #use { font-weight: 600; background: #6b4210e6; border-color: #e0b35c80; }
+#load { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: #35393a; transition: opacity .8s; font-size: 20px; z-index: 50; }
+
+/* thumb stick, only where there is a finger */
+#stick { left: 26px; bottom: 30px; width: 128px; height: 128px; box-sizing: border-box; border-radius: 50%; background: #14130f59; border: 1px solid #f1e7d059; box-shadow: inset 0 0 0 7px #14130f38; display: none; touch-action: none; }
+#knob { position: absolute; left: 38px; top: 38px; width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #f6efdd, #b9ae97 70%); opacity: .82; }
+
+/* round map */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; } #hud > * { pointer-events: auto; }
+#compass { position: absolute; left: var(--edge); bottom: var(--edge); border-radius: 50%; } #compass canvas { display: block; border-radius: 50%; cursor: pointer; filter: drop-shadow(0 2px 7px #0009); touch-action: manipulation; }
+#street { position: absolute; left: calc(100% + 16px); bottom: 14px; white-space: nowrap; font-size: 21px; font-weight: 600; text-shadow: 0 1px 4px #000c, 0 0 12px #0007; opacity: .55; pointer-events: none; } #street.new { animation: street 5s ease-out; } @keyframes street { 0% { opacity: 0; } 8%, 70% { opacity: 1; } 100% { opacity: .55; } }
+
+/* what you hold */
+#gun { position: absolute; right: var(--edge); bottom: 28px; width: 148px; height: 78px; padding: 9px 12px; border-radius: 8px; background: linear-gradient(#24221cc4, #12110ecc); border: 1px solid #d9cdb04d; touch-action: none; }
+#gun img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 2px #000a); pointer-events: none; } #gun i { position: absolute; right: 8px; top: 7px; font: 600 11px Josefin, sans-serif; color: var(--dim); } #gun i:empty { display: none; }
+#gun span { position: absolute; right: 9px; bottom: 4px; display: flex; gap: 3px; font-size: 19px; font-weight: 600; } #gun span b { width: 6px; height: 12px; border-radius: 3px 3px 1px 1px; background: #f1e7d02e; } #gun span b.live { background: linear-gradient(90deg, #f0cf85, #b07a2a); }
+
+/* choosing: the cylinder itself is drawn in the picture */
+.picking #gun, .picking #compass { opacity: 0; pointer-events: none; } #gun, #compass { transition: opacity .15s; }
+#glass { position: absolute; inset: 0; touch-action: none; }
+#pick { position: absolute; top: 0; bottom: 0; transform: translateX(-50%); pointer-events: none; text-align: center; text-shadow: 0 1px 3px #000; } #pick .head { position: absolute; left: 0; right: 0; }
+#pick .kind { font-size: 17px; color: var(--brass); font-weight: 600; } #pick .name { font-size: clamp(27px, 4.2vw, 44px); line-height: 1.12; font-weight: 600; } #pick .note { margin-top: 4px; font-size: 18px; color: #ddd2bb; } #pick .help { position: absolute; left: -10%; right: -10%; font-size: 15px; color: var(--dim); }
+#row { position: absolute; inset: 0; pointer-events: none; } #row button { position: absolute; transform: translate(-50%, -50%); height: 84px; padding: 10px; background: #1a1813a8; border-color: #d9cdb02e; pointer-events: auto; opacity: .66; } #row button.on { opacity: 1; border-color: var(--brass); background: #2c261a; } #row img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+
+/* town map */
+#town { position: absolute; inset: 0; background: #d9cfb4; color: #3b2f25; } #town canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+#town .title { position: absolute; left: 24px; top: 20px; padding: 12px 18px 8px; background: #f3ead4f2; border: 1px solid #3b2f2580; outline: 1px solid #3b2f2540; outline-offset: 3px; pointer-events: none; } #town .title b { display: block; font-size: 25px; line-height: 1.1; font-weight: 600; } #town .title i { font-size: 16px; font-style: normal; color: #7a5a3c; }
+#town .tools { position: absolute; right: 20px; top: 20px; display: flex; flex-direction: column; gap: 8px; } #town button { background: #f3ead4f5; color: #3b2f25; border-color: #3b2f2566; } #town .tools button { width: 46px; height: 46px; padding: 0; font: 23px/1 system-ui, sans-serif; } #town button:hover { background: #fffaf0; } #town .tools button:last-child { order: -1; margin-bottom: 8px; background: #3b2f25; color: #f3ead4; }
+#town .tip { position: absolute; transform: translate(-50%, -100%) translateY(-14px); display: grid; grid-template-columns: auto auto; gap: 6px; padding: 12px; background: #fffaf0f7; border: 1px solid #3b2f2580; border-radius: 6px; box-shadow: 0 4px 14px #0004; } #town .tip b { grid-column: 1 / -1; font-size: 18px; font-weight: 600; } #town .tip button { min-height: 40px; }
+.reading #compass, .reading #gun { display: none; } body:has(.reading) #burger, body:has(.reading) #credit, body:has(.reading) #hint, body:has(.reading) #stick, body:has(.reading) #act, body:has(.picking) #hint, body:has(.picking) #stick, body:has(.picking) #dot { visibility: hidden; }
+
+/* phones: map at the top so that both thumbs are free */
+@media (pointer: coarse) { :root { --edge: 12px; } #stick { display: block; } #hint { display: none; } #credit { right: auto; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 10px; } #compass { top: var(--edge); bottom: auto; } #street { left: 6px; top: calc(100% + 5px); bottom: auto; font-size: 16px; } #gun { width: 116px; height: 66px; bottom: 34px; } #town .title { left: 14px; top: 14px; } #town .tools { right: 12px; top: 12px; } #act { bottom: 176px; } }
+/* a page that starts again inside the travel cloud (js/travel.js): pictures of that cloud drift by, no text */
+.in-cloud body{background:none}.in-cloud #load{background:none;color:transparent}.in-cloud .ui,.in-cloud #dot,.in-cloud #hud{visibility:hidden}
+.flying #dot,.flying #hint{visibility:hidden}#hud{transition:opacity 1s}.flying #hud{opacity:0}
+#cloud{position:fixed;inset:0;overflow:hidden;transition:opacity 1.2s;pointer-events:none;z-index:30}#cloud div{position:absolute;inset:0;background:center/cover;opacity:0;animation:drift linear infinite;will-change:transform,opacity}
+@keyframes drift{0%{opacity:0;transform:scale(1)}33%{opacity:1}67%{opacity:0;transform:scale(1.5)}100%{opacity:0;transform:scale(1)}}

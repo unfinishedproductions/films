@@ -17,3 +17,9 @@
 `map-data/roads`: courses from the project's 1851 map study.
 
 `map-data/early-days/first-railroads`: the project's own work. Track alignments: © OpenStreetMap contributors, ODbL, through Overture Maps Foundation.
+
+Microsoft Rocketbox Avatar Library, MIT License, Copyright (c) 2020 Microsoft: body and recorded moves of the man you play.
+
+"Realtime Ranchers" by Lyndon Daniels, CC0: the horse of the market wagons.
+
+`sounds/corn.mp3`: cut and mixed from two recordings made in real corn fields. "Walking through corn field, picking corn heads" by PianoFarm, CC BY 4.0, https://freesound.org/people/PianoFarm/sounds/495623/ (cut into single snaps, speed and loudness changed). "VEGEMisc_Walking Through Corn Field" by zazz.sound.design, CC0, https://freesound.org/people/zazz.sound.design/sounds/613567/.
