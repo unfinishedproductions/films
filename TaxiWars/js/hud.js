@@ -42,7 +42,7 @@ async function createAtlas({ land, city, net, year }) {
     const [a, b, e, g, B] = await Promise.all([get('city/railroad/rail.json'), get('city/south-branch/rail.json'), get('city/lake-elevated/line.json'), get('downtown/ground.json'), zipped('downtown/buildings.dat')]);
     for (const r of [a, b]) for (const t of r?.tracks || []) { const p = []; for (let i = 0; i < t.length; i += 3) p.push(t[i], t[i + 1]); L.rail.push(lay(p)); }
     if (e) L.el.push(lay(flat(e.line))); for (const q of g?.green || []) L.green.push(lay(flat(q.poly)));
-    if (B) { L.posts = B.posts; for (const h of B.b) { const p = h.slice(2).map(v => v / 10), b = box(p), k = `${floor((b[0] + b[2]) / 1200)}_${floor((b[1] + b[3]) / 1200)}`; (L.houses.get(k) || L.houses.set(k, []).get(k)).push({ p, b, up: (h[1] - h[0]) / 10, z: h[0] / 10 }); } }
+    if (B) { const { GONE_OLD } = await import('./downtown-buildings.js'); L.posts = B.posts; for (const [i, h] of B.b.entries()) { if (GONE_OLD.has(i)) continue; const p = h.slice(2).map(v => v / 10), b = box(p), k = `${floor((b[0] + b[2]) / 1200)}_${floor((b[1] + b[3]) / 1200)}`; (L.houses.get(k) || L.houses.set(k, []).get(k)).push({ p, b, up: (h[1] - h[0]) / 10, z: h[0] / 10 }); } }
     if (net) { const loop = { 'Wells Street': 'v', 'Wabash Avenue': 'v', 'Lake Street': 'h', 'Van Buren Street': 'h' }; for (const i of net.edges(-1200, -1700, 1900)) { const q = net.edge(i), n = Object.keys(loop).find(n => q.name?.endsWith(n)); if (!n) continue; const p = [...q.points], b = box(p); if (b[0] > -1950 && b[2] < 420 && b[1] > -3000 && b[3] < -130) L.el.push(lay(p)); } }
   } else {
     if (year > 1600 && year <= 1835) for (const t of (await get('trails/trails.json'))?.paths || []) L.trail.push({ ...lay(flat(t.pts)), main: t.kind === 'main' });

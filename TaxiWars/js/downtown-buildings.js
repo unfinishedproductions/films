@@ -431,12 +431,14 @@ function lots(all) {
   const CELL = 200, grid = new Map(), key = (i, j) => i * 4096 + j; for (const q of all) { const X = q.P.map(p => p[0]), Y = q.P.map(p => p[1]); q.b = [min(...X), min(...Y), max(...X), max(...Y)]; for (let a = floor(q.b[0] / CELL); a <= floor(q.b[2] / CELL); a++) for (let c = floor(q.b[1] / CELL); c <= floor(q.b[3] / CELL); c++) { const g = grid.get(key(a, c)); g ? g.push(q) : grid.set(key(a, c), [q]); } }
   return { grid, key, CELL, next(q, i) { const A = q.P[i], B = q.P[(i + 1) % q.P.length], l = hypot(B[0] - A[0], B[1] - A[1]) || 1, t = [(B[0] - A[0]) / l, (B[1] - A[1]) / l]; let h = -1e9; for (const k of [.2, .5, .8]) { const x = A[0] + (B[0] - A[0]) * k + t[1] * 3, y = A[1] + (B[1] - A[1]) * k - t[0] * 3; for (const o of grid.get(key(floor(x / CELL), floor(y / CELL))) || []) if (o !== q && x > o.b[0] && x < o.b[2] && y > o.b[1] && y < o.b[3] && o.z + o.H > h && inside(o.P, x, y)) h = o.z + o.H; } return h; } };
 }
+/** Old houses of the map that had to go before 1928: sheds and warehouses on ground that the Michigan Avenue bridge (opened in 1920), its approaches and its four plazas took. Numbers in map-data/downtown/houses.json, and the same houses in map-data/downtown/buildings.dat, which the town map and the shade from afar read */
+const GONE = new Set(['d3251', 'd3252', 'd3639', 'd3687', 'd3688', 'd3689', 'd4207', 'd4208']), GONE_OLD = new Set([3560, 3561, 3948, 3996, 3997, 3998, 4516, 4517]);
 /** the houses are drawn in squares of this many feet: only those in view */
 const BLOCK = 1200, square = q => floor((q.b[0] + q.b[2]) / 2 / BLOCK) * 8192 + floor((q.b[1] + q.b[3]) / 2 / BLOCK);
 async function mount({ THREE, renderer, scene, sky = null, skyPars = sky ? SKY_PARS : '', quality = 1, phone = false, year = 1928, climbs = null, collisions = null, only = null, records = null, space = null } = {}) {
   const D = records ? { b: records } : await fetch(mapFile('downtown/houses.json')).then(r => r.json()), E = await createEngine({ THREE, renderer, quality: phone ? 0 : quality, phone, sky: skyPars ? sky : null, skyPars, space: space || { types: 1536, houses: 6144, layers: phone ? [1100, 40] : [1100, 60], rows: phone ? 1536 : 3072, block: true } }), list = [], iron = []; let now = year;
   const stands = q => q.from <= now; let t = performance.now(); const breathe = async ms => { if (performance.now() - t > ms) { await new Promise(f => setTimeout(f)); t = performance.now(); } };
-  const all = D.b.map((r, i) => records ? r : record(r, i)), { grid, key, CELL, next } = lots(all);
+  const all = D.b.map((r, i) => records ? r : record(r, i)).filter(q => records || !GONE.has(q.id)), { grid, key, CELL, next } = lots(all);
   for (const q of [...all].sort((a, b) => square(a) - square(b))) { if (only && !only(q)) continue; q.nb ??= q.cls.map((c, i) => c === 2 ? next(q, i) : 0); const d = describe(q); d.square = square(q); q.h = E.make(d); q.plan = d.plan; q.zr = q.h.tops.reduce((a, r) => max(a, typeof r.z === 'number' ? r.z : -1e9), -1e9); const e = escapeOf(q, d.plan); if (e) { e.q = q; e.off = !stands(q); iron.push(e); } list.push(q); if (stands(q)) E.show(q.h, true, true); await breathe(24); }
   while (!E.work(24)) await new Promise(f => setTimeout(f)); for (const q of list) { q.h.up = 1; E.show(q.h, stands(q), true); }
   const esc = createEscapes({ THREE, list: iron, quality: phone ? 0 : quality, phone, climbs }); E.group.add(esc.group); E.group.name = 'downtown houses'; if (scene) scene.add(E.group);
@@ -453,4 +455,4 @@ async function mount({ THREE, renderer, scene, sky = null, skyPars = sky ? SKY_P
     dispose() { for (const id of walls.values()) collisions?.remove(id); esc.dispose(); E.group.removeFromParent(); E.dispose(); } };
 }
 const downtownBuildings = { mount };
-export { downtownBuildings, mount, lots, describe, plan, record, escapeOf, createEscapes, QUARTERS, MIX, UP, quarterOf, FLOORS, GROUND, ALLEY, inside, rng };
+export { GONE_OLD, downtownBuildings, mount, lots, describe, plan, record, escapeOf, createEscapes, QUARTERS, MIX, UP, quarterOf, FLOORS, GROUND, ALLEY, inside, rng };
