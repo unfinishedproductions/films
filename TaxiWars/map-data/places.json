@@ -1,9 +1,1 @@
-[
- {"name":"River, outer bank","x":-4556,"y":974,"z":5.5,"yaw":248.7,"pitch":-10},
- {"name":"River, quiet bend","x":-1199,"y":-2280,"z":5.5,"yaw":220.6,"pitch":-6},
- {"name":"Lake beach","x":4157,"y":-3000,"z":5.5,"yaw":48,"pitch":-7},
- {"name":"Dunes from the beach","x":4813,"y":2600,"z":5.5,"yaw":250.9,"pitch":-3},
- {"name":"Open prairie","x":-1500,"y":4800,"z":5.5,"yaw":60,"pitch":-4},
- {"name":"Lake bluffs","x":-1100,"y":27500,"z":60,"yaw":325,"pitch":-10},
- {"name":"High above the forks","x":-2800,"y":-1800,"z":900,"yaw":20,"pitch":-14}
-]
+[{"name":"River, outer bank","x":-4556.0,"y":974.0,"z":5.5,"yaw":248.7,"pitch":-10},{"name":"River, quiet bend","x":-1199.0,"y":-2280.0,"z":5.5,"yaw":220.6,"pitch":-6},{"name":"Lake beach","x":4157.0,"y":-3000.0,"z":5.5,"yaw":48,"pitch":-7},{"name":"Dunes from the beach","x":4809.2,"y":2599.9,"z":5.5,"yaw":250.9,"pitch":-3},{"name":"Open prairie","x":-1490.2,"y":4424.0,"z":5.5,"yaw":60.3,"pitch":-4},{"name":"Lake bluffs","x":-1631.1,"y":21810.7,"z":60,"yaw":324.5,"pitch":-10},{"name":"High above the forks","x":-2800.0,"y":-1800.0,"z":900,"yaw":20,"pitch":-14}]

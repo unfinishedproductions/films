@@ -1,14 +1,1 @@
-[
-{"name":"The Wolf tavern, Wolf Point","year":1830,"x":-3625,"y":70,"z":5.5,"yaw":245,"pitch":1},
-{"name":"Forks of the river from the air","year":1830,"x":-2900,"y":900,"z":150,"yaw":215,"pitch":-20},
-{"name":"Lake Street, ruts and mud","year":1835,"x":-1180,"y":-245,"z":5.5,"yaw":268,"pitch":1},
-{"name":"The Dearborn Street drawbridge","year":1835,"x":-1140,"y":140,"z":5.5,"yaw":10,"pitch":0},
-{"name":"A homestead's wheat behind a rail fence","year":1858,"x":-22750,"y":33238,"z":6.5,"yaw":20,"pitch":-8},
-{"name":"A homestead's corn","year":1858,"x":-22845,"y":33060,"z":5.5,"yaw":275,"pitch":-3},
-{"name":"Homesteads and their fields from the air","year":1858,"x":-22870,"y":33300,"z":70,"yaw":150,"pitch":-22},
-{"name":"Lake Street, sunk planks","year":1858,"x":-880,"y":-245,"z":5.5,"yaw":268,"pitch":1},
-{"name":"First railroads: the depot by the lake","year":1858,"x":700,"y":-900,"z":30,"yaw":350,"pitch":-6},
-{"name":"The town and the river from the lake","year":1858,"x":1500,"y":900,"z":300,"yaw":240,"pitch":-16},
-{"name":"Lake Street before the fire","year":1870,"x":-880,"y":-245,"z":5.5,"yaw":268,"pitch":1},
-{"name":"The wooden city from the lake","year":1870,"x":1500,"y":900,"z":300,"yaw":240,"pitch":-16}
-]
+[{"name":"The Wolf tavern, Wolf Point","year":1830,"x":-3625.0,"y":70.0,"z":5.5,"yaw":245,"pitch":1},{"name":"Forks of the river from the air","year":1830,"x":-2900.0,"y":900.0,"z":150,"yaw":215,"pitch":-20},{"name":"Lake Street, ruts and mud","year":1835,"x":-1180.0,"y":-245.0,"z":5.5,"yaw":268,"pitch":1},{"name":"The Dearborn Street drawbridge","year":1835,"x":-1140.0,"y":140.0,"z":5.5,"yaw":10,"pitch":0},{"name":"A homestead's wheat behind a rail fence","year":1858,"x":-23837.5,"y":28869.1,"z":6.5,"yaw":18.5,"pitch":-8},{"name":"A homestead's corn","year":1858,"x":-23902.3,"y":28753.4,"z":5.5,"yaw":273.5,"pitch":-3},{"name":"Homesteads and their fields from the air","year":1858,"x":-23929.2,"y":28909.2,"z":70,"yaw":148.4,"pitch":-22},{"name":"Lake Street, sunk planks","year":1858,"x":-880.0,"y":-245.0,"z":5.5,"yaw":268,"pitch":1},{"name":"First railroads: the depot by the lake","year":1858,"x":700.0,"y":-900.0,"z":30,"yaw":350,"pitch":-6},{"name":"The town and the river from the lake","year":1858,"x":1500.0,"y":900.0,"z":300,"yaw":240,"pitch":-16},{"name":"Lake Street before the fire","year":1870,"x":-880.0,"y":-245.0,"z":5.5,"yaw":268,"pitch":1},{"name":"The wooden city from the lake","year":1870,"x":1500.0,"y":900.0,"z":300,"yaw":240,"pitch":-16}]

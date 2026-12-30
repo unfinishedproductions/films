@@ -192,7 +192,8 @@ async function mount({ THREE, renderer, scene, land, sky, quality = 1, phone = f
 
   /* ---------- street level: the natural ground, evened out, never under 8 ft above datum (streets here had been filled to that by 1928) ---------- */
   const GR = D.cell, nodes = new Map(), node = (i, j) => { const k = key(i, j); let v = nodes.get(k); if (v === undefined) { v = 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) v += land.raw.height(i * GR + a * 80, j * GR + b * 80); nodes.set(k, v = max(8, v / 9)); } return v; };
-  const level = (x, y) => { const u = x / GR, v = y / GR, i = floor(u), j = floor(v), a = u - i, b = v - j; return (node(i, j) * (1 - a) + node(i + 1, j) * a) * (1 - b) + (node(i, j + 1) * (1 - a) + node(i + 1, j + 1) * a) * b; };
+  const level = (x, y) => { if (land.dredged?.(x, y)) return land.raw.height(x, y);      /* the park's dirt roads lie on its measured ground, hills and hollows too */
+    const u = x / GR, v = y / GR, i = floor(u), j = floor(v), a = u - i, b = v - j; return (node(i, j) * (1 - a) + node(i + 1, j) * a) * (1 - b) + (node(i, j + 1) * (1 - a) + node(i + 1, j + 1) * a) * b; };
   // street lines by place, for top()
   // every road without paving in the year shown is one of the rutted dirt roads: a road in open country always, a city street until it is paved. The drives of the city's parks (line flag 8) are macadam: a worn edge like the others, no ruts
   const dirtLine = (f, p, w, Y) => { if (f & 8 && Y && Y[2] > Y[0]) { dirtLine(f & ~8, p, w, [Y[0], Y[2], Y[2]]); Y = [Y[2], Y[1], Y[2]]; }      // a boulevard before its macadam: ruts
@@ -217,6 +218,9 @@ async function mount({ THREE, renderer, scene, land, sky, quality = 1, phone = f
   const top = (x, y) => { const s = street(x, y); if (!s) return -Infinity; const laid = roadway(ground?.code ? ground.code(x, y) : -1);
     if ((s.flag & 10) === 2 && s.d < s.w) return laid || paved(x, y) < 0 ? level(x, y) : rutted.surface(x, y);      // where a dirt road meets a paved one, the paving is on top
     return level(x, y) + (laid || s.d < s.w ? 0 : 0.5); };
+
+  /** how rough the way is for a tyre: a dirt road .01, paving hardly at all */
+  const grain = (x, y) => { const s = street(x, y); return s && (s.flag & 10) === 2 && s.d < s.w && !(roadway(ground?.code ? ground.code(x, y) : -1) || paved(x, y) < 0) ? .01 : .0015; };
 
   /* ---------- pictures ---------- */
   K.setTiles(D.tiles.map(t => ({ n: t[0], w: t[1], h: t[2] })));
@@ -375,7 +379,7 @@ async function mount({ THREE, renderer, scene, land, sky, quality = 1, phone = f
     for (const c of o.courts) { const P = c.P; let inn = false, d1 = 1e9, d2 = 1e9; for (let a = 0, b = P.length - 1; a < P.length; b = a++) { const A = P[a], B = P[b]; if ((A[1] > y) !== (B[1] > y) && x < (B[0] - A[0]) * (y - A[1]) / (B[1] - A[1]) + A[0]) inn = !inn; if (!a) continue; const d = off([A[0], A[1], B[0], B[1]], x, y); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; } if (!inn) continue; T.court = true; const m = vn(x / 7, y / 7 + 40) - .5, corner = 1 - ss_(c.paved ? 1.5 : 3, c.paved ? 6 : 13, d1 + d2 + (m + n) * 4), wall = ss_(c.paved ? .1 : .6, c.paved ? 1.1 : 5, d1 + (n + m) * (c.paved ? 1 : 3)); w = max(w, c.busy * wall * (1 - corner) * (c.paved ? 1 : .72 + .9 * (m + .2))); p = max(p, .60 + .25 * (1 - corner)); }
     for (const s of o.still) { const k = 1 - ss_(s[4] * .75, s[4] * 1.15, off(s, x, y) + n * .6); w *= 1 - .9 * k; p *= 1 - .4 * k; } T.wear = min(1, max(0, w)); T.passed = min(1, p); return T; }
   const bare = (x, y) => !street(x, y), ready = (x0, y0, x1, y1) => { for (const x of [x0, x1]) for (const y of [y0, y1]) { const q = squares.get(floor(x / SQ) + '_' + floor(y / SQ)); if (q && q.state !== 2) return false; } return true; };
-  const api = { group, outlines, yards, roofAt, porchAt, tread, open: bare, ready, groundAt: (x, y) => land.raw.height(x, y), look: b => { dressed(b); return look(b); }, setYear, get year() { return now; }, verges, rutted, level, paving, street, top, stats, FAR, /** [name, half width to the lot line, half the roadway, flags, points, years] of every street */ get lines() { return LINES; },
+  const api = { group, outlines, yards, roofAt, porchAt, tread, open: bare, ready, groundAt: (x, y) => land.raw.height(x, y), look: b => { dressed(b); return look(b); }, setYear, get year() { return now; }, verges, rutted, level, paving, street, top, grain, stats, FAR, /** [name, half width to the lot line, half the roadway, flags, points, years] of every street */ get lines() { return LINES; },
     /** true while this part draws the houses of a square of 1,800 ft; js/far-city.js draws all others */ near(i, j) { const s = wide.get(key(i, j)); if (!s) return false; let on = false; const see = m => { if (m?.userData.on) { on = true; if (!fades.has(m)) s.whole = true; } }; see(s.far); for (const c of s.c.values()) { see(c.lo); see(c.box); for (const q of c.q) { see(q.hi); see(q.lo); } } return s.whole = on && !!s.whole; },
     /** the houses that stand in the year shown, for maps: [[x, y, x, y, ...], ...]; .whole is false while some of them are still on their way */
     outlines(x0, y0, x1, y1) { const L = []; L.whole = true; for (let i = floor(x0 / SQ); i <= floor(x1 / SQ); i++) for (let j = floor(y0 / SQ); j <= floor(y1 / SQ); j++) { const q = squares.get(`${i}_${j}`); if (q && q.state !== 2) L.whole = false; } for (let i = floor(x0 / WIDE - .1); i <= floor(x1 / WIDE + .1); i++) for (let j = floor(y0 / WIDE - .1); j <= floor(y1 / WIDE + .1); j++) for (const c of wide.get(key(i, j))?.c.values() || []) for (const b of c.b) if (b.x > x0 - b.r && b.x < x1 + b.r && b.y > y0 - b.r && b.y < y1 + b.r && stands(b, YEAR.value)) L.push(b.p); return L; },

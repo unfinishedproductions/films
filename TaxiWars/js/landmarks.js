@@ -44,7 +44,7 @@ const corbel = ({ d = .8, b = .45, m = .3, arch = false } = {}) => (g, w, h) => 
 /* ============ Water Tower and pumping station =============================================================================== */
 // Chicago Water Tower and the pumping station across from it, 1869. Plan and parts of the tower after the measured drawings of the Historic American Buildings Survey (IL-1041, 1994); its heights and those of the
 // station were measured on three photographs solved together: one from before the fire of 1871, the user's of 1928 and one of 2007. Feet; street at 15 in the city of 1928.
-const { sin, cos, PI, min, max, abs, hypot } = Math, Z0 = 15, YAW = 1.93 * PI / 180, CX = 251.6, CY = 3914.1;
+const { sin, cos, PI, min, max, abs, hypot } = Math, Z0 = 15, YAW = 1.93 * PI / 180, CX = 255.4, CY = 3772.5;
 const P = (u, v) => [CX + u * cos(YAW) - v * sin(YAW), CY + u * sin(YAW) + v * cos(YAW)];
 /** height on the drawing to height on the photographs */
 const HH = [[0, 0], [42, 42.6], [52, 51.8], [60, 58.5], [69.6, 67.9], [74.4, 72.2], [90, 89.2], [115.3, 115.1], [134, 135], [154, 155.4], [162, 163.2], [182, 180.6]];
@@ -97,7 +97,7 @@ const DOME = { new: { canvas: '#5b554c' }, old: { canvas: '#5d5b50' }, late: { c
 const front = (b, i, f) => { const c = [[0, -1], [1, 0], [0, 1], [-1, 0]][i], y = YAW + i * PI / 2; f((s, d) => P(-c[1] * s + c[0] * d, c[0] * s + c[1] * d), y); };
 
 const tower = {
-  id: 'water-tower', name: 'Chicago Water Tower', from: 1869, z0: Z0, at: [251.6, 3880], mid: [CX, CY], course: 1.35, soot: .3, rock: .8, stone2: true, outline: SQ(25.5), palette: { ...STONEWaterTower, canvas: '#a9ab9d' }, age: AGE(DOME),
+  id: 'water-tower', name: 'Chicago Water Tower', from: 1869, z0: Z0, at: [255.4, 3738.4], mid: [CX, CY], course: 1.35, soot: .3, rock: .8, stone2: true, outline: SQ(25.5), palette: { ...STONEWaterTower, canvas: '#a9ab9d' }, age: AGE(DOME),
   build(b) { const C = (n, w, h, f, o) => b.cell(n, w, h, f, o), bL = C('bl', 14.2, WH, bayL(8.9)), bR = C('br', 14.2, WH, bayL(5.3)), bM = C('bm', 14.6, WH, (g, w, h) => g.rect(0, w, 0, h)), co = C('co', 1.433, 3.3, corbel(), { out: [.9, 2.2, 3.3] }), me = C('me', 1.433, 3.1, tooth(), { open: true }), m1 = C('m1', 20, M1, mid), m2 = C('m2', 20, Z(63.6) - ZA - M1, upper), c2 = C('c2', 1.82, Z(66.6) - Z(63.6), corbel({ b: .5 }), { out: [1, 1.9, 2.6] }), e2 = C('e2', 1.82, Z(69.6) - Z(66.6), tooth({ a: .24, y: .8 }), { open: true });
     for (let i = 0; i < 4; i++) front(b, i, (p, y) => { b.wall([p(-21.5, 21.5), p(21.5, 21.5)], Z0, [{ h: WH, c: [[bL, 1, 14.2], [bM, 1, 14.6], [bR, 1, 14.2]] }, { h: 3.3, c: [[co, 30]] }, { h: 3.1, c: [[me, 30]] }], { mitre: [1, 1], deep: 1.1 }); b.blank(p(-21.5, 21.5), p(21.5, 21.5), Z0 - 6, Z0, WALLBuildingParts); b.wall([p(-10, 10), p(10, 10)], Z0 + ZA, [{ h: M1, c: [[m1, 1]] }, { h: Z(63.6) - ZA - M1, c: [[m2, 1]] }, { h: Z(66.6) - Z(63.6), c: [[c2, 11]] }, { h: Z(69.6) - Z(66.6), c: [[e2, 11]] }], { mitre: [1, 1], deep: 1.1 });
       const at = (n, s, d, z, w, h, f, t = y) => { const q = p(s, d); b.piece(n, q[0], q[1], Z0 + z, t, w, h, f); }; at('porch', 0, 21.5, 0, 16, 34, porch); if (i !== 1) at('steps', 0, 21.5, 0, 13, 6, steps()); at('gable', 0, 10, 0, 16, 61, gable); at('corner', 21.5, 21.5, 0, 10, 43, corner); at('mt', 9.95, 9.95, 0, 6, 53, midTower); at('bz', 9.9, 9.9, 58, 5, 15, bartizan); b.piece('fa', CX, CY, Z0 + S0, y, 14, S1 - S0, face([[Z(70.4), Z(77)], [Z(108.6), Z(115.3)]])); b.piece('fb', CX, CY, Z0 + S0, y + PI / 4, 14, S1 - S0, face([[Z(89.8), Z(96.8)], [Z(126.9), Z(133.9)]])); for (const k of [0, 1]) { const t = y + PI / 4 * k, a = t + PI / 8, r = 6.45; b.piece('to', CX + r * sin(a), CY - r * cos(a), Z0 + 140, a, 3.4, 15.5, tourelle); b.piece('tw', CX, CY, Z0 + 140, t, 5, 11, topWall); } });
@@ -106,10 +106,10 @@ const tower = {
   guess: ['How dark the stone was in each year; the colours follow what coal smoke did to this limestone', 'Drawings of the four sides differ only in the steps'],
 };
 /** steps of the east door, taken away in 1920 */
-const eastSteps = { id: 'water-tower-east-steps', name: 'Chicago Water Tower, east steps', from: 1869, to: 1919, z0: Z0, at: [251.6, 3880], course: 1.35, rock: .8, stone2: true, soot: .3, outline: [P(23.5, -6.5), P(31, -6.5), P(31, 6.5), P(23.5, 6.5)], palette: STONEWaterTower, age: AGE(), build(b) { front(b, 1, (p, y) => { const q = p(0, 21.5); b.piece('steps', q[0], q[1], Z0, y, 13, 6, steps()); }); }, record: ['Measured drawings, sheet 2: removed in 1920'], guess: [] };
+const eastSteps = { id: 'water-tower-east-steps', name: 'Chicago Water Tower, east steps', from: 1869, to: 1919, z0: Z0, at: [255.4, 3738.4], course: 1.35, rock: .8, stone2: true, soot: .3, outline: [P(23.5, -6.5), P(31, -6.5), P(31, 6.5), P(23.5, 6.5)], palette: STONEWaterTower, age: AGE(), build(b) { front(b, 1, (p, y) => { const q = p(0, 21.5); b.piece('steps', q[0], q[1], Z0, y, 13, 6, steps()); }); }, record: ['Measured drawings, sheet 2: removed in 1920'], guess: [] };
 
 /* ---------- pumping station ---------- */
-const HX = 420.7, HY = 3913.7, YS = 1.7 * PI / 180, H = (u, v) => [HX + u * cos(YS) - v * sin(YS), HY + u * sin(YS) + v * cos(YS)], AT = [390, 4010];
+const HX = 424.5, HY = 3772.1, YS = 1.7 * PI / 180, H = (u, v) => [HX + u * cos(YS) - v * sin(YS), HY + u * sin(YS) + v * cos(YS)], AT = [393.8, 3868.4];
 const lattice = (g, o, z = -.75) => { if (g.lod < 2) return; for (let i = -9; i < 18; i++) for (const s of [-1, 1]) { const w = o.x1 - o.x0, q = .62, h = o.y1 - o.y0, a = i * q * 1.4, P = t => [o.x0 + t * w, o.y0 + a + s * t * w * 1.4 + (s < 0 ? w * 1.4 : 0)]; let p = P(0), e = P(1); if (max(p[1], e[1]) > o.y1 || min(p[1], e[1]) < o.y0) continue; g.quad([p[0], p[1], z + .02], [e[0], e[1], z + .02], [e[0], e[1] + .09, z + .02], [p[0], p[1] + .09, z + .02], FRAME, 1); } };
 /** wall with windows [[middle, width, foot, head, pointed label?], ...] in smooth frames under a stone label */
 const holes = (L, o = {}) => (g, w, h) => { const Q = L.map(([c, ww, a, e]) => op(c, ww, a, e)); if (o.door) Q.push({ ...op(o.door[0], o.door[1], 0, o.door[2], o.door[1] * .22), nosill: true, door: true }); g.wall(0, w, 0, h, Q); Q.forEach((q, i) => { g.reveal(q, .9, TRIM); if (q.door) { g.rect(q.x0, q.x1, 0, q.y1 - q.arch, -.9, DARKBuildingParts, 1.6); const A = g.arcPts(q); for (let j = 0; j + 1 < A.length; j++) g.quad([A[j][0], q.y1 - q.arch, -.9], [A[j + 1][0], q.y1 - q.arch, -.9], [A[j + 1][0], A[j + 1][1], -.9], [A[j][0], A[j][1], -.9], GLASS); g.box((q.x0 + q.x1) / 2 - .1, (q.x0 + q.x1) / 2 + .1, 0, q.y1 - q.arch, -.9, -.75, DARKBuildingParts, 1, 'flr').archband(q, .5, .25, TRIM); return; } const tall = q.y1 - q.y0 > 9; g.sash(q, tall ? 'fix' : 'dh2', { d: .8, nx: 1, ny: tall ? 3 : 2, f: .24 }); lattice(g, q); g.box(q.x0 - .5, q.x1 + .5, q.y0 - .55, q.y0, 0, .45, TRIM, 1.05, g.lod ? 'ftblr' : 'ftb'); for (const s of [-1, 1]) g.box(s < 0 ? q.x0 - .45 : q.x1, s < 0 ? q.x0 : q.x1 + .45, q.y0, q.y1 + .1, 0, .08, TRIM, 1, 'f'); label(g, (q.x0 + q.x1) / 2, (q.x1 - q.x0) / 2 + .75, q.y1 - 1.2, q.y1 + .45, L[i][4] ? .8 : 0, { r: .2, out: .42, foot: 1.2 }); }); if (o.foot) g.box(0, w, 0, o.foot, 0, .35, WALLBuildingParts, 1, 'ft'); if (o.string) g.mould(0, w, [[h - 1.2, 0], [h - .9, .35], [h - .3, .45], [h, 0]], TRIM); };
@@ -177,7 +177,7 @@ async function mountWaterTowerJoined({ THREE, renderer, scene, land = null, sky 
     dispose() { E.group.removeFromParent(); E.dispose(); } };
 }
 /** what an older copy of the two stood on, in game feet, in the form downtown's `replaced` reads */
-const lots = [{ outline: tower.outline, ground: 15 }, { outline: station.outline, ground: 16 }, { outline: [[448, 3910], [662, 3910], [662, 4034], [448, 4034]], ground: 16 }];
+const lots = [{ outline: tower.outline, ground: 15 }, { outline: station.outline, ground: 16 }, { outline: [[451.8, 3768.4], [665.8, 3768.4], [665.8, 3892.4], [451.8, 3892.4]], ground: 16 }];
 
 const waterTowerJoined = {
 __proto__: null,
@@ -342,7 +342,7 @@ function material(THREE, words = WORDS) {
 /* ============ Church plan =================================================================================================== */
 // Measures of the church, read off the photograph of 26 April 1913 (Newberry, NL1100O6) with its solved camera, and the city's building outline.
 // a: feet south of the tower's north face, b: feet west of the front, z: feet above the walk.  In the group: x = -b, y = -a.
-const HERE = { x: -2116, y: 6028.2, turn: .0292 };
+const HERE = { x: -2095.8, y: 5268.8, turn: 0.0337 };
 const MID = 22.5, WALL = [1.8, 43.2], IN = [2.9, 42.1], REAR = 106, EAVE = 35.2, RIDGE = 66.2;
 const BAY = 15.03, WIN0 = 23.2, BAYS = 6, SILL = 12.5, APEX = 28.9, WW = 4.1;
 const FLOOR = 8.2, SPRING = 27, TOP = 54, GALLERY = 17.6;
@@ -712,10 +712,10 @@ mount
 // ray its colour, and the shadow of every pillar and pew. The same picture gives the outside its shadows under cornices and in the portals.
 const churches = (() => {
   const U = 3.28084, PLACES = [
-    { id: 'holy-name-cathedral', x: -720, y: 3474, z: 17, turn: -Math.PI / 2, from: 1875, box: [-21, 21, -76, 7], lots: [[-738, 3405], [-738, 3543], [-455, 3543], [-455, 3405]] },
+    { id: 'holy-name-cathedral', x: -718.1, y: 3401.8, z: 17, turn: -Math.PI / 2, from: 1875, box: [-21, 21, -76, 7], lots: [[-736.1, 3332.8], [-736.1, 3470.8], [-453.1, 3470.8], [-453.1, 3332.8]] },
     { id: 'old-st-patricks', x: -5088, y: -2586, z: 8.1, turn: 1.5908, from: 1856, box: [-13, 13, -46, 7] },
     // later: true = the houses on its lot are still there; take the word out once the new house list (free lot) is in the game
-    { id: 'st-mary-of-the-angels', later: true, x: -11109, y: 9018, z: 8.4, turn: 1.326, from: 1920, box: [-20, 20, -68, 7], lots: [[-11114, 8948], [-11080, 9083], [-11340, 9148], [-11374, 9013]] }];
+    { id: 'st-mary-of-the-angels', later: true, x: -10280.5, y: 7469.6, z: 8.4, turn: 1.080, from: 1920, box: [-20, 20, -68, 7], lots: [[-10302.4, 7402.9], [-10236.5, 7525.5], [-10472.8, 7652], [-10538.7, 7529.4]] }];
 
   /* ---- shaders ---- */
   const VARY = `varying vec3 cP,cN;varying vec4 cC;varying vec2 cU;flat varying vec4 cM;`;

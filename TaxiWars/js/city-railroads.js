@@ -7,7 +7,7 @@ import { walkInCars, passenger, keepWith } from './train-cars.js';
 /* ============ Railroad shapes =============================================================================================== */
 // Small mesh builder and the one shared surface material of the railroad.
 // Everything is given in game feet: x east, y north, z up. Kinds of surface are drawn by the shader, so no picture files are needed.
-const KRailroadBuild = { PAINT: 0, STONE: 1, PLANK: 2, LATTICE: 3, SEAM: 4, TILE: 5, CONCRETE: 6, GLASS: 7, BRICK: 8, BOARD: 9, TIMBER: 10, STEEL: 11, CINDER: 12, PICKET: 13, PIERCED: 14, COACH: 15, TEXT: 16, LAMP: 17, TRUSS: 18, TRACK: 19, SETT: 20, GRAVEL: 21, ASHLAR: 22, ROCK: 23, TURF: 24, PRISM: 25, SHEET: 26, OPEN: 27, HEAD: 28 };
+const KRailroadBuild = { PAINT: 0, STONE: 1, PLANK: 2, LATTICE: 3, SEAM: 4, TILE: 5, CONCRETE: 6, GLASS: 7, BRICK: 8, BOARD: 9, TIMBER: 10, STEEL: 11, CINDER: 12, PICKET: 13, PIERCED: 14, COACH: 15, TEXT: 16, LAMP: 17, TRUSS: 18, TRACK: 19, SETT: 20, GRAVEL: 21, ASHLAR: 22, ROCK: 23, TURF: 24, PRISM: 25, SHEET: 26, OPEN: 27, HEAD: 28, TIE: 29 };
 
 let MesherRailroadBuild = class Mesher {
   constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.i = []; }
@@ -76,10 +76,10 @@ function lettersRailroadBuild(THREE, WORDS) { const c = document.createElement('
   WORDS.forEach((w, i) => { let s = 52; do g.font = `600 ${s--}px Georgia, "Times New Roman", serif`; while (g.measureText(w).width > 490); g.fillText(w, 256, i * 64 + 34); }); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; }
 
 const HEADRailroadBuild = /* glsl */`
-varying vec3 vF;varying vec3 vP;uniform sampler2D rN,rT;
+varying vec3 vF;varying vec3 vP;varying float vI;uniform sampler2D rN,rT;      // vI: a number of its own for every piece of an instanced mesh
 float rl(float d,float h,float e){return clamp((h-abs(d))/e+.5,0.,1.);}                 // a line of half width h, soft over e
 float rh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
-float gH=0.,gR=.85,gM=0.;vec3 gE=vec3(0.);vec2 gN=vec2(0.);
+float gH=0.,gR=.85,gM=0.,gA=1.;vec3 gE=vec3(0.);vec2 gN=vec2(0.);      // gA: how much of the ground below it hides
 // loose cinders, coal and ash close by: every chip has its own size, place and tone, and leans the light (gN = slope of the ground, east and south). p in feet
 void chips(vec2 p,float f,float amt,inout vec3 c){float k=1.-smoothstep(.012,.05,f);if(k<=0.||amt<=0.)return;for(int s=0;s<2;s++){float z=s==0?.17:.075,q=s==0?k:1.-smoothstep(.005,.02,f);if(q<=0.)continue;vec2 g=p/z,i=floor(g),bv=vec2(0.);float bd=9.,id=0.;
   for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 o=i+vec2(x,y);float r=rh(o+float(s)*17.);vec2 v=o+vec2(.2)+.6*vec2(r,rh(o.yx+31.+float(s)))-g;float w=r*6.28;v=mat2(cos(w),sin(w),-sin(w),cos(w))*v;v=abs(v);float e=max(v.x*1.25,max(v.y*.85,v.x*.62+v.y*.72));e=e*e/(.13+.20*fract(r*57.));if(e<bd){bd=e;id=fract(r*91.7);bv=vec2(fract(r*37.3),fract(r*173.1))-.5;}}
@@ -88,7 +88,7 @@ void chips(vec2 p,float f,float amt,inout vec3 c){float k=1.-smoothstep(.012,.05
 vec3 yard(vec2 u,float f,out float h){float near=1.-smoothstep(.05,.35,f),mid=1.-smoothstep(.3,1.6,f);gN=vec2(0.);vec4 m=texture2D(rN,u*.31+.37),g=texture2D(rN,vec2(u.x*.0137,u.y*.0041)+.13),l=texture2D(rN,u*.0091+g.rg*.05),q=texture2D(rN,u*.083+.21);
  float ash=smoothstep(.34,.78,.45*g.g+.25*l.r+.30*q.b),pale=smoothstep(.45,.85,.4*g.b+.25*l.g+.35*q.r)*(1.-ash),st=mix(.5,m.a,near),p2=mix(.5,q.a,mid);
  vec3 c=mix(mix(vec3(.182,.167,.143),vec3(.112,.105,.097),ash*(.45+.35*mid)),vec3(.262,.240,.202),pale*(.4+.3*mid))*(.52+.96*st)*(.80+.40*p2)*(.88+.24*texture2D(rN,u*.043).r);c=mix(c,vec3(.34,.32,.28),smoothstep(.70,.86,m.a)*near*(.18+.30*pale));
- float dr=texture2D(rN,vec2(u.x*.19,u.y*.0052)+.4).g,dg=texture2D(rN,vec2(u.x*.47,u.y*.011)+.7).r;c*=1.+(.62*smoothstep(.50,.80,dr)-.40*smoothstep(.55,.82,dg))*mix(.35,1.,mid);       // lines dragged by wheels and hoses
+ float way=u.x+7.*(l.r-.5)+1.6*(q.g-.5),went=smoothstep(.42,.66,texture2D(rN,u*.0067+.55).r),dr=texture2D(rN,vec2(way*.17,u.y*.017)+.4).g,dg=texture2D(rN,vec2(way*.41,u.y*.031)+.7).r;c*=1.+(.30*smoothstep(.50,.80,dr)-.24*smoothstep(.55,.82,dg))*mix(.35,1.,mid)*(.25+.75*went);       // short scuffs of wheels and hoses, only where something passed
  float lo=.6*l.b+.4*q.g,wet=smoothstep(.62,.76,lo)*ash,pool=smoothstep(.745,.765,lo+.02*m.a)*smoothstep(.25,.5,ash);h=0.;gR=mix(mix(1.,.72,wet),.10,pool);c*=vec3(.70,.62,.535)*(1.-.45*wet)*(1.-.55*pool);chips(vec2(u.x,-u.y),f,(1.-pool)*(.55+.45*smoothstep(.35,.65,q.a)),c);return c;}
 // how far the wheels keep a rail bright: main lines and busy leads shine in a thin line, sidings are dull. The same place gives the same answer near and far
 float worn(){return smoothstep(.42,.66,texture2D(rN,vP.xz*.0019+.31).r)*.85+.10;}
@@ -133,9 +133,18 @@ vec3 surf(int k,vec2 u,vec3 c,float d){
   ti*=1.-bury*near;c=mix(b,mix(c*.30,tc,near),mix(.34*rl(a,4.15,e.x),ti,nn));
   float oil=exp(-u.x*u.x*.9)*(.50+.45*smoothstep(.3,.7,lg.g)),drip=smoothstep(.60,.78,g2.a*.5+gr.g*.5)*exp(-u.x*u.x*.5)*near;c*=1.-.72*oil;c*=1.-.6*drip;c=mix(c,c*vec3(1.22,.90,.68),rl(a-2.354,.75,.5)*.5);
   float rr=rl(a-2.354,.14,e.x),pl=rl(a-2.354,.34,e.x)*ti*near,sh=rl(a-2.354,.045,e.x)*worn();c=mix(c,vec3(.050,.028,.017),pl*.8);c*=1.-.6*rl(a-2.62,.16,e.x+.1);c*=1.-.45*rl(a-2.08,.14,e.x+.1);c=mix(c,RUSTY,rr);c=mix(c,vec3(.30,.29,.275),sh);
-  gH=near*.05*ti;float soak=max(oil*.6,drip);gR=mix(.96,.62,soak);chips(vP.xz,f,(1.-ti)*(1.-rr),c);vec2 gn=gN;
-  float ga=a+(1.5*(g2.r-.5)+.9*(gr.g-.5))*mix(.35,1.,1.-smoothstep(.08,.6,e.y));if(vP.z<680.&&a>2.7&&ga+.8*(lg.g-.5)>3.75)discard;   /* north of Randolph Street the land lies right under the ties: the oily bed ends in a ragged edge on it */ float ed=smoothstep(3.9,5.6,ga);if(ed>.002){float yh;gN=vec2(0.);float g0=gR;vec3 y=yard(vec2(vP.x,-vP.z),f,yh)*mix(.50,1.,smoothstep(4.4,7.4,ga+1.4*(lg.g-.5)));c=mix(c,y,ed);gH=mix(gH,yh,ed);gR=mix(g0,gR,ed);gN=mix(gn,gN,ed);}
+  c*=1.-.40*near*rl(v,.56,.12)*rl(a,4.4,.3)*(1.-ti)*(1.-rr);gH=near*.05*ti;float soak=max(oil*.6,drip);gR=mix(.96,.62,soak);chips(vP.xz,f,(1.-ti)*(1.-rr),c);vec2 gn=gN;
+  float ga=a+(1.5*(g2.r-.5)+.9*(gr.g-.5))*mix(.35,1.,1.-smoothstep(.08,.6,e.y));float S=smoothstep(676.,692.,vP.z);
+  if(S<1.){ // north of Randolph Street the land lies right under the ties: cinders and oil thin out into the trodden dirt, farther where they were raked or carried, and single ones lie beyond
+   vec2 q=vP.xz;float t=a+3.4*(texture2D(rN,q*.0113+.3).g-.5)+2.2*(texture2D(rN,q*.057).r-.5)+1.*(texture2D(rN,q*.23+.5).g-.5),cov=(1.-smoothstep(2.7,7.4,t))*(1.-smoothstep(6.6,8.4,a)),far=(1.-smoothstep(4.5,9.5,t))*(1.-smoothstep(7.2,8.4,a));
+   float al=clamp(cov+(mix(.5,gr.a,near)-.5)*5.*cov*(1.-cov),0.,1.);al=max(al,smoothstep(.60,.78,texture2D(rN,q*1.1).a)*near*far*.7);c=mix(c,vec3(.082,.066,.049)*(.5+gr.a),(1.-cov)*.65*(1.-ti));al=max(al,max(ti*.92*step(a,4.4),1.-smoothstep(2.75,3.4,a)));gA=mix(al,1.,S);}
+  float ed=smoothstep(3.9,5.6,ga)*S;if(ed>.002){float yh;gN=vec2(0.);float g0=gR;vec3 y=yard(vec2(vP.x,-vP.z),f,yh)*mix(.50,1.,smoothstep(4.4,7.4,ga+1.4*(lg.g-.5)));c=mix(c,y,ed);gH=mix(gH,yh,ed);gR=mix(g0,gR,ed);gN=mix(gn,gN,ed);}
   gR=mix(gR,.38,sh);gM=.6*sh;return c;}
+ if(k==29){ // a tie: squared timber, grey on top where the sun got at it, split along the grain, black with oil in the middle, rust where the rails lie. u.x along it from its middle, u.y round it
+  float own=floor(u.y/4.+.5);u.y-=4.*own;float x=u.x,a=abs(x),i=(vI+own*.137)*61.;vec4 g=texture2D(rN,vec2(x*.045+i,u.y*.9+i*.37)),h=texture2D(rN,vec2(x*.17+i*1.7,u.y*2.3)),b=texture2D(rN,vec2(x*.11,u.y*.23)+i);
+  c*=(.50+.62*g.a+.40*g.g)*(.72+.56*b.r);float cr=smoothstep(.60,.74,.62*h.g+.38*g.b)*(.35+.65*smoothstep(1.,3.6,a))*(.4+.6*fract(i*3.1));c*=1.-.62*cr*near;
+  c=mix(c,c*vec3(1.18,1.16,1.14)+.012,smoothstep(.45,.75,b.b)*smoothstep(1.2,3.,a)*.6);c*=1.-(.50+.18*fract(i*5.3))*exp(-x*x*.75);c=mix(c,c*vec3(1.25,.84,.58),rl(a-2.354,.62,.5)*.55);
+  float pl=rl(a-2.354,.42,e.x)*rl(u.y,.27,e.y);c=mix(c,vec3(.046,.026,.016)*(.7+.7*g.a),pl*.85);gH=near*(.02*g.a-.05*cr);gR=.94;if(own<.5)chips(vP.xz,f,.22+.5*smoothstep(.5,.75,b.g),c);return c;}      // own > 0: a tie of the elevated, no cinders up there
  if(k==28){float x=u.x-.115,sh=rl(x,.045+.012*(n.g-.5),e.x)*worn();c=mix(RUSTY*(.75+.6*s),vec3(.33,.32,.30),sh);gR=mix(.85,.36,sh);gM=.6*sh;return c;}   // head of a rail: rust, and the bright line of the wheels
  if(k==20){float h=.40,r=floor(u.y/h),L=.86,x=u.x/L+.5*mod(r,2.)+.2*rh(vec2(r,4.));vec2 q=vec2(fract(x)*L,fract(u.y/h)*h);float j=min(min(q.x,L-q.x),min(q.y,h-q.y)),nn=1.-smoothstep(.06,.25,f),g=smoothstep(.0,.05+f,j);float t=rh(vec2(floor(x),r));c*=(.62+.6*w)*mix(1.,(.75+.5*t)*(.35+.65*g),nn);float tr=texture2D(rN,vec2(u.x*.09,u.y*.006)).g;c*=1.-.3*smoothstep(.5,.8,tr);gH=nn*(.05*smoothstep(0.,.16,j)+.012*s);gR=mix(.92,.6,smoothstep(.5,.9,tr)*.6);return c;}
  if(k==21){c*=.62+.55*w+.35*(m.a-.5)*near;float se=rl(fract(u.x/3.)*3.-.03,.03,e.x);c*=1.-.25*se*near;gH=near*.03*m.a;gR=.97;return c;}
@@ -156,14 +165,16 @@ function materialRailroadBuild(THREE, words = WORDSRailroadBuild) {
   const u = { rN: { value: noiseRailroadBuild(THREE) }, rT: { value: lettersRailroadBuild(THREE, words) }, rL: { value: 0 } };
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, metalness: 0 }); m.name = 'railroad';
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
-    s.vertexShader = 'attribute vec3 fk;varying vec3 vF;varying vec3 vP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvF=fk;vP=position;');
+    s.vertexShader = 'attribute vec3 fk;varying vec3 vF;varying vec3 vP;varying float vI;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvF=fk;vP=position;vI=0.;\n#ifdef USE_INSTANCING\nif(fk.z>28.5){vP=(instanceMatrix*vec4(position,1.)).xyz;vI=fract(dot(instanceMatrix[3].xz,vec2(.3713,.7391)));}\n#endif');
     s.fragmentShader = HEADRailroadBuild + '\nuniform float rL;\n' + s.fragmentShader
-      .replace('#include <color_fragment>', 'int kk=int(vF.z+.5);diffuseColor.rgb=surf(kk,vF.xy,vColor.rgb,length(vViewPosition));')
+      .replace('#include <color_fragment>', 'int kk=int(vF.z+.5);diffuseColor=vec4(surf(kk,vF.xy,vColor.rgb,length(vViewPosition)),gA);')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=gM;')
       .replace('#include <normal_fragment_maps>', `{float hh=gH;vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);vec3 R1=cross(sy,normal),R2=cross(normal,sx);float dt=dot(sx,R1);vec2 g2=clamp(vec2(dFdx(hh),dFdy(hh)),-.2,.2);if(abs(dt)>1e-9)normal=normalize(abs(dt)*normal-sign(dt)*(g2.x*R1+g2.y*R2));if(dot(gN,gN)>0.)normal=normalize(normal-(viewMatrix*vec4(gN.x,0.,gN.y,0.)).xyz);}`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=gE*(.35+3.*rL);'); };
-  m.customProgramCacheKey = () => 'railroad10'; m.userData.u = u; return m;
+  m.customProgramCacheKey = () => 'railroad13'; m.userData.u = u; return m;
 }
+/** the same surface for ground that thins out over what lies below it */
+function thinning(THREE, M) { const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, metalness: 0, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }); m.name = 'railroad ground'; m.onBeforeCompile = M.onBeforeCompile; m.customProgramCacheKey = M.customProgramCacheKey; m.userData.u = M.userData.u; return m; }
 
 /* ============ Railroad stonework ============================================================================================ */
 // The stone waiting house of Van Buren Street station with its roof garden, pierced parapets and the park wall north of it.
@@ -384,6 +395,7 @@ class Net {
 
 /* ============ Tracks ======================================================================================================== */
 // Draws the ground of the yard, sleepers, rails, the moving points and the levers that throw them.
+const BEDZ = -.565, TIETOP = -.40, TIESTEP = 1.72;      // feet below the top of the rail: the cinders, and the wood that stands a little out of them; a tie every so many feet
 const GRailroadTracks = 2.354, STEP = 24, BLADE = 24, OPEN = .42;     // half gauge, sample length, length of the moving rails, how far they open
 const BED = rgbRailroadBuild(.275, .248, .216), TIERailroadTracks = rgbRailroadBuild(.45, .42, .38), RUSTRailroadTracks = rgbRailroadBuild(.25, .19, .155), TOPRailroadTracks = rgbRailroadBuild(.66, .66, .65), PAINTB = rgbRailroadBuild(.12, .12, .12);
 const lerpRailroadTracks = (a, b, k) => a + (b - a) * k;
@@ -393,15 +405,15 @@ function buildTracks(THREE, net, M, land, quality, phone = false, floor = null) 
   const cell = 32, hash = new Map(), H = (x, y) => Math.floor(x / cell) * 4096 + Math.floor(y / cell) + 2048;
   for (const T of net.tracks) { const n = Math.max(2, Math.ceil(T.len / STEP) + 1), a = []; for (let i = 0; i < n; i++) { const s = T.len * i / (n - 1), p = net.pose(T.id, s); p.s = s; p.t = T.id; a.push(p); const h = H(p.x, p.y); if (!hash.has(h)) hash.set(h, []); hash.get(h).push(p); } S.push(a); }
   const around = function* (x, y) { const i = Math.floor(x / cell), j = Math.floor(y / cell); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const l = hash.get((i + a) * 4096 + j + b + 2048); if (l) yield* l; } };
-  const above = (a, b) => net.tracks[a].len > net.tracks[b].len || (net.tracks[a].len === net.tracks[b].len && a < b), F = 4.45, W = 6.9;
+  const above = (a, b) => net.tracks[a].len > net.tracks[b].len || (net.tracks[a].len === net.tracks[b].len && a < b), F = 4.45, W = 8.6;
   for (const a of S) for (const p of a) { p.w = [W, W]; p.f = [F, F]; for (const q of around(p.x, p.y)) { if (q.t === p.t) continue; const dx = q.x - p.x, dy = q.y - p.y, al = dx * q.hx + dy * q.hy; if (Math.abs(al) > STEP * .8 || q.s - al < -2 || q.s - al > net.tracks[q.t].len + 2) continue; const la = -dx * p.hy + dy * p.hx, c = p.hx * q.hx + p.hy * q.hy, si = p.hx * q.hy - p.hy * q.hx, d = la - (dx * p.hx + dy * p.hy) * si / (c || 1), k = d > 0 ? 0 : 1, D = Math.abs(d); if (D > 2 * W) continue;
       if (D >= 2 * F) p.w[k] = Math.min(p.w[k], D / 2); else if (above(q.t, p.t)) { p.f[k] = Math.min(p.f[k], Math.max(-F, D - F)); p.w[k] = p.f[k]; } else p.w[k] = F; } }
   /* ribbons, in pieces so that what is behind the camera costs nothing */
   const PIECE = 1100, pieces = new Map(); const piece = y => { const k = Math.floor(y / PIECE); if (!pieces.has(k)) pieces.set(k, new MesherRailroadBuild()); return pieces.get(k); };
   for (const a of S) for (let i = 0; i + 1 < a.length; i++) { const p = a[i], q = a[i + 1], m = piece((p.y + q.y) / 2), at = (o, u, dz) => [o.x - o.hy * u, o.y + o.hx * u, o.z + dz], ph = p.t * 7.3;
     const strip = (u0, u1, v0, v1, z0, z1) => { if (u1 - u0 < .02 && v1 - v0 < .02) return; m.quad(at(p, u0, z0), at(q, v0, z0), at(q, v1, z1), at(p, u1, z1), TIERailroadTracks, KRailroadBuild.TRACK, [[u0, p.s + ph], [v0, q.s + ph], [v1, q.s + ph], [u1, p.s + ph]], [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]]); };
-    if (-p.f[1] < p.f[0] || -q.f[1] < q.f[0]) { const c = o => [Math.min(-o.f[1], o.f[0]), o.f[0]], [a0, a1] = c(p), [b0, b1] = c(q); m.quad(at(p, a0, -.5), at(q, b0, -.5), at(q, b1, -.5), at(p, a1, -.5), TIERailroadTracks, KRailroadBuild.TRACK, [[a0, p.s + ph], [b0, q.s + ph], [b1, q.s + ph], [a1, p.s + ph]], [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]]);
-      if (quality > 0 && !net.landGravel) for (const [k, sg] of [[0, 1], [1, -1]]) { const wa = p.w[k], fa = p.f[k], wb = q.w[k], fb = q.f[k]; if (wa - fa < .05 && wb - fb < .05) continue; const da = -.5 - .32 * (wa - fa), db = -.5 - .32 * (wb - fb); const P = [at(p, sg * fa, -.5), at(q, sg * fb, -.5), at(q, sg * wb, db), at(p, sg * wa, da)], U = [[sg * fa, p.s + ph], [sg * fb, q.s + ph], [sg * wb, q.s + ph], [sg * wa, p.s + ph]], n = [-p.hy * sg * .1, p.hx * sg * .1, .99]; m.quad(...(sg < 0 ? [P[3], P[2], P[1], P[0]] : P), TIERailroadTracks, KRailroadBuild.TRACK, sg < 0 ? [U[3], U[2], U[1], U[0]] : U, [n, n, n, n]); } } }
+    if (-p.f[1] < p.f[0] || -q.f[1] < q.f[0]) { const c = o => [Math.min(-o.f[1], o.f[0]), o.f[0]], [a0, a1] = c(p), [b0, b1] = c(q); m.quad(at(p, a0, BEDZ), at(q, b0, BEDZ), at(q, b1, BEDZ), at(p, a1, BEDZ), TIERailroadTracks, KRailroadBuild.TRACK, [[a0, p.s + ph], [b0, q.s + ph], [b1, q.s + ph], [a1, p.s + ph]], [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]]);
+      if (!net.landGravel) for (const [k, sg] of [[0, 1], [1, -1]]) { const wa = p.w[k], fa = p.f[k], wb = q.w[k], fb = q.f[k]; if (wa - fa < .05 && wb - fb < .05) continue; const down = (o, u, w, f) => { const h = land.height(...at(o, u, 0).slice(0, 2)) - o.z; return Math.max(BEDZ - .32 * (w - f), h > -1.3 && h < -.4 ? h + .02 : -9); }, da = down(p, sg * wa, wa, fa), db = down(q, sg * wb, wb, fb); const P = [at(p, sg * fa, BEDZ), at(q, sg * fb, BEDZ), at(q, sg * wb, db), at(p, sg * wa, da)], U = [[sg * fa, p.s + ph], [sg * fb, q.s + ph], [sg * wb, q.s + ph], [sg * wa, p.s + ph]], n = [-p.hy * sg * .1, p.hx * sg * .1, .99]; m.quad(...(sg < 0 ? [P[3], P[2], P[1], P[0]] : P), TIERailroadTracks, KRailroadBuild.TRACK, sg < 0 ? [U[3], U[2], U[1], U[0]] : U, [n, n, n, n]); } } }
   /* the cinder ground of the yard: one sheet under all tracks, let into the land at its edges. Left out once the land draws the outlines of the list "gravel" in ground.json */
   if (!net.landGravel) { const RY = 40, rows = new Map(); for (const a of S) for (const p of a) for (const j of [Math.floor(p.y / RY), Math.floor(p.y / RY) + 1]) { if (Math.abs(p.y - j * RY) > RY * .8) continue; /* tracks that run east to west: the outline of the yard gives the width there */ if (Math.abs(p.hy) < .35) { if (net.bare?.(p.x, j * RY)) continue; if (!rows.has(j)) rows.set(j, []); rows.get(j).push([p.x, p.z]); continue; } const x = p.x + (j * RY - p.y) * p.hx / (p.hy || 1); if (net.bare?.(x, j * RY)) continue; if (!rows.has(j)) rows.set(j, []); rows.get(j).push([x, p.z]); }
     // floor: the module's ground.json. In its cuts the whole ground is cinders and gravel, from the wall's foot to the far edge; in its other rail outlines the gaps between the tracks are filled
@@ -419,7 +431,7 @@ function buildTracks(THREE, net, M, land, quality, phone = false, floor = null) 
     for (const j of js) for (const g of [0, 1, 2, 3]) { const own = (r, y) => r?.filter(l => (l[2] > 18 ? 2 : 0) + (net.side?.((l[0] + l[1]) / 2, y) || 0) === g); let A = own(R.get(j), j * RY), B = own(R.get(j + 1), j * RY + RY); if (!A?.length || !B?.length) continue; const n = Math.min(A.length, B.length); A = fit(A, n); B = fit(B, n); const y0 = j * RY, y1 = y0 + RY, m = piece(y0);
       for (let i = 0; i < n; i++) { const a = A[i], b = B[i]; m.quad([a[0], y0, a[2]], [a[1], y0, a[2]], [b[1], y1, b[2]], [b[0], y1, b[2]], BED, KRailroadBuild.CINDER, [[a[0], y0], [a[1], y0], [b[1], y1], [b[0], y1]]);
         for (const [k, sg] of [[0, -1], [1, 1]]) { const e = (o, y) => { const W = 9 + 15 * wob(Math.round(y / RY), k + 2), h = land.height(o[k] + sg * W, y), dz = h - o[2]; return Math.abs(dz) > 5 ? [o[k] + sg * 2, y, o[2] - .4] : [o[k] + sg * W, y, h - .12]; }; const p = [a[k], y0, a[2]], q = [b[k], y1, b[2]], r = e(b, y1), t = e(a, y0); m.quad(...(sg > 0 ? [p, t, r, q] : [t, p, q, r]), BED, KRailroadBuild.CINDER, (sg > 0 ? [p, t, r, q] : [t, p, q, r]).map(v => [v[0], v[1]])); } } } }
-  let tri = 0; for (const [k, m] of pieces) { const g = new THREE.Mesh(m.geometry(THREE), M); g.receiveShadow = true; g.name = 'track ' + k; g.userData.y = (k + .5) * PIECE; g.matrixAutoUpdate = false; tri += m.triangles; group.add(g); }
+  const soil = thinning(THREE, M); let tri = 0; for (const [k, m] of pieces) { const g = new THREE.Mesh(m.geometry(THREE), soil); g.receiveShadow = true; g.renderOrder = 70; /* after the ground */ g.name = 'track ' + k; g.userData.y = (k + .5) * PIECE; g.matrixAutoUpdate = false; tri += m.triangles; group.add(g); }
 
   /* where the blades and the crossing nose of each switch are */
   for (const w of net.switches) { const T = net.tracks[w.to], B = net.tracks[w.t], p = net.pose(w.to, w.s); w.x = p.x; w.y = p.y; w.z = p.z; w.fx = p.hx * w.k; w.fy = p.hy * w.k; w.blade = Math.min(BLADE, B.len * .4);
@@ -433,7 +445,21 @@ function buildTracks(THREE, net, M, land, quality, phone = false, floor = null) 
   function rail(m, t, s0, s1, off, shift = null, step = 11) { const L = Math.abs(s1 - s0); if (L < .3) return; const n = Math.max(1, Math.ceil(L / step)), pt = i => { const s = lerpRailroadTracks(s0, s1, i / n), p = net.pose(t, s, {}), u = off + (shift ? shift(s) : 0); return [p, u, s]; }; let A = pt(0);
     for (let i = 1; i <= n; i++) { const B = pt(i), q = ([p, u], d, z) => [p.x - p.hy * (u + d), p.y + p.hx * (u + d), p.z + z], uv = (u0, u1) => [[u0, A[2]], [u0, B[2]], [u1, B[2]], [u1, A[2]]];
       m.quad(q(A, -.115, 0), q(B, -.115, 0), q(B, .115, 0), q(A, .115, 0), TOPRailroadTracks, KRailroadBuild.HEAD, uv(0, .23), [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]]); for (const s of [-1, 1]) { const N = [-A[0].hy * s * .9, A[0].hx * s * .9, .4]; m.quad(q(A, s * .24, -.5), q(B, s * .24, -.5), q(B, s * .115, 0), q(A, s * .115, 0), RUSTRailroadTracks, KRailroadBuild.PAINT, uv(0, .5), [N, N, N, N]); } A = B; } }
-  function rebuild(x, y) { const m = new MesherRailroadBuild(); lx = x; ly = y; live = net.switches.filter(w => Math.hypot(w.x - x, w.y - y) < RANGE * .8);
+  /* the ties close by: squared timbers, no two alike, a little out of the cinders */
+  const log = new MesherRailroadBuild(); { const X = [-4.2, -1.5, 1.4, 4.2], hw = .36, wave = [[-.02, .015], [.012, -.01], [-.012, .014], [.02, -.015]], z = [-.018, 0, -.008, -.022], W = rgbRailroadBuild(.50, .445, .375), S2 = W.map(v => v * .72);
+    for (let i = 0; i < 3; i++) { const a = X[i], b = X[i + 1], [a0, a1] = wave[i], [b0, b1] = wave[i + 1], za = z[i], zb = z[i + 1], T = phone ? [0, 0, 1] : null; log.quad([a, -hw + a0, za], [b, -hw + b0, zb], [b, hw + b1, zb], [a, hw + a1, za], W, KRailroadBuild.TIE, [[a, -hw], [b, -hw], [b, hw], [a, hw]], T && [T, T, T, T]); }
+    const a = X[0], b = X[3]; for (const s of [-1, 1]) { const A = [a, s * hw + wave[0][s < 0 ? 0 : 1], z[0]], B = [b, s * hw + wave[3][s < 0 ? 0 : 1], z[3]], M0 = [0, s * (hw + .006), 0]; for (const [P, Q] of s < 0 ? [[A, M0], [M0, B]] : [[M0, A], [B, M0]]) log.quad([P[0], P[1] * 1.04, -.36], [Q[0], Q[1] * 1.04, -.36], Q, P, S2, KRailroadBuild.TIE, [[P[0], .9], [Q[0], .9], [Q[0], .5], [P[0], .5]]); }
+    for (const s of [-1, 1]) { const x = s * 4.2, w = wave[s < 0 ? 0 : 3], zt = z[s < 0 ? 0 : 3], c = [[x, -hw + w[0], -.36], [x, hw + w[1], -.36], [x, hw + w[1], zt], [x, -hw + w[0], zt]]; log.quad(...(s > 0 ? c : [c[1], c[0], c[3], c[2]]), S2, KRailroadBuild.TIE, [[s * 4.2, .2], [s * 4.2, .9], [s * 4.2, .9], [s * 4.2, .2]]); } }
+  const TIES = phone ? 900 : [2200, 5200, 12000][quality], TR = phone ? 62 : [105, 170, 270][quality], ties = new THREE.InstancedMesh(log.geometry(THREE), M, TIES), TQ = new THREE.Matrix4(), tone = new THREE.Color(); ties.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(TIES * 3), 3); ties.name = 'ties'; ties.count = 0; ties.frustumCulled = false; ties.receiveShadow = true; ties.castShadow = !phone; ties.userData.far = true; group.add(ties);
+  const own = (n, k) => { const v = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };      // 0..1, always the same for the same tie
+  function layTies(x, y) { let n = 0; const e = TQ.elements; for (const T of net.tracks) { const a = S[T.id], ph = T.id * 7.3; for (let j = 0; j + 1 < a.length; j++) { const p = a[j], q = a[j + 1]; if (Math.hypot((p.x + q.x) / 2 - x, (p.y + q.y) / 2 - y) > TR + 14) continue;
+        for (let i = Math.ceil((p.s + ph) / TIESTEP - .5); (i + .5) * TIESTEP - ph < q.s; i++) { if (n >= TIES) break; const s = (i + .5) * TIESTEP - ph, u = (s - p.s) / (q.s - p.s || 1); if (u < 0) continue; const c = net.pose(T.id, s, {}); if (Math.hypot(c.x - x, c.y - y) > TR) continue;
+          const f0 = p.f[0] + (q.f[0] - p.f[0]) * u, f1 = p.f[1] + (q.f[1] - p.f[1]) * u, I = i + T.id * 911, r = k => own(I, k), long = 4.02 + .30 * r(1), slide = (r(2) - .5) * .26, l0 = Math.min(f0 - .05, long + slide), l1 = Math.min(f1 - .05, long - slide), half = (l0 + l1) / 2; if (half < 1.2) continue;      // where two tracks run together the lower one's ties end at the bed of the upper one
+          const mid = (l0 - l1) / 2, yaw = (r(3) - .5) * .055, cs = Math.cos(yaw), sn = Math.sin(yaw), rx = -c.hy * cs + c.hx * sn, ry = c.hx * cs + c.hy * sn, w = .90 + .22 * r(4), low = r(5) < .10 ? .10 * r(6) : 0, tip = (r(7) - .5) * .012, roll = (r(8) - .5) * .05, k = half / 4.2;
+          e[0] = rx * k; e[1] = tip * k; e[2] = -ry * k; e[3] = 0; e[4] = -tip * rx; e[5] = 1; e[6] = tip * ry; e[7] = 0; e[8] = ry * w; e[9] = roll * w; e[10] = rx * w; e[11] = 0; e[12] = c.x - c.hy * mid; e[13] = c.z + TIETOP - low - .03 * r(9); e[14] = -(c.y + c.hx * mid); e[15] = 1; ties.setMatrixAt(n, TQ);
+          const young = r(10) < .06, v = (young ? .62 : .60 + .52 * r(11)), g = r(12) - .5; tone.setRGB(v * (1 + .10 * g + (young ? .08 : 0)), v * (1 + .02 * g), v * (1 - .12 * g - (young ? .10 : 0))); ties.setColorAt(n++, tone); } } }
+    ties.count = n; ties.visible = n > 0; ties.instanceMatrix.needsUpdate = ties.instanceColor.needsUpdate = true; }
+  function rebuild(x, y) { layTies(x, y); const m = new MesherRailroadBuild(); lx = x; ly = y; live = net.switches.filter(w => Math.hypot(w.x - x, w.y - y) < RANGE * .8);
     for (const T of net.tracks) { const a = S[T.id]; let i = 0; while (i < a.length) { if (Math.hypot(a[i].x - x, a[i].y - y) > RANGE) { i++; continue; } let j = i; while (j + 1 < a.length && Math.hypot(a[j + 1].x - x, a[j + 1].y - y) <= RANGE) j++; if (j > i) { const s0 = a[i].s, s1 = a[j].s;
           for (const sg of [-1, 1]) { const holes = []; for (const w of live) { if (w.to === T.id && w.k * sg === (w.side || 1) ) holes.push([w.s, w.s + w.k * w.blade].sort((p, q) => p - q)); if (w.t === T.id && (w.e ? -1 : 1) * sg === -(w.side || 1)) holes.push(w.e ? [T.len - w.blade, T.len] : [0, w.blade]); }
             holes.sort((p, q) => p[0] - q[0]); let s = s0; for (const [p, q] of holes) { if (q <= s || p >= s1) continue; if (p > s) rail(m, T.id, s, p, sg * GRailroadTracks); s = Math.max(s, q); } if (s < s1) rail(m, T.id, s, s1, sg * GRailroadTracks); } } i = j + 1; } }
@@ -456,7 +482,7 @@ function buildTracks(THREE, net, M, land, quality, phone = false, floor = null) 
   function levers(x, y, all) { if (all) { shown = net.switches.filter(w => Math.hypot(w.x - x, w.y - y) < (phone ? 130 : [230, 520, 800][quality])); for (const i of inst) { i.count = shown.length; i.visible = i.count > 0; } }
     shown.forEach((w, i) => { if (!all && w.pos === w.shown) return; const a = Math.atan2(w.fy, w.fx); Q.makeRotationY(a - Math.PI / 2); Q.setPosition(w.lx, w.z, -w.ly); inst[0].setMatrixAt(i, Q); R.makeRotationZ((w.pos - .5) * 1.75); R.setPosition(0, .55 * (1 - Math.cos((w.pos - .5) * 1.75)), 0); inst[1].setMatrixAt(i, R.premultiply(Q)); R.makeRotationY(w.pos * Math.PI / 2); inst[2].setMatrixAt(i, R.premultiply(Q)); w.shown = w.pos; }); for (const i of inst) i.instanceMatrix.needsUpdate = true; }
   /* bumping posts where a track really ends */
-  { const m = new MesherRailroadBuild(), TI = rgbRailroadBuild(.36, .31, .26); for (const T of net.tracks) for (const e of [0, 1]) if (!T.end[e]) { const p = net.pose(T.id, e ? T.len - 3 : 3), d = e ? 1 : -1; if (p.y < (net.south ?? -13000) || p.y > (net.north ?? 1e9)) continue; const at = (f, u, z) => [p.x + p.hx * d * f - p.hy * u, p.y + p.hy * d * f + p.hx * u, p.z + z]; for (const u of [-2.4, 2.4]) { m.bar(at(0, u, -.6), at(0, u, 4.2), .45, TI, KRailroadBuild.TIMBER, 4); m.bar(at(5, u, -.6), at(.2, u, 3.4), .4, TI, KRailroadBuild.TIMBER, 4); } m.bar(at(-.5, -4, 3.1), at(-.5, 4, 3.1), .6, TI, KRailroadBuild.TIMBER, 4, .6, true); }
+  { const m = new MesherRailroadBuild(), TI = rgbRailroadBuild(.36, .31, .26); for (const T of net.tracks) for (const e of [0, 1]) if (!T.end[e]) { const p = net.pose(T.id, e ? T.len - 3 : 3), d = e ? 1 : -1; if (p.y < (net.south ?? -12079) || p.y > (net.north ?? 1e9)) continue; const at = (f, u, z) => [p.x + p.hx * d * f - p.hy * u, p.y + p.hy * d * f + p.hx * u, p.z + z]; for (const u of [-2.4, 2.4]) { m.bar(at(0, u, -.6), at(0, u, 4.2), .45, TI, KRailroadBuild.TIMBER, 4); m.bar(at(5, u, -.6), at(.2, u, 3.4), .4, TI, KRailroadBuild.TIMBER, 4); } m.bar(at(-.5, -4, 3.1), at(-.5, 4, 3.1), .6, TI, KRailroadBuild.TIMBER, 4, .6, true); }
     const g = new THREE.Mesh(m.geometry(THREE), M); g.castShadow = g.receiveShadow = true; g.name = 'bumpers'; tri += m.triangles; group.add(g); }
 
   return { group, triangles: tri, samples: S, around,
@@ -521,7 +547,7 @@ function buildWires(THREE, net, M, tracks, quality) {
   const at = y => { const r = []; for (const a of tracks.samples) for (let i = 0; i + 1 < a.length; i++) if ((a[i].y - y) * (a[i + 1].y - y) <= 0 && a[i].y !== a[i + 1].y) { const k = (y - a[i].y) / (a[i + 1].y - a[i].y); r.push({ x: a[i].x + (a[i + 1].x - a[i].x) * k, z: a[i].z, t: a[i].t, s: a[i].s + (a[i + 1].s - a[i].s) * k }); } return r.sort((a, b) => a.x - b.x); };
   const lim = y => y > -1960 ? 770 : y > -6300 ? 1e9 : 1e9, pick = y => { const r = at(y); return y > -1960 ? r.filter(o => o.x < 765) : y > -5600 ? r.slice(0, 6) : r.filter(o => EL.has(o.t)).slice(0, 8); };
   const EL = new Set(at(-5000).slice(0, 6).map(o => o.t)), pts = [], m = new MesherRailroadBuild(), hold = [];
-  const ys = []; for (let y = -30; y > -12900; y -= 200) ys.push(y); const spots = [];
+  const ys = []; for (let y = -30; y > -12049; y -= 200) ys.push(y); const spots = [];
   for (let y of ys) { if (y < -2060 && y > -2760) continue; if (Math.abs(y + 2030) < 60) y = -1952; /* clear of the Monroe Street bridge */ if (Math.abs(y + 3390) < 60) y -= 70; if (Math.abs(y + 3290) < 35) y += 60; if (Math.abs(y + 6390) < 80) y -= 110; const r = pick(y); if (r.length < 1) continue; const all = at(y);
     const x0 = r[0].x, x1 = r[r.length - 1].x, z = r[0].z; let a = x0 - 8.5, b = x1 + 8; const next = all.find(o => o.x > x1 + 1); if (next && next.x - x1 < 16) b = (x1 + next.x) / 2; if (y < -2700 && y > -4400) a = y > -3420 ? 709.2 - .0275 * Math.max(0, y + 3290) : Math.min(a, 688); const prev = [...all].reverse().find(o => o.x < x0 - 1); if (prev && x0 - prev.x < 16) a = (x0 + prev.x) / 2;
     const zt = z + 25.2, zb = y < -2760 && y > -3420 ? 13.6 : z - .5; spots.push(y);
@@ -533,7 +559,7 @@ function buildWires(THREE, net, M, tracks, quality) {
       for (let j = 0; j <= n; j++) { const k = j / n, y = y0 + (y1 - y0) * k, p = same ? net.pose(o.t, o.s + (q.s - o.s) * k) : { x: o.x + (q.x - o.x) * (k * k * (3 - 2 * k)), z: o.z + (q.z - o.z) * k }, c0 = p.z + wireUp(y); let c = c0, d = Math.min(c + 1.1 + 2.5 * (2 * k - 1) ** 2, p.z + 28), under = y < -1972 && y > -2076; if (under) { c = Math.min(c, 16.2); d = c + .7; } const N = [p.x, y, c, d]; if (P) pts.push(P[0], P[2], -P[1], N[0], N[2], -N[1], P[0], P[3], -P[1], N[0], N[3], -N[1]); if (j && j < n) pts.push(N[0], N[2], -N[1], N[0], N[3], -N[1]); P = N; } } }
   const g = m.geometry(THREE), beams = new THREE.Mesh(g, M); beams.castShadow = true; beams.name = 'wire bridges'; group.add(beams);
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3)); const lm = new THREE.LineBasicMaterial({ color: 0x1c1d1c, transparent: true, opacity: .75, depthWrite: false }), lines = new THREE.LineSegments(lg, lm); lines.name = 'wires'; group.add(lines);
-  return { group, triangles: m.triangles, update(x, y, z) { const d = Math.max(0, Math.abs(x - 760) - 200, -13000 - y); beams.visible = d < 3500; lines.visible = d < (quality ? 900 : 400); lm.opacity = Math.max(.12, .8 - d / 1200 - Math.max(0, z - 40) / 500); }, dispose() { g.dispose(); lg.dispose(); lm.dispose(); } };
+  return { group, triangles: m.triangles, update(x, y, z) { const d = Math.max(0, Math.abs(x - 760) - 200, -12107 - y); beams.visible = d < 3500; lines.visible = d < (quality ? 900 : 400); lm.opacity = Math.max(.12, .8 - d / 1200 - Math.max(0, z - 40) / 500); }, dispose() { g.dispose(); lg.dispose(); lm.dispose(); } };
 }
 
 /* ============ Trains ======================================================================================================== */
@@ -558,7 +584,7 @@ class Consist {
   covers(w) { const r = this.f - this.L - 2, f = this.f + 2; for (const g of this.segs) { const a = Math.max(r, g.u), b = Math.min(f, g.u + g.len); if (b <= a) continue; const p = g.s + g.dir * (a - g.u), q = g.s + g.dir * (b - g.u), lo = Math.min(p, q), hi = Math.max(p, q); if (g.t === w.to) { const x = w.s, y = w.s + w.k * w.blade; if (hi > Math.min(x, y) - 2 && lo < Math.max(x, y) + 2) return true; } if (g.t === w.t) { const L = this.net.tracks[w.t].len; if (w.e ? hi > L - w.blade - 2 : lo < w.blade + 2) return true; } } return false; }
 }
 // Coaches that stand open beside the white station at Randolph Street: track, from, to (feet along the track). Freight strings make room for them.
-const STAND = [[29, 752, 1130], [70, 32, 118]];
+const STAND = [[29, 752, 1130], [70, 32, 118], [54, 408, 640], [59, 156, 310]];
 class Trains {
   constructor(net, types, strings, FREIGHT, { quality, phone, setup = null, walkIn = null }) { this.walkIn = walkIn; this.coaches = () => this.open ??= this.cars().filter(k => this.types[k.type].walk).map(k => [k, this.types[k.type].walk]); this.people = walkIn && passenger(walkIn, this.coaches); this.net = net; this.types = types; this.all = []; this.me = null; this.time = 0; this.phone = phone; let k = 0;
     const car = (type, flip = false) => ({ type, flip }), N = net;
@@ -570,12 +596,12 @@ class Trains {
     /* where they stand when the world opens */
     const put = (cars, y, cand, name, plan, vmax, i, north = true) => { const c = new Consist(net, cars, types); for (const o of row(y).filter(o => !cand || cand.includes(o.t))) { const T = N.tracks[o.t], p = N.pose(o.t, o.s), d = p.hy > 0 === north ? 1 : -1; if (c.place(o.t, o.s, d) && this.free(c)) { Object.assign(c, { name, plan, vmax, i, wait: 4 + 6 * this.all.length % 20, power: true, goal: null, dist: 0, stuck: 0, set1: new Set() }); this.all.push(c); return c; } } return null; };
     if (setup) setup(this, { car, row, put }); else {
-    const M = row(-3060), stubs = row(-60).filter(o => o.x < 740), south = row(-12900);
+    const M = row(-3060), stubs = row(-60).filter(o => o.x < 740), south = row(-12049);
     const plat = [M[0], M[1], M[2]].map(o => o.t), rowOf = (y, ts) => row(y).filter(o => ts.includes(o.t));
     const el = [['trailer', 0], ['motor', 0], ['trailer', 0], ['motor', 0], ['trailer', 0], ['motor', 0]], EL = () => el.map(([t]) => car(t));
     const day = [{ y: -2866, to: plat, stop: 25 }, { y: -40, to: stubs.map(o => o.t), stop: 40 }, { y: -3300, to: plat, stop: 25 }, { y: -12960, to: south.slice(0, 5).map(o => o.t), stop: 30 }];
     put(EL(), -2866, [plat[1]], 'Illinois Central electric train', day, 52, 1); put(EL(), -9000, south.slice(0, 5).map(o => o.t), 'Illinois Central electric train', day, 52, 0) || put(EL(), -10500, null, 'Illinois Central electric train', day, 52, 0); if (quality) put(EL(), -120, stubs.map(o => o.t), 'Illinois Central electric train', day, 52, 2);
-    const S12 = row(-6950), st = S12.slice(1, 7).map(o => o.t); put(['locomotive', 'tender', 'coach', 'coach', 'coach', 'coach', 'coach'].map(t => car(t)), -7450, st, 'Illinois Central steam train', [{ y: -12960, to: row(-12900).map(o => o.t), stop: 25 }, { y: -6950, to: st, stop: 45, rear: 1 }], 45, 0, false);
+    const S12 = row(-6950), st = S12.slice(1, 7).map(o => o.t); put(['locomotive', 'tender', 'coach', 'coach', 'coach', 'coach', 'coach'].map(t => car(t)), -7450, st, 'Illinois Central steam train', [{ y: -12084, to: row(-12049).map(o => o.t), stop: 25 }, { y: -6950, to: st, stop: 45, rear: 1 }], 45, 0, false);
     const fr = ['locomotive', 'tender', 'boxcar1', 'reefer1', 'boxcar3', 'hopper1', 'gondola1', 'caboose'].map(t => car(t)), yard = row(-900).filter(o => o.x > 1000 && o.x < 1500).map(o => o.t); put(fr, -5200, row(-5200).slice(5).map(o => o.t), 'Freight switcher', [{ y: -700, to: yard, stop: 20, rnd: 1 }, { y: -4700, to: row(-4700).slice(4).map(o => o.t), stop: 12, rnd: 1 }], 24, 0, true);
     }
     this.all.forEach(c => c.pose()); this.key = e => this.onKey(e); addEventListener('keydown', this.key, true); addEventListener('keyup', this.key, true); this.keys = {}; }
@@ -649,7 +675,7 @@ async function mountRailroad({ THREE, land, sky = null, quality = 1, phone = fal
   const trains = new Trains(net, cars.types, R.strings, FREIGHT, { quality, phone, walkIn });
   const stats = { triangles: 0, calls: 0, mb: 7, trains, net, tracks }, G = Math.max(12, Math.min(16, ground()));
   return { group, stats,
-    update(dt, cam) { const x = cam.position.x, y = -cam.position.z, z = cam.position.y, d = Math.max(0, 400 - x, x - 2900, y - 600, -13100 - y); group.visible = d < 6000; if (!group.visible) return;
+    update(dt, cam) { const x = cam.position.x, y = -cam.position.z, z = cam.position.y, d = Math.max(0, 400 - x, x - 2900, y - 600, -12149 - y); group.visible = d < 6000; if (!group.visible) return;
       dt = Math.min(dt, .1); trains.move(dt, cam); tracks.update(dt, x, y); walkIn.begin(cam, dt); cars.draw(trains.cars(), x, y, z); walkIn.end(); wires.update(x, y, z); sm.visible = Math.hypot(x - 730, y + 3100) < 4500; },
     top(x, y, z) { return Math.max(topRailroadStation(x, y, G, undefined, z), trains.top(x, y, z)); }, solid(x, y, z, r) { return trains.solid(x, y, z, r); },
     use(x, y, z) { return trains.use(x, y, z); }, ride(dt, keys) { return trains.ride(dt, keys); },
@@ -1634,18 +1660,24 @@ function bent(m, r, g, lev) {
   for (let u = -9.6; u < 10; u += 2.4) for (const s of [-1, 1]) m.quad([s * .09, u, zb], [s * .55, u, zb], [s * .55, u, zt], [s * .09, u, zt], SHADE, 0);
   for (const s of [-1, 1]) { const A = [0, s * 9.1, zb - 4.2], B = [0, s * 4.9, zb]; m.quad([0, s * 9.1, zb], A, B, B, SHADE, 0); m.quad([-.4, ...A.slice(1)], [.4, ...A.slice(1)], [.4, ...B.slice(1)], [-.4, ...B.slice(1)], STEEL, 0);
     for (const t of [-1, 1]) { const u = s * 8.4, C = [t * .65, u, zb - 2.6], D = [t * 4.2, u, zt - 3.4]; m.quad([t * .65, u, zt - 3.4], C, D, D, SHADE, 0); m.quad([C[0], u - .3, C[2]], [C[0], u + .3, C[2]], [D[0], u + .3, D[2]], [D[0], u - .3, D[2]], STEEL, 0); } } }
+/** real ties of the elevated's open deck from a0 to a1 along the piece, across from u0 to u1; the sky shows between them. No two quite alike */
+function deck(m, a0, a1, u0, u1, s0) { const P = 1.36, v = (n, k) => { const q = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453; return q - Math.floor(q); }, mid = (u0 + u1) / 2;
+  for (let i = Math.ceil((s0 + a0) / P); i * P - s0 < a1; i++) { const n = i * 3 + (u0 > 0 ? 1 : u1 < 0 ? 2 : 0), a = i * P - s0 + (v(n, 1) - .5) * .1, w = .34 + .045 * v(n, 2), t = (v(n, 3) - .5) * .14, l = u0 + (v(n, 4) - .5) * .22, r = u1 + (v(n, 5) - .5) * .22, z = -.45 - .035 * v(n, 6), b = z - .62, y = 4 * (1 + (n * 7 + 63 * 9) % 63), c = TIE.map(q => q * (.72 + .5 * v(n, 7)) * (v(n, 8) < .08 ? .7 : 1)), K = KRailroadBuild.TIE;
+    const A = [a - w - t, l], B = [a + w - t, l], C = [a + w + t, r], D = [a - w + t, r], U = (p, h) => [p[1] - mid, y + h];
+    m.quad([...A, z], [...B, z], [...C, z], [...D, z], c, K, [U(A, -.36), U(B, .36), U(C, .36), U(D, -.36)]); m.quad([...D, b], [...C, b], [...B, b], [...A, b], c, K, [U(D, -1.3), U(C, -1.9), U(B, -1.9), U(A, -1.3)]);
+    m.quad([...B, b], [...C, b], [...C, z], [...B, z], c, K, [U(B, .95), U(C, .95), U(C, .5), U(B, .5)]); m.quad([...D, b], [...A, b], [...A, z], [...D, z], c, K, [U(D, -.95), U(A, -.95), U(A, -.5), U(D, -.5)]); m.quad([...A, b], [...B, b], [...B, z], [...A, z], c, K, [[5, y + .2], [5, y + .9], [5, y + .9], [5, y + .2]]); m.quad([...C, b], [...D, b], [...D, z], [...C, z], c, K, [[5, y + .9], [5, y + .2], [5, y + .2], [5, y + .9]]); } }
 /** the floor between two bents, L long */
 function span(m, L, lev, s0) {
   const zt = -1.1, zl = zt - 3.4;
   if (!lev) { for (const s of [-1, 1]) { m.quad([0, s * 8.4, zl], [L, s * 8.4, zl], [L, s * 8.4, zt + .3], [0, s * 8.4, zt + .3], STEEL, KRailroadBuild.TRUSS, [[s0, 0], [s0 + L, 0], [s0 + L, 3.4], [s0, 3.4]]); const c = s * HALF; m.quad([0, c - 4.3, -.3], [L, c - 4.3, -.3], [L, c + 4.3, -.3], [0, c + 4.3, -.3], TIE, KRailroadBuild.TRACK, [[-4.3, s0], [-4.3, s0 + L], [4.3, s0 + L], [4.3, s0]]); } return; }
   for (const u of [-8.4, -3.6, 3.6, 8.4]) { m.quad([0, u, zl], [L, u, zl], [L, u, zt], [0, u, zt], STEEL, KRailroadBuild.TRUSS, [[s0, 0], [s0 + L, 0], [s0 + L, 3.4], [s0, 3.4]]); m.box(0, L, u - .3, u + .3, zl, zl + .2, STEEL, 0, 'tbns'); m.box(0, L, u - .3, u + .3, zt - .2, zt, STEEL, 0, 'bns'); }
-  for (const s of [-1, 1]) { const c = s * HALF; for (const z of [-.45, -1.1]) m.quad([0, c - 4.1, z], [L, c - 4.1, z], [L, c + 4.1, z], [0, c + 4.1, z], TIE, KRailroadBuild.OPEN, [[-4.1, s0], [-4.1, s0 + L], [4.1, s0 + L], [4.1, s0]]);
+  for (const s of [-1, 1]) { const c = s * HALF; deck(m, 0, L, c - 4.1, c + 4.1, s0);
     for (const t of [-1, 1]) { rail(m, 0, L, c + t * G); const v = c + t * (G + .85); m.box(0, L, v - .24, v + .24, -.45, .05, WOOD, KRailroadBuild.TIMBER, 'tns'); } const v = c - s * (G + 1.7); m.box(0, L, v - .11, v + .11, -.1, .32, RUST, 0, 'tns'); }
   m.quad([0, -1.35, -.25], [L, -1.35, -.25], [L, 1.35, -.25], [0, 1.35, -.25], WOOD, KRailroadBuild.PLANK, [[s0, 0], [s0 + L, 0], [s0 + L, 2.7], [s0, 2.7]]); }
 function rail(m, a0, a1, u, u1 = u) { const q = (d, z) => [[a0, u + d, z], [a1, u1 + d, z]], [p, r] = q(-.12, 0), [p2, r2] = q(.12, 0), [b, c] = q(-.17, -.45), [b2, c2] = q(.17, -.45); m.quad(p, r, r2, p2, HEAD, KRailroadBuild.STEEL); m.quad(b, c, r, p, RUST, 0); m.quad(p2, r2, c2, b2, RUST, 0); }
 /** a crossover: rails from one track over to the other. path(a) = distance from the centre line */
 function crossing(m, a0, a1, path, lev, s0) { if (!lev) return; const n = 10; for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / n, b = a0 + (a1 - a0) * (i + 1) / n, u = path(a), v = path(b); for (const t of [-G, G]) rail(m, a, b, u + t, v + t); }
-  m.quad([a0, -2.4, -.46], [a1, -2.4, -.46], [a1, 2.4, -.46], [a0, 2.4, -.46], TIE, KRailroadBuild.OPEN, [[-2.4, s0], [-2.4, s0 + a1 - a0], [2.4, s0 + a1 - a0], [2.4, s0]]); }
+  deck(m, a0, a1, -1.8, 1.8, s0); }
 
 const EAVE = 9.3, RIDGE = 17, RU = 28.7, F0 = 9.8, B0 = 49.3, WF = 28.3, WB = 45.5, HL = 20;      // roof and walls of a station house after the drawing of 1892: heights over the platform, distances from the centre line
 const roofz = u => u < RU ? EAVE + (RIDGE - EAVE) * (u - F0) / (RU - F0) : RIDGE - (RIDGE - 8.7) * (u - RU) / (B0 - RU);

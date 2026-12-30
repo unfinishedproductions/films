@@ -492,9 +492,19 @@ function borrow(THREE, o, info, at0, { ground, tracks, onEvent }) {      // at0:
 }
 
 /* ============ Driving ======================================================================================================= */
+/** Pavement for a tyre. Where two sheets of paving meet a little out of level (under 3.5 inches) a wheel meets a gentle rise, not a step; curbs, stairs and holes stay as they are.
+ *  laid(x, y) = height of what is drawn there, z() = about how high the wheels are. Points 1.5 ft apart, each the mean of its neighbours that belong to the same sheet */
+function evenPaving(laid, z) {
+  const C = 1.5, N = 128, tag = new Float64Array(N * N).fill(NaN), when = new Float64Array(N * N), raw = new Float32Array(N * N), even = new Float32Array(N * N).fill(NaN), STEP = .3, near = (a, b) => Math.abs(a - b) < STEP;
+  const at = (i, j) => { const k = (j & 127) * N + (i & 127), g = i * 1048576 + j, now = performance.now(); if (tag[k] !== g || now - when[k] > 4000 || Math.abs(raw[k] - z()) > 9) { tag[k] = g; when[k] = now; raw[k] = laid(i * C, j * C); even[k] = NaN; } return k; };
+  const mean = (i, j) => { const k = at(i, j); if (even[k] === even[k]) return even[k]; const v = raw[k]; if (v < -1e8) return even[k] = v; let s = 0, n = 0; for (let a = -3; a < 4; a++) for (let b = -3; b < 4; b++) { if (a * a + b * b > 10) continue; const u = raw[at(i + a, j + b)], m = raw[at(i - a, j - b)]; if (near(u, v) && near(m, v)) { s += u; n++; } } return even[k] = s / n; };      // in pairs, one on either side: a slope stays the slope it is
+  return (x, y) => { const u = x / C, v = y / C, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, p = mean(i, j), q = mean(i + 1, j), r = mean(i, j + 1), s = mean(i + 1, j + 1); return p > -1e8 && near(p, q) && near(p, r) && near(p, s) && near(q, r) ? (p * (1 - a) + q * a) * (1 - b) + (r * (1 - a) + s * a) * b : laid(x, y); };
+}
+
 // The yellow cab on this land, on its own springs, tyres and engine: cab-suspension.js drives it, as on the rough roads page.
 // The wheels stand on the ground that is drawn: ruts, holes, mud and standing water of land.roads, boards and bridges on top of them, bare soil elsewhere (tall grass closes round the body).
 //   const cab = mountCab({ THREE, scene, land, trails: { top(x, y) }, water, cover, phone, traffic, walls });
+//       wrecks: things a car can bring down (the beer sign in train-yards.js): ram(car, dt) says what the blow costs the car, wall(x, y, z, r) what still stands in its way
 //   await cab.fetch(); cab.enter(me)      the yellow cab, set down in the nearest street;   cab.back(me) gets into it where it stands
 //   cab.take(c, me)                       a vehicle of the traffic: c = traffic.near(x, y, z)
 //   cab.step(dt, keys, stick, me); cab.leave(me); cab.roll(dt) every frame: what was left moving rolls to a stop
@@ -506,7 +516,7 @@ function mergeParts(THREE, root, keep) {
   root.traverse(o => { if (!o.isMesh || Array.isArray(o.material)) return; const h = home(o), g = o.geometry, k = h.uuid + o.material.uuid + Object.keys(g.attributes).sort() + !!g.index; if (!by.has(k)) by.set(k, { h, m: o.material, L: [] }); by.get(k).L.push(o); });
   for (const { h, m, L } of by.values()) { if (L.length < 2) continue; const inv = h.matrixWorld.clone().invert(), G = mergeGeometries(L.map(o => o.geometry.clone().applyMatrix4(inv.clone().multiply(o.matrixWorld)))); if (!G) continue; const q = new THREE.Mesh(G, m); L.forEach(o => { if (o.children.length) { const e = new THREE.Object3D(); e.name = o.name; e.position.copy(o.position); e.quaternion.copy(o.quaternion); e.scale.copy(o.scale); while (o.children.length) e.add(o.children[0]); o.parent.add(e); } o.removeFromParent(); }); h.add(q); }
 }
-function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null, traffic = () => null, walls = () => null, collisions = null, blocked = () => false }) {
+function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null, traffic = () => null, walls = () => null, collisions = null, blocked = () => false, wrecks = () => [] }) {
   let S = null, now = null, mine = null;      // springs and body of what is driven: the yellow cab or a vehicle from the street
   const yellow = { root: new THREE.Group(), half: 2.8, length: 13, height: 5.9, show() {} }, root = yellow.root; root.rotation.order = 'YXZ'; root.visible = false; let fetching = null;
   const fetch = () => fetching ||= (async () => { const g = await new GLTFLoader().loadAsync(modelFile('cab/cab.glb')), model = g.scene; model.scale.setScalar(U); model.position.z = 1.31 * U;
@@ -517,13 +527,14 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
 
   /* ---- what a wheel stands on ---- */
   const FLOAT = 2.3;      // in deep water the cab hangs this far below the surface, feet
+  const laid = (x, y) => { const N = walls(); return Math.max(trails.top(x, y), water?.top?.(x, y) ?? -1e9, N?.ready ? N.top(x, y, car.z, 1.1) : -1e9); }, paving = evenPaving(laid, () => car.z);      // boards, bridges, stones, paving, kerbs: as they are drawn
   /** x, y in feet; fills y (feet), water (metres over it), soft 0..1, grip, rough */
   function feel(x, y, o) {
     const s = land.sample(x, y, 0, spot), D = land.roads; let level = -1e9; o.water = 0; o.grip = .6; o.rough = .01; o.soft = .25 * clamp((s.wet - .6) * 3, 0, 1); o.y = s.h;
     if (D?.any(x, y)) { const h = D.height(x, y), d = D.at(x, y, road, h);      // the same sum as the ground's close-up picture (cover2/roads/window.js), so a wheel sits in the rut you see
       if (d.edge > 0) { const e = Math.min(1, d.edge * 3), z = h + d.dz; o.y += (z - o.y) * e; if (d.water > 0) level = z + d.water; o.soft = mud(d); o.grip = .66 - .24 * d.wet; o.rough = .012 * d.edge; } }
     if (s.d < 0) { level = Math.max(level, s.level); o.y = Math.max(o.y, s.level - FLOAT); o.grip = .4; }
-    const N = walls(), t = Math.max(trails.top(x, y), water?.top?.(x, y) ?? -1e9, N?.ready ? N.top(x, y, car.z, 1.1) : -1e9); if (t > o.y + .04) { o.y = t; o.soft = 0; o.grip = .55; }      // boards, bridges, stones, paving, kerbs: as they are drawn
+    const k = trails.grain?.(x, y) ?? .01, t = k < .008 ? paving(x, y) : laid(x, y); if (t > o.y + .04) { o.y = t; o.soft = 0; o.grip = .55; o.rough = k; }      // asphalt and concrete hardly tremble, stone blocks a little; ruts and holes of a dirt road stay as they are
     if (level > o.y) o.water = (level - o.y) / U; return o;
   }
   /** how deep a wheel works into the road: damp ruts give a little, a mud hole a lot */
@@ -555,6 +566,7 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
   const api = { car, ride: null, root, spray, feel, fetch, on: false, rolling: 0, /** 0 to 1: how deep in tall corn, set by js/corn.js */ inCrop: 0, /** the body shivers under blows */ rattle(k) { cam.shake = Math.max(cam.shake, k); }, /** what is driven or was left last, when it is not the yellow cab */ get mine() { return mine?.item || null; }, get now() { return now; },
     enter(me, again = null) { const h = (90 - me.yaw) / deg, x = me.x + Math.cos(h) * 12, y = me.y + Math.sin(h) * 12, at = onStreet(x, y, h) || onRoad(x, y, h) || dry(x, y, h); if (!again) drop(); use(again || yellow); if (mine = again) again.item = traffic().take(again.item); if (at.z > -1e3) car.z = at.z; put(at.x, at.y, wrap(at.heading)); seat(); if (!again) root.visible = true; },
     /** into the yellow cab where it stands */ back(me) { glide(me); drop(); use(yellow); read(); seat(); }, /** is the yellow cab within reach of someone on foot? */ beside: (x, y, z) => root.visible && !api.on && Math.hypot(root.position.x - x, -root.position.z - y) < 8 && Math.abs(root.position.y - z) < 5,
+    /** set down exactly here, looking along heading (0 = east, a quarter turn = north) */ stand(x, y, heading, z = land.height(x, y)) { car.z = z; /* z: which of two streets, one above the other */ put(x, y, heading); seat(); },
     take(c, me) { const T = traffic(); glide(me); drop(); const speed = c.u || 0, o = T.take(c), v = o.v, m = (o.T.front - o.T.back) / 2; car.z = v.z; use(mine = borrow(THREE, o, T.info(o), { x: v.x + Math.sin(v.yaw) * m, y: v.y + Math.cos(v.yaw) * m, heading: Math.PI / 2 - v.yaw }, { ground: feel, tracks: pressed, onEvent: heard })); for (let i = 0; i < 4; i++) land.tracks?.lift(i); read(); if (speed > 1) S.push(speed / U); seat(); },
     leave(me) { const gone = now; api.on = false; api.rolling = Math.abs(S.speed) > .3 ? 6 : 0; const out = gone.half + 2.4, right = [Math.sin(car.heading), -Math.cos(car.heading)], z = feel(car.x, car.y, {}).y; let side = 1; for (const k of [1, -1]) if (!blocked(car.x + right[0] * out * k, car.y + right[1] * out * k, z + 5.5)) { side = k; break; }
       me.x = car.x + right[0] * out * side; me.y = car.y + right[1] * out * side; me.z = feel(me.x, me.y, {}).y + 5.5; me.pitch = 0; cover()?.car?.(0); note(''); if (mine && !api.rolling) traffic()?.leave(mine.item); return mine; },
@@ -567,12 +579,15 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
   function house(k, x, y, z, r, first) { let nx = 0, ny = 0; for (let i = 0; i < 8; i++) { const [a, b] = RIM[i], in_ = blocked(x + a * r, y + b * r, z + 5.5), j = k * 8 + i; if (first) within[j] = in_ ? 1 : 0; else if (!in_) within[j] = 0; else if (!within[j]) { nx -= a; ny -= b; } } const l = Math.hypot(nx, ny); return l > .1 ? { x: x + nx / l * .3, y: y + ny / l * .3, nx: nx / l, ny: ny / l } : null; }
   function bump(dt) {
     const st = S.state, near = walls(), T = traffic(), r = now.half * .92, reach = Math.max(0, now.length / 2 - r), fx = Math.cos(car.heading), fy = Math.sin(car.heading), z = car.z; near?.update(car.x, car.y, dt); const fresh = api.fresh; api.fresh = false; let mx = 0, my = 0, worst = 0;
+    const W = wrecks(), pounds = 5.8 * now.length * now.half * 2 * now.height;      // the cab: about 2,500; a Mack truck: 7,000 and more
+    for (const w of W) { const j = w.ram({ x: car.x, y: car.y, z, heading: car.heading, vx: st.vx * U, vy: -st.vz * U, half: now.half, length: now.length, height: now.height, weight: pounds }, dt); if (!j) continue; st.vx += j.vx / U; st.vz -= j.vy / U; st.vY += j.vz / U; st.r = clamp(st.r + j.spin, -2.5, 2.5); const u = st.vx * Math.sin(st.h) + st.vz * Math.cos(st.h); for (const q of S.wheels) q.w = u / S.rolling; cam.shake = Math.min(1, Math.max(cam.shake, j.jolt)); }
     for (let k = 0; k < 3; k++) {
       const x = car.x + fx * reach * (1 - k) + mx, y = car.y + fy * reach * (1 - k) + my, was = last[k]; let q = null;
       const v = T?.push?.(x, y, z, r, mine?.item); if (v) q = v;
       if (!q && near?.ready) { const p = near.push(x, y, z + 1.7, z + 4.6, r); if (p.hit) q = p; }
       if (!q) q = house(k, x, y, z, r, fresh);
-      if (!q && collisions?.size && was && Math.hypot(was[0] - x, was[1] - y) < 12) { const p = collisions.hit(was[0], was[1], x, y, { z, radius: r, height: 4.6, step: 1.1, speed: Math.abs(car.v) }); if (p) { if (p.breaks) { collisions.break(p.id, { x: p.x, y: p.y, z: z + 2, vx: fx * car.v, vy: fy * car.v, power: Math.abs(car.v) }); st.vx *= .82; st.vz *= .82; } else q = p; } }
+      for (const w of W) q ||= w.wall(x, y, z, r);
+      if (!q && collisions?.size && was && Math.hypot(was[0] - x, was[1] - y) < 12) { const p = collisions.hit(was[0], was[1], x, y, { z, radius: r, height: 4.6, step: 1.1, speed: Math.abs(car.v), skip: q => q.kind === 'timber' }); if (p) { if (p.breaks) { collisions.break(p.id, { x: p.x, y: p.y, z: z + 2, vx: fx * car.v, vy: fy * car.v, power: Math.abs(car.v) }); st.vx *= .82; st.vz *= .82; } else q = p; } }
       last[k] = [q ? q.x : x, q ? q.y : y]; if (!q) continue;
       const l = Math.hypot(q.nx, q.ny) || 1, nx = q.nx / l, nz = -q.ny / l, ax = (x - nx * r - st.X * U) / U, az = (-y - nz * r - st.Z * U) / U, c = az * nx - ax * nz, vn = st.vx * nx + st.vz * nz + st.r * c - (q.u ? (Math.sin(q.c.v.yaw) * nx - Math.cos(q.c.v.yaw) * nz) * q.u / U : 0);
       mx += q.x - x; my += q.y - y; st.X += (q.x - x) / U; st.Z -= (q.y - y) / U;
@@ -611,4 +626,4 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
 /** one short line at the foot of the screen, gone after a few seconds */
 function createNote() { let el = null, t = 0; return text => { if (!text && !el) return; if (!el) { el = document.createElement('div'); el.setAttribute('role', 'status'); el.style.cssText = 'position:fixed;left:50%;bottom:22%;transform:translateX(-50%);max-width:80vw;padding:9px 15px;border-radius:9px;background:rgba(24,20,15,.82);color:#f3ead9;font:15px/1.35 system-ui,sans-serif;text-align:center;pointer-events:none;transition:opacity .5s;opacity:0;z-index:5'; document.body.append(el); } if (text) el.textContent = text; el.style.opacity = text ? 1 : 0; clearTimeout(t); if (text) t = setTimeout(() => { el.style.opacity = 0; }, 5200); }; }
 
-export { mountCab };
+export { mountCab, evenPaving };

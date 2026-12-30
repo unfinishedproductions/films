@@ -161,7 +161,7 @@ function makeStreams(list) {
 }
 
 /** common: what every year's land may share (canopy, sun, wheel tracks ...); land.twin(common) gives a second land over the same grids, for another year (js/years.js) */
-function makeLand({ world, town, streams = [], patches = [] }, common = null) {
+function makeLand({ world, town, streams = [], patches = [], falls = null }, common = null) {
   let near = makeStreams(streams);
   // where the wide water is: anything more than 400 ft from a bank, spread to its shores
   const LW = Math.ceil((world.x1 - world.x0) / LAKE_CELL), LH = Math.ceil((world.y1 - world.y0) / LAKE_CELL), k = LAKE_CELL / world.cell; let M = new Float32Array(LW * LH);
@@ -173,9 +173,12 @@ function makeLand({ world, town, streams = [], patches = [] }, common = null) {
   function make(common) {
   const T = raw(), Z = raw(), P = raw();
   // small sheets of changed ground (made land, ponds, a moved shore), each with its own weight, laid over the grids
+  // a sheet that says itself how far older things go up with it (lift 3: NAME_lift_1928.png; blue = here what stands as low as the tracks stays there)
+  const sheetLift = (p, x, y) => { const u = Math.min(p.w - 1.001, Math.max(0, (x - p.x0) / p.cell - .5)), v = Math.min(p.h - 1.001, Math.max(0, (p.y1 - y) / p.cell - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * p.w + i, U = p.U; return (U[k] * (1 - a) + U[k + 1] * a) * (1 - b) + (U[k + p.w] * (1 - a) + U[k + p.w + 1] * a) * b; };
   function inside(x, y, o) {
-    grids(x, y, o); o.calm = 0; for (const p of patches) { if (x < p.x0 || y < p.y0 || x > p.x1 || y > p.y1) continue; read(p, x, y, T); const w = T.sand; if (w <= 0) continue; const m = T.man;
+    grids(x, y, o); o.calm = 0; o.lift = 0; for (const p of patches) { if (x < p.x0 || y < p.y0 || x > p.x1 || y > p.y1) continue; read(p, x, y, T); const w = T.sand; if (w <= 0) continue; const m = T.man; if (p.lift) o.lift += p.U ? sheetLift(p, x, y) : (T.h - o.h) * w;
       for (const f of ['h', 'gx', 'gy', 'd', 'level', 'still']) o[f] += (T[f] - o[f]) * w; o.wet += (T.wet - o.wet) * w; o.sand *= 1 - m; o.deep *= 1 - w; o.man = Math.max(o.man, m); if (T.level > 1) o.calm = w; }
+    if (falls) { const d = falls.drop(x, y); if (d > .02) o.h = Math.min(o.h, falls.street(x, y) - 2.6 * Math.min(1, d / 2)); }      // the ground lies under the streets that fall
   }
   // both grids, town over world
   function grids(x, y, o) {
@@ -255,6 +258,12 @@ function makeLand({ world, town, streams = [], patches = [] }, common = null) {
     height: (x, y) => rawAt(x, y).h, water(x, y) { rawAt(x, y); return { d: O.d, level: O.level }; },
     ground(x, y) { rawAt(x, y); return { wet: O.wet, sand: O.sand, shelter: O.shelter, flow: O.flow, slope: Math.hypot(O.gx, O.gy), roll: O.roll, deep: O.deep }; },
   };
+  /** feet by which the sheets marked `lift` raise or lower the ground: the streets, lamps and walks that older files hold go along with it (downtown.js) */
+  land.shaped = patches.some(p => p.U) ? patches.filter(p => p.U).map(p => [p.x0 + 24, p.y0, p.x1, p.y1]) : null;      // here the ground has its measured shape
+  land.lifts = patches.filter(p => p.lift).map(p => [p.x0, p.y0, p.x1, p.y1]); land.lift = (x, y, z = 1e9) => { if (!land.lifts.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3])) return 0;
+    if (z < 8.5) for (const p of patches) if (p.low && x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1 && p.low[Math.min(p.h - 1, (p.y1 - y) / p.cell | 0) * p.w + Math.min(p.w - 1, (x - p.x0) / p.cell | 0)]) return 0;      // feet of bridges and walls down by the tracks
+    return rawAt(x, y).lift; };
+  /** the streets that fall from Wacker Drive to Lake Street: drop(x, y) feet below the ground the downtown files were made for, street(x, y) height of the street, box (city/shore/wacker_drop_1928.png) */ land.falls = falls;
   land.beyond = fallback;
   return land;
   }
@@ -285,9 +294,14 @@ async function loadLand(base = './', onProgress = () => {}, city = '', year = 0)
     for (let i = 0, k = 0; i < town.H.length; i++, k += 4) { const a = m.d[k] / 255; if (!a) continue; town.M[i] = m.d[k]; town.H[i] += ((h.d[k] << 8 | h.d[k + 1]) - town.H[i]) * a; town.D[i] += (w.d[k] - town.D[i]) * a; town.L[i] += ((w.d[k + 1] << 8 | w.d[k + 2]) - town.L[i]) * a; town.B[i] *= 1 - a; town.Q[i] = town.D[i]; }
   }
   // the made ground of 1926 along the lake, one sheet north and one south of downtown (city/shore, baked by shore28.py); S carries a sheet's weight
-  const sheets = city ? await fetch(mapFile('city/shore/patches.json')).then(r => r.json()) : [], patches = await Promise.all(sheets.map(async q => { const [h, w, m] = await Promise.all(['height', 'water', 'mask'].map(k => pixels(mapFile(`city/shore/${q.name}_${k}_1928.png`)))), n = h.w * h.h, B = () => new Uint8Array(n), g = { x0: q.x0, x1: q.x0 + h.w * q.cell, y0: q.y1 - h.h * q.cell, y1: q.y1, cell: q.cell, w: h.w, h: h.h, H: new Uint16Array(n), L: new Uint16Array(n), M: B(), D: B(), W: B(), S: B() }; g.F = g.E = g.R = g.B = B(); g.Q = g.D;
-    for (let i = 0, k = 0; i < n; i++, k += 4) { g.H[i] = h.d[k] << 8 | h.d[k + 1]; g.W[i] = h.d[k + 2]; g.D[i] = w.d[k]; g.L[i] = w.d[k + 1] << 8 | w.d[k + 2]; g.S[i] = m.d[k]; g.M[i] = m.d[k + 1]; } return g; }));
-  const land = makeLand({ world, town, streams: streams || [], patches }); land.streams = streams; land.sheets = patches;
+  const sheets = city ? await fetch(mapFile('city/shore/patches.json')).then(r => r.json()) : [], patches = await Promise.all(sheets.filter(q => q.lift !== 2).map(async q => { const [h, w, m] = await Promise.all(['height', 'water', 'mask'].map(k => pixels(mapFile(`city/shore/${q.name}_${k}_1928.png`)))), n = h.w * h.h, B = () => new Uint8Array(n), g = { x0: q.x0, x1: q.x0 + h.w * q.cell, y0: q.y1 - h.h * q.cell, y1: q.y1, cell: q.cell, lift: q.lift, w: h.w, h: h.h, H: new Uint16Array(n), L: new Uint16Array(n), M: B(), D: B(), W: B(), S: B() }; g.F = g.E = g.R = g.B = B(); g.Q = g.D;
+    for (let i = 0, k = 0; i < n; i++, k += 4) { g.H[i] = h.d[k] << 8 | h.d[k + 1]; g.W[i] = h.d[k + 2]; g.D[i] = w.d[k]; g.L[i] = w.d[k + 1] << 8 | w.d[k + 2]; g.S[i] = m.d[k]; g.M[i] = m.d[k + 1]; }
+    if (q.lift === 3) { const u = await pixels(mapFile(`city/shore/${q.name}_lift_1928.png`)); g.U = new Float32Array(n); g.low = new Uint8Array(n); for (let i = 0, k = 0; i < n; i++, k += 4) { g.U[i] = (u.d[k] << 8 | u.d[k + 1]) / 64 - 200; g.low[i] = u.d[k + 2] >> 7; } }
+    return g; }));
+  const fq = sheets.find(q => q.lift === 2), falls = fq && await pixels(mapFile(`city/shore/${fq.name}_1928.png`)).then(p => { const n = p.w * p.h, S = new Float32Array(n), D = new Float32Array(n); for (let i = 0, k = 0; i < n; i++, k += 4) { S[i] = p.d[k] + p.d[k + 1] / 256; D[i] = p.d[k + 2] / 16; }
+    const box = [fq.x0, fq.y1 - p.h * fq.cell, fq.x0 + p.w * fq.cell, fq.y1], at = (A, x, y) => { const u = Math.min(p.w - 1.001, Math.max(0, (x - fq.x0) / fq.cell - .5)), v = Math.min(p.h - 1.001, Math.max(0, (fq.y1 - y) / fq.cell - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * p.w + i; return (A[k] * (1 - a) + A[k + 1] * a) * (1 - b) + (A[k + p.w] * (1 - a) + A[k + p.w + 1] * a) * b; };
+    return { box, drop: (x, y) => (x > box[0] && x < box[2] && y > box[1] && y < box[3] ? at(D, x, y) : 0), street: (x, y) => at(S, x, y) }; });
+  const land = makeLand({ world, town, streams: streams || [], patches, falls }); land.streams = streams; land.sheets = patches;
   const list = L => L.map(({ p, ...c }) => ({ ...c, line: Array.from({ length: p.length / 5 }, (_, i) => p.slice(i * 5, i * 5 + 4)) })); land.canals = list(canals); let undo = dryUp([world, town], dry, streams);
   /** the rivers and canals of another year, without loading again; then ask water.layRivers() to lay the rivers anew */
   land.dig = y => { undo(); const now = riversOf(y, wild || [], dug || []); undo = dryUp([world, town], now.dry, now.streams); land.canals = list(now.canals); land.setStreams(now.streams); };

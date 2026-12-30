@@ -278,6 +278,7 @@ void main(){
   vec2 uv=(floor(gl_FragCoord.xy)+.5+uJit)/uRes; vec4 v=uInvP*vec4(uv*2.-1.,1.,1.); vec3 rd=normalize(uCamR*(v.xyz/v.w));
   #endif
   float tS=1e6; if(uHasDepth>.5){ vec2 o=.25/uRes; float d=0.; for(int i=0;i<4;i++){ d=max(d,textureLod(tDepth,uv+o*vec2((i&1)*2-1,(i>>1)*2-1),0.).r); }
+    if(d<1.){ vec4 q=uInvP*vec4(uv*2.-1.,d*2.-1.,1.); if(length(q.xyz/q.w)*3.048e-4<8.) for(int i=0;i<8;i++){ float a=float(i)*.7854; d=max(d,textureLod(tDepth,uv+vec2(cos(a),sin(a))*1.6/uRes,0.).r); } }      // a big dot beside open sky keeps the clouds behind the wall, or the wall's edge gets a rim of blue sky
     if(d<1.){ vec4 q=uInvP*vec4(uv*2.-1.,d*2.-1.,1.); tS=length(q.xyz/q.w)*3.048e-4; } }
   float k=dot(rd.xz,rd.xz)/(2.*RG);                    // height along the ray = cam + rd.y t + k t^2
   float a=max(k,1e-9), dq; float cy=max(uCam.y,.001);
@@ -366,18 +367,22 @@ void main(){ vec2 uv=vUv; vec2 nu=uv-uJit/uRes; vec4 c=textureLod(tNew,nu,0.); f
   vec4 r=mix(c,hc,w); r.rgb=itm(r.rgb); A=max(r,vec4(0.)); Z=vec4(mix(z,textureLod(tOldZ,pu,0.).r,w*.8),0.,0.,1.); }`;
 
 const COMP_FRAG = (ns) => ATMO + TRANS_READ + SKYMAP + `float sat01(float x){ return clamp(x,0.,1.); }` + FROX_READ + ns + /* glsl */`
-in vec2 vUv; out vec4 O; uniform sampler2D tColor, tDepth, tSky, tCloud, tCloudZ; uniform mat4 uInvP; uniform mat3 uCamR; uniform float uPix, uDip, uCamH; uniform vec3 uFwd, uSunE; uniform vec4 uSpace; uniform vec2 uCRes;
-void main(){ float d=textureLod(tDepth,vUv,0.).r; vec4 v=uInvP*vec4(vUv*2.-1.,d*2.-1.,1.); v.xyz/=v.w; vec4 vf=uInvP*vec4(vUv*2.-1.,1.,1.); vec3 rd=normalize(uCamR*(vf.xyz/vf.w));
-  vec4 cl=textureLod(tCloud,vUv,0.); float cz=textureLod(tCloudZ,vUv,0.).r; vec3 bg; float t=1e6;
-  vec4 fb=frox(tFroxB,vUv,uFar);
-  if(d>=1.){ vec3 sky=textureLod(tSky,skyUV(rd,uDip),0.).rgb; vec3 Tr=transTo(uCamH,rd.y); float pa=uPix*pow(max(dot(rd,uFwd),.2),1.5);
+in vec2 vUv; out vec4 O; uniform sampler2D tColor, tDepth, tSky, tCloud, tCloudZ; uniform mat4 uInvP; uniform mat3 uCamR; uniform float uPix, uDip, uCamH; uniform vec3 uFwd, uSunE; uniform vec4 uSpace; uniform vec2 uCRes; uniform sampler2D tRoof; uniform vec3 uCam;
+// smoke and haze under a street get no sun: x is the place under a deck (light.webp of the lower streets), y how much of the day reaches it. p in feet, up: it is looked at from below
+vec2 roof(vec3 p, bool up){ vec2 q=vec2((p.x+3200.)/3680.,(660.-p.z)/2640.); if(q.x<=.002||q.x>=.998||q.y<=.002||q.y>=.998) return vec2(0.,1.); float v=q.y/3., z=textureLod(tRoof,vec2(q.x,v+.66667),0.).r*48.; float in_=smoothstep(8.,24.,z)*(up?smoothstep(-3.,-1.8,z-p.y):smoothstep(.25,1.9,z-p.y)); return vec2(in_,textureLod(tRoof,vec2(q.x,v),0.).r); }
+// The sky stands behind everything: tColor holds the scene alone on black, its alpha how much of the dot the scene covers (createSky, "cover"). Haze and clouds go over each part by itself, so an edge has no rim
+void main(){ vec4 C=textureLod(tColor,vUv,0.); float d=textureLod(tDepth,vUv,0.).r, k=clamp(C.a,0.,1.);
+  if(d>=1.&&k>.002){ vec2 o=1./vec2(textureSize(tDepth,0)); d=min(min(textureLod(tDepth,vUv+vec2(o.x,0.),0.).r,textureLod(tDepth,vUv-vec2(o.x,0.),0.).r),min(textureLod(tDepth,vUv+vec2(0.,o.y),0.).r,textureLod(tDepth,vUv-vec2(0.,o.y),0.).r)); }      // the edge's own distance is its neighbour's
+  vec4 v=uInvP*vec4(vUv*2.-1.,d*2.-1.,1.); v.xyz/=v.w; vec4 vf=uInvP*vec4(vUv*2.-1.,1.,1.); vec3 rd=normalize(uCamR*(vf.xyz/vf.w));
+  vec4 cl=textureLod(tCloud,vUv,0.); float cz=textureLod(tCloudZ,vUv,0.).r; vec4 fa=frox(tFroxA,vUv,cz); vec3 veil=cl.rgb*fa.a+fa.rgb*(1.-cl.a), c=vec3(0.);
+  if(k<.998){ vec4 fb=frox(tFroxB,vUv,uFar); vec3 sky=textureLod(tSky,skyUV(rd,uDip),0.).rgb; vec3 Tr=transTo(uCamH,rd.y); float pa=uPix*pow(max(dot(rd,uFwd),.2),1.5);
     float ho=smoothstep(-uDip-.002,-uDip+.001,rd.y); vec3 sp=vec3(0.);
     if(ho>0.&&cl.a>.002){ vec4 mo=nsMoon(rd,pa); sp=mo.rgb*vec3(.80,.97,1.14)*uSpace.y+nsSunDisc(rd,pa)*(1.-mo.a)*uSpace.z; if(uSpace.x>1e-5) sp+=nsStars(rd,pa)*(1.-mo.a)*uSpace.x; }
-    bg=sky*fb.a+max(fb.rgb,-sky*fb.a*.92)+sp*Tr*ho*fb.a; }
-  else { t=length(v.xyz)*3.048e-4; vec4 f=frox(tFroxA,vUv,t); bg=textureLod(tColor,vUv,0.).rgb*f.a+f.rgb; }
-  // a cloud behind a wall must not leak over its edge
-  if(t<cz*.92&&t<8.){ cl=vec4(0.,0.,0.,1.); }
-  vec4 fa=frox(tFroxA,vUv,cz); vec3 c=bg*cl.a+cl.rgb*fa.a+fa.rgb*(1.-cl.a);
+    c=((sky*fb.a+max(fb.rgb,-sky*fb.a*.92)+sp*Tr*ho*fb.a)*cl.a+veil)*(1.-k); }
+  if(k>.002){ float t=d<1.?length(v.xyz)*3.048e-4:8.; vec4 f=frox(tFroxA,vUv,t); vec3 c0=uCam/3.048e-4; if(c0.y<300.){ float ft=max(t/3.048e-4,1.); vec2 a=roof(c0,false), b=roof(c0+uCamR*v.xyz,rd.y>0.);
+      f.rgb*=mix(mix(1.,1.-(1.-b.y)*min(.5,40./ft),b.x),mix(1.-(1.-a.y)*min(.9,80./ft),.5*(a.y+b.y),b.x),a.x); }
+    vec3 bg=C.rgb*f.a+f.rgb*k; if(!(t<cz*.92&&t<8.)) bg=bg*cl.a+veil*k;      // a cloud behind a wall must not leak over its edge
+    c+=bg; }
   O=vec4(clamp(c,0.,6e4),1.); }`;
 
 const DOWN_FRAG = /* glsl */`
@@ -933,7 +938,7 @@ function createSkyCoreSky({ THREE, renderer, quality = 'medium', assets, pano = 
     uAlt: f(0), uDip: f(0), uCamH: f(0), uSun: f(V3()), uMoon: f(V3()), uSunE: f(V3()), uMoonE: f(V3()), uGlowAmb: f(V3()), uZ: f(0),
     uLow: f(V4()), uLow2: f(V4()), uMid: f(V4()), uHigh: f(V4()), uOff: f(V4()), uOffH: f(V4()), uStormMap: f(V3(0, 0, 1 / 260)), uCam: f(V3()), uTime: f(0), uPix: f(1e-3), uKey: f(V3(0, 1, 0)), uKeyE: f(V3()), uShMap: f(V4()), uShDir: f(V3(0, 1, 0)), uShTop: f(3), uShBot: f(0),
     uCell: f(Array.from({ length: 8 }, () => V4())), uCell2: f(Array.from({ length: 8 }, () => V4())), uCells: f(0), uAloft: f(V2(1, 0)), uSpat: f(V4()), uSpat2: f(V4()),
-    uInvP: f(new THREE.Matrix4()), uCamR: f(new THREE.Matrix3()), uFrox: f(V3()), uFar: f(140), uFog: f(V2()), uSmoke: f(new THREE.Vector4(0, 0, .45, 3.4)), uTownAt: f(V2(-600 * KM, 800 * KM)), uFrame: f(0), uKeyMoon: f(0), uSteps: f(64), uRain: f(0), uWetAir: f(0), tFroxA: f(null), tFroxB: f(null),
+    uInvP: f(new THREE.Matrix4()), uCamR: f(new THREE.Matrix3()), uFrox: f(V3()), uFar: f(140), uFog: f(V2()), uSmoke: f(new THREE.Vector4(0, 0, .45, 3.4)), uTownAt: f(V2(-600 * KM, 800 * KM)), uFrame: f(0), uKeyMoon: f(0), uSteps: f(64), uRain: f(0), uWetAir: f(0), tRoof: f(black), tFroxA: f(null), tFroxB: f(null),
     tDepth: f(null), tColor: f(null), uAmbUp: f(V3()), uAmbFog: f(V3()), uAmbHz: f(V3()), uAmbDn: f(V3()), uHalo: f(V3(1, 1, 1)), uLightN: f(5), uReach: f(150), uHasDepth: f(1), uKeyY: f(1), uJit: f(V2()), uRes: f(V2()), uGlowM: f(new THREE.Matrix4()), uGlowC: f(V3()), uThrough: f(0), uLit: f(V4()), uViewRows: f(new THREE.Matrix3()),
     tNew: f(null), tNewZ: f(null), tOld: f(null), tOldZ: f(null), uPrevVP: f(new THREE.Matrix4()), uMove: f(V3()), uHRes: f(V2()), uKeep: f(.93), uPhase: f(0), tCloud: f(null), tCloudZ: f(null), uFwd: f(V3()), uSpace: f(V4(9, 1.6, 900, 0)), uCRes: f(V2()),
     tSrc: f(null), tAdd: f(null), tBloom: f(null), tWide: f(null), uWide: f(0), uTex: f(V2()), uFirst: f(0), uCeil: f(60), uMix: f(.6), uExp: f(1), uBloom: f(.05), uNight: f(0), ...night.uniforms };
@@ -962,7 +967,7 @@ function createSkyCoreSky({ THREE, renderer, quality = 'medium', assets, pano = 
     const B = bodies(date); sky.bodies = B; Object.assign(env, date); env.sunDir.copy(B.sunDir); env.moonDir.copy(B.moonDir); night.update(B); if (night.uniforms.nsTime) night.uniforms.nsTime.value += dt;
     const haze = mixCoreSky(.8, 6, W.haze ** 1.4), cy = Math.max(camera.position.y * KM, .002), sy = B.sunDir.y, my = B.moonDir.y; U.uHaze.value = haze;
     const phase = 10 ** (-.4 * (B.moonMagnitude + 12.73)), dark = ssCoreSky(-.07, -.17, sy), sunE = 10, moonE = .62 * Math.min(1.1, phase ** .7) * dark * sky.params.moonlight;
-    U.uSunE.value.set(sunE, sunE * .97, sunE * .93); U.uMoonE.value.set(moonE * .42, moonE * .82, moonE * 1.14);
+    U.uSunE.value.set(sunE, sunE * .97, sunE * .93); { const w = 1 - ssCoreSky(.07, .30, my); U.uMoonE.value.set(moonE * (.42 + .45 * w), moonE * (.82 - .09 * w), moonE * (1.14 - .54 * w)); }      // high up its light looks blue to an eye used to the dark; near the horizon the air reddens it like the sun's (blue light through that much air came out green)
     U.uSun.value.copy(env.sunDir); U.uMoon.value.copy(env.moonDir); const isMoon = sy < -.085 ? 1 : 0; env.keyIsMoon = isMoon; U.uKeyMoon.value = isMoon;
     env.keyDir.copy(isMoon ? env.moonDir : env.sunDir); U.uKey.value.copy(env.keyDir); U.uKeyE.value.copy(isMoon ? U.uMoonE.value : U.uSunE.value);
     U.uShDir.value.copy(env.keyDir); if (U.uShDir.value.y < .17) { const k = U.uShDir.value; const l = Math.hypot(k.x, k.z) || 1, c = Math.sqrt(1 - .17 * .17) / l; k.set(k.x * c, .17, k.z * c); }
@@ -1005,9 +1010,10 @@ function createSkyCoreSky({ THREE, renderer, quality = 'medium', assets, pano = 
 
   // reads sceneTarget (linear HDR colour + depthTexture), writes the finished picture to outTarget (null = screen).
   // overlay(target): draw rain, snow and bolts, called with the scene's depth bound.
+  const aim = (camera, h) => { camera.updateMatrixWorld(); const cp = camera.position, cy = Math.max(cp.y * KM, .002); U.uCam.value.set(cp.x * KM, cy, cp.z * KM); U.uCamR.value.setFromMatrix4(camera.matrixWorld); U.uInvP.value.copy(camera.projectionMatrixInverse); U.uPix.value = 2 / camera.projectionMatrix.elements[5] / h; U.uFwd.value.set(0, 0, -1).applyMatrix3(U.uCamR.value); U.uAlt.value = cy; U.uCamH.value = cy; U.uDip.value = Math.acos(RGCoreSky / (RGCoreSky + cy)); return cy; };
   sky.render = (sceneTarget, camera, outTarget = null, overlay = null) => {
     const w = sceneTarget.width, h = sceneTarget.height, auto = renderer.autoClear, xr = renderer.xr.enabled; renderer.autoClear = false; renderer.xr.enabled = false; if (!built) build(); if (size.x !== w || size.y !== h) resize(w, h);
-    camera.updateMatrixWorld(); const cp = camera.position, cy = Math.max(cp.y * KM, .002); U.uCam.value.set(cp.x * KM, cy, cp.z * KM); U.uCamR.value.setFromMatrix4(camera.matrixWorld); U.uInvP.value.copy(camera.projectionMatrixInverse); U.uPix.value = 2 / camera.projectionMatrix.elements[5] / h; U.uFwd.value.set(0, 0, -1).applyMatrix3(U.uCamR.value); U.uAlt.value = cy; U.uCamH.value = cy; U.uDip.value = Math.acos(RGCoreSky / (RGCoreSky + cy)); U.uFrame.value = frame % 1024;
+    const cp = camera.position, cy = aim(camera, h); U.uFrame.value = frame % 1024;
     U.tDepth.value = sceneTarget.depthTexture; U.tColor.value = sceneTarget.texture;
     if (Math.abs(U.uHaze.value - lastHaze) > .01) { lastHaze = U.uHaze.value; pass(mats.trans, T.trans); pass(mats.ms, T.ms); }
     if (cut || frame % (Q.sky || 1) === 0) pass(mats.sky, T.sky);
@@ -2489,30 +2495,36 @@ function createPrecip({ THREE, env, quality = 'high' }) {
 // One shade for near and far. From above, the page's own buildings, hills and tree crowns are drawn into a map of heights; a few cheap passes
 // then work out, for every spot, how high the shadow standing on it reaches. Whatever is lower than that is in the shade: ground, wall, tree, car,
 // close up or two miles off, on every picture level. Drawn again only when the sun has moved, the eye has gone far, or buildings have loaded.
+// Three maps: A round the eye, sharp (6 ft); B out to two miles (40 ft); C the whole country, where a dot is wider than a house and its shadow: C holds how much stands there (width of walls, their height, crowns),
+// and from that and the sun's height the share of the ground, walls and leaves that lies in shade. So a town or a wood is as dark from ten miles off as when you come down in it. C lies in the same picture as B, above it.
 
 // three copies the uniforms of its own materials when it builds them. These say "me" when asked for a copy, so every material goes on reading the one shade. The pictures therefore never change place, only what is on them.
 const one = v => { v.clone = () => v; return v; }, sheet = (type, n = 4) => { const t = new THREE.WebGLRenderTarget(n, n, { type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); t.texture.isRenderTargetTexture = false; one(t.texture); return t; };
 const OUT = [sheet(THREE.HalfFloatType), sheet(THREE.HalfFloatType)], FLOOR = [sheet(THREE.UnsignedByteType), sheet(THREE.UnsignedByteType)], CLOUDShade = sheet(THREE.HalfFloatType, 256);
-const shadeUniforms = { shA: { value: OUT[0].texture }, shB: { value: OUT[1].texture }, shGA: { value: FLOOR[0].texture }, shGB: { value: FLOOR[1].texture }, shCl: { value: CLOUDShade.texture }, shClM: { value: one(new THREE.Matrix4()) }, shBoxA: { value: one(new THREE.Vector4()) }, shBoxB: { value: one(new THREE.Vector4()) }, shSun: { value: one(new THREE.Vector4(0, 1, 0, 0)) }, shNear: { value: one(new THREE.Vector2()) }, shEye: { value: one(new THREE.Vector2()) }, shLamp: { value: one(new THREE.Vector4()) } };
+const shadeUniforms = { shA: { value: OUT[0].texture }, shB: { value: OUT[1].texture }, shGA: { value: FLOOR[0].texture }, shGB: { value: FLOOR[1].texture }, shCl: { value: CLOUDShade.texture }, shClM: { value: one(new THREE.Matrix4()) }, shBoxA: { value: one(new THREE.Vector4()) }, shBoxB: { value: one(new THREE.Vector4()) }, shBoxC: { value: one(new THREE.Vector4(1e9, 1e9, 1, 0)) }, shSun: { value: one(new THREE.Vector4(0, 1, 0, 0)) }, shNear: { value: one(new THREE.Vector2()) }, shEye: { value: one(new THREE.Vector2()) }, shLamp: { value: one(new THREE.Vector4()) }, unT: { value: one(new THREE.Texture()) }, unA: { value: one(new THREE.Vector4(0, 0, 0, -1)) } };
 
 /** sunAt(w): 0..1 sun at a point of the scene. openAt(w): 0..1 sky seen from there. sunGround / openGround(p): the same on the ground at map feet (x east, y north) */
 const SHADE = /* glsl */`
 #ifndef SHADE_AT
 #define SHADE_AT
-uniform sampler2D shA, shB, shGA, shGB; uniform vec4 shBoxA, shBoxB, shSun, shLamp; uniform vec2 shNear, shEye;   // shNear.y: light under a deck as a share of the sky's. Fourth part of shA, shB: share of crowns, or minus the height of a deck with a street under it
+uniform sampler2D shA, shB, shGA, shGB; uniform vec4 shBoxA, shBoxB, shBoxC, shSun, shLamp; uniform vec2 shNear, shEye;   // shNear.y: light under a deck as a share of the sky's. Fourth part of shA, shB: share of crowns, or minus the height of a deck with a street under it
    // shLamp: lamplight against the light of the night sky (0 by day), height of the street, share of the lamps lit, hour. box: middle x, z, 1 / size, feet a cell. shSun: to the sun, 1 = on
 float shH(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float shN(vec2 p){ vec2 i=floor(p), f=fract(p); f*=f*(3.-2.*f); return mix(mix(shH(i),shH(i+vec2(1.,0.)),f.x),mix(shH(i+vec2(0.,1.)),shH(i+1.),f.x),f.y); }
 // holes between the leaves, the same all along a ray of the sun: the light spots on the ground, on a trunk and in the air belong together
 float shGaps(vec3 w, float d){ vec2 q=mod(w.xz-shSun.xz*(w.y/max(shSun.y,.12)),4096.); float n=shN(q/9.)*.62+shN(q/3.1+17.)*.38; return mix(smoothstep(.60,.74,n),.13,smoothstep(120.,420.,d)); }
 float shFar(vec2 xz, vec4 box){ vec2 u=abs((xz-box.xy)*box.z), e=abs((xz-shEye)*box.z); return max(smoothstep(.44,.49,max(u.x,u.y)),smoothstep(.27,.365,max(e.x,e.y))); }   // how far a place is on the way out of a map of the shade: counted from the eye, so nothing shows when a map moves on
-void shRead(vec2 xz, out vec4 m, out float cell){ vec2 a=(xz-shBoxA.xy)*shBoxA.z+.5, b=(xz-shBoxB.xy)*shBoxB.z+.5; float k=shFar(xz,shBoxA), f=shFar(xz,shBoxB); cell=mix(shBoxA.w,shBoxB.w,k); m=vec4(-1e4,-1e4,-1e4,0.); if(k<1.) m=textureLod(shA,a,0.); if(k>0.){ vec4 n=mix(textureLod(shB,b,0.),vec4(-1e4,-1e4,-1e4,0.),f); m=k<1.?mix(m,n,k):n; } }
+void shRead(vec2 xz, out vec4 m, out float cell){ vec2 a=(xz-shBoxA.xy)*shBoxA.z+.5, b=(xz-shBoxB.xy)*shBoxB.z+.5; float k=shFar(xz,shBoxA); cell=mix(shBoxA.w,shBoxB.w,k); m=vec4(-1e4,-1e4,-1e4,0.); if(k<1.) m=textureLod(shA,a,0.); if(k>0.){ vec4 n=max(abs(b.x-.5),abs(b.y-.5))<.496?textureLod(shB,b*vec2(1.,.5),0.):vec4(-1e4,-1e4,-1e4,0.); m=k<1.?mix(m,n,k):n; } }
 float shTan(){ return shSun.y/max(length(shSun.xz),.02); }
+// the map of the country: width of walls on each square foot, top of what stands there, height of the walls round about, share under crowns
+vec4 shWide(vec2 xz){ vec2 u=(xz-shBoxC.xy)*shBoxC.z; return max(abs(u.x),abs(u.y))<.498?textureLod(shB,vec2(u.x+.5,u.y*.5+.75),0.):vec4(0.,-1e4,-1e4,0.); }
+float shCrowns(float c, float t){ return 1.-pow(max(1.-c,.001),1.+.7/t); }      // share of the ground a wood of this cover shades
+float shWideSun(vec4 m, float y){ float t=max(shTan(),.08); return exp(-m.x*max(m.y-y,0.)/t)*(1.-.87*shCrowns(m.w,t)*smoothstep(0.,18.,m.y-y)); }
 // x sun past walls and hills, y sun past the crowns
 vec2 shSun2(vec3 w, float d){ float l=length(shSun.xz), t=shTan(); vec4 m; float c; shRead(w.xz,m,c); vec2 h=shSun.xz/max(l,.02)*1.5*c; vec3 p=w+vec3(h.x,1.5*c*min(t,3.),h.y); shRead(p.xz,m,c); float s=1.+.5*c*min(t,3.); return vec2(smoothstep(-s,s,p.y-m.x),smoothstep(-s-3.,s+3.,p.y-m.y)); }
-float sunAt(vec3 w){ if(shSun.w<.5) return 1.; float d=distance(w,cameraPosition); vec2 s=shSun2(w,d); float g=mix(shGaps(w,d),1.,s.y); return s.x*mix(g,1.,shNear.x*(1.-smoothstep(90.,160.,d))); }
+float sunAt(vec3 w){ if(shSun.w<.5) return 1.; float d=distance(w,cameraPosition), f=shFar(w.xz,shBoxB), r=1.; if(f<1.){ vec2 s=shSun2(w,d); float g=mix(shGaps(w,d),1.,s.y); r=s.x*mix(g,1.,shNear.x*(1.-smoothstep(90.,160.,d))); } if(f>0.) r=mix(r,shWideSun(shWide(w.xz),w.y),f); return r; }
 // street lamps on ground and walls, as a share of the light of the night sky, so that every surface that asks for the sky gets it
-float shLampAt(vec3 w){ if(shLamp.x<=0.) return 0.; vec2 xz=w.xz, a=(w.xz-shBoxA.xy)*shBoxA.z+.5, b=(w.xz-shBoxB.xy)*shBoxB.z+.5; float k=shFar(xz,shBoxA), m=0.; if(k<1.) m=textureLod(shGA,a,0.).a*(1.-k); if(k>0.) m+=textureLod(shGB,b,0.).a*(1.-shFar(xz,shBoxB))*k; return m*shLamp.x*exp(-max(w.y-shLamp.y-10.,0.)/14.); }
+float shLampAt(vec3 w){ if(shLamp.x<=0.) return 0.; vec2 xz=w.xz, a=(w.xz-shBoxA.xy)*shBoxA.z+.5, b=(w.xz-shBoxB.xy)*shBoxB.z+.5; float k=shFar(xz,shBoxA), m=0.; if(k<1.) m=textureLod(shGA,a,0.).a*(1.-k); if(k>0.) m+=textureLod(shGB,b*vec2(1.,.5),0.).a*(1.-shFar(xz,shBoxB))*k; return m*shLamp.x*exp(-max(w.y-shLamp.y-10.,0.)/14.); }
 /** light of a lit window, linear, 0 by day. id: two numbers that belong to this window for good. kind: 0 home, 1 office, 2 shop or lobby, 3 hotel or club */
 float windowShare(float kind){ float h=shLamp.w<12.?shLamp.w+24.:shLamp.w; return kind<.5?mix(.62,.05,smoothstep(20.8,24.6,h))+.25*smoothstep(28.8,30.5,h):kind<1.5?mix(.62,.13,smoothstep(17.6,20.5,h))*mix(1.,.35,smoothstep(23.,26.,h)):kind<2.5?mix(.92,.22,smoothstep(21.,24.,h)):mix(.55,.16,smoothstep(22.,26.,h)); }
 vec3 windowLight(vec2 id, float kind){ if(shLamp.z<=0.) return vec3(0.); float a=shH(id+.37), b=shH(id*1.7+91.3), s=windowShare(kind);
@@ -2520,45 +2532,74 @@ vec3 windowLight(vec2 id, float kind){ if(shLamp.z<=0.) return vec3(0.); float a
 /** the mean of many such windows, for walls so far off that a window is smaller than a dot */
 vec3 windowMean(float kind){ return windowShare(kind)*shLamp.z*vec3(.213,.128,.0585)*(kind>1.5&&kind<2.5?1.6:1.); }
 float shOpen(float wall, float crown){ return mix(1.,.34,crown)*max(.42,1./(1.+max(wall,0.)/110.)); }
-float openAt(vec3 w){ if(shSun.w<.5) return 1.; vec4 m; float c; shRead(w.xz,m,c); float o=shOpen(m.z-w.y,max(m.w,0.)*smoothstep(12.,-12.,w.y-m.y))+shLampAt(w); return m.w<-12.?mix(o,shNear.y,smoothstep(1.5,6.,-m.w-w.y)):o; }
+float openAt(vec3 w){ if(shSun.w<.5) return 1.; vec4 m; float c, f=shFar(w.xz,shBoxB); shRead(w.xz,m,c); float o=shOpen(m.z-w.y,max(m.w,0.)*smoothstep(12.,-12.,w.y-m.y)); if(f>0.){ vec4 n=shWide(w.xz); o=mix(o,shOpen(n.z-w.y,n.w*smoothstep(12.,-12.,w.y-n.y)),f); } o+=shLampAt(w); return m.w<-12.?mix(o,shNear.y,smoothstep(1.5,6.,-m.w-w.y)):o; }
 // red walls, green crowns, blue sky seen, all for a point on the ground
-vec3 shGround(vec2 xz){ vec2 a=(xz-shBoxA.xy)*shBoxA.z+.5, b=(xz-shBoxB.xy)*shBoxB.z+.5; float k=shFar(xz,shBoxA); vec3 m=vec3(1.); if(k<1.) m=textureLod(shGA,a,0.).rgb; if(k>0.) m=mix(m,mix(textureLod(shGB,b,0.).rgb,vec3(1.),shFar(xz,shBoxB)),k); return m; }
+vec3 shGround(vec2 xz){ vec2 a=(xz-shBoxA.xy)*shBoxA.z+.5, b=(xz-shBoxB.xy)*shBoxB.z+.5; float k=shFar(xz,shBoxA); vec3 m=vec3(1.); if(k<1.) m=textureLod(shGA,a,0.).rgb; if(k>0.){ float f=shFar(xz,shBoxB); vec3 n=vec3(1.); if(f<1.) n=textureLod(shGB,b*vec2(1.,.5),0.).rgb; if(f>0.){ vec2 u=(xz-shBoxC.xy)*shBoxC.z; n=mix(n,max(abs(u.x),abs(u.y))<.498?textureLod(shGB,vec2(u.x+.5,u.y*.5+.75),0.).rgb:vec3(1.),f); } m=mix(m,n,k); } return m; }
 float sunGround(vec2 p){ if(shSun.w<.5) return 1.; vec3 m=shGround(vec2(p.x,-p.y)); vec3 w=vec3(p.x,cameraPosition.y,-p.y); float d=distance(w,cameraPosition); return m.r*mix(mix(shGaps(vec3(p.x,0.,-p.y),d),1.,m.g),1.,shNear.x*(1.-smoothstep(90.,160.,d))); }
 float openGround(vec2 p){ return shSun.w<.5?1.:shGround(vec2(p.x,-p.y)).b+shLampAt(vec3(p.x,shLamp.y,-p.y)); }
 #endif
 `;
+// Light under streets, decks and bridges: rays followed from every spot there through the real openings to the sky, and to the lamps, and on from wall to wall (tools/under-light). The picture holds what arrives
+// there from ten sides at three heights, daylight and lamplight apart, so a wall that turns its back to the openings is dark by itself, and a car or a hat gets the same light as the stone beside it.
+// Blocks of 16 x 16 spots of 2.5 ft, each block 21 pieces of 18 x 18 dots (10 sides by day, 10 for the lamps, 1 with floor, ceiling, roof); the first 66 rows say which block stands where.
+const UNDER = /* glsl */`
+#ifndef UNDER_AT
+#define UNDER_AT
+uniform sampler2D unT; uniform vec4 unA;   // unA: light an open place gets from the sky and what the sun lights, lamps
+vec3 unPiece(int b, int l, vec2 f){ int k=b*21+l; return textureLod(unT,(vec2(ivec2(k%113,k/113)*18)+vec2(1.,67.)+f)/vec2(textureSize(unT,0)),0.).rgb; }
+int unBlock(vec2 q, out vec2 f){ ivec2 k=ivec2(floor(q/16.)); f=q-vec2(k)*16.; if(k.x<0||k.y<0||k.x>=92||k.y>=66) return -1; vec3 e=texelFetch(unT,k,0).rgb; return e.b<.5?-1:int(e.r*255.+.5)+256*int(e.g*255.+.5); }
+/** rgb: light on a surface at w that looks to n, a: how much of a roof it has over it */
+vec4 underLight(vec3 w, vec3 n){ if(unA.w<0.||w.y>42.||w.y<-6.) return vec4(0.); vec2 q=(vec2(w.x+3200.,660.-w.z)+vec2(n.x,-n.z)*3.)/2.5, f; int b=unBlock(q,f); if(b<0) return vec4(0.);
+  vec3 Z=unPiece(b,20,f); float top=Z.g*48., y=w.y+n.y*1.4, a=smoothstep(.35,.75,Z.b)*smoothstep(top+1.,top+.2,y-1.2*(1.-abs(n.y)));      // walls and beams run on a little above the lowest ceiling beside them
+  if(a>.003){ vec4 dk; float dc; shRead(w.xz,dk,dc); if(dk.w<-12.) a*=1.-smoothstep(-dk.w-.45,-dk.w-.15,w.y); }      // what stands on top of the deck has the open sky: feet of posts, curbs and walls there were black
+  if(a<.003) return vec4(0.);
+  q-=vec2(n.x,-n.z)*.64; b=unBlock(q,f); if(b<0) return vec4(0.);
+  float t=clamp((y-Z.r*48.-1.)/max(top-Z.r*48.-2.,1.)*2.,0.,2.); vec3 k=max(vec3(0.),1.-abs(vec3(t)-vec3(0.,1.,2.))); float d=atan(-n.z,n.x)*1.2732395; if(d<0.) d+=8.; int i=int(d)%8, j=(i+1)%8, v=n.y>0.?8:9; d=fract(d); float up=n.y*n.y;
+  vec2 h=vec2(dot(mix(unPiece(b,i,f),unPiece(b,j,f),d),k),dot(mix(unPiece(b,i+10,f),unPiece(b,j+10,f),d),k)), g=vec2(dot(unPiece(b,v,f),k),dot(unPiece(b,v+10,f),k)); h=h*h*h*(1.-up)+g*g*g*up;
+  return vec4(unA.rgb*h.x+vec3(1.12,.85,.56)*unA.w*h.y,a); }
+#endif
+`;
 /** three's own materials: sun and sky light of every Lambert, Phong and Standard surface. Call once, after installHaze() */
 function patchThree() { const C = THREE.ShaderChunk, W = 'vec3 shW=cameraPosition-vViewPosition*mat3(viewMatrix);'; let s = C.lights_fragment_begin;
-  C.lights_pars_begin += '\n#ifdef USE_FOG\nuniform sampler2D shCl; uniform mat4 shClM; float shCloud(vec3 w){ if(shSun.w<.5) return 1.; vec2 u=(shClM*vec4(w,1.)).xy, e=abs(u-.5); return mix(.42,1.,mix(textureLod(shCl,u,0.).r,1.,smoothstep(.44,.5,max(e.x,e.y)))); }\n#endif';
-  s = s.replace('vec3 geometryNormal = normal;', `vec3 geometryNormal = normal;\n#ifdef USE_FOG\n ${W} float shS=sunAt(shW)*shCloud(shW), shO=openAt(shW);\n#endif`)
+  C.lights_pars_begin += '\n#ifdef USE_FOG\nuniform sampler2D shCl; uniform mat4 shClM; float shCloud(vec3 w){ if(shSun.w<.5) return 1.; vec2 u=(shClM*vec4(w,1.)).xy, e=abs(u-.5); return mix(.42,1.,mix(textureLod(shCl,u,0.).r,1.,smoothstep(.44,.5,max(e.x,e.y)))); }\n' + UNDER + '\n#endif';
+  s = s.replace('vec3 geometryNormal = normal;', `vec3 geometryNormal = normal;\n#ifdef USE_FOG\n ${W} float shS=sunAt(shW)*shCloud(shW), shO=openAt(shW); vec4 shU=underLight(shW,inverseTransformDirection(normal,viewMatrix)); shS*=1.-shU.a;\n#endif`)
     .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n#ifdef USE_FOG\n directLight.color*=shS;\n#endif')
-    .replace('#if defined( RE_IndirectSpecular )', '#if defined( RE_IndirectDiffuse ) && defined( USE_FOG )\n irradiance*=shO;\n#endif\n#if defined( RE_IndirectSpecular )');
-  if (!s.includes('*=shS') || !s.includes('*=shO')) console.warn('shade: three.js changed, its own materials stay as they were'); C.lights_fragment_begin = s; }
+    .replace('#if defined( RE_IndirectSpecular )', '#if defined( RE_IndirectDiffuse ) && defined( USE_FOG )\n irradiance=mix(irradiance*shO,shU.rgb*PI,shU.a);\n#endif\n#if defined( RE_IndirectSpecular )');
+  C.lights_fragment_end = `#if defined( RE_IndirectSpecular ) && defined( USE_FOG )
+ if(shU.a>.003){ vec3 shR=reflect(-geometryViewDir,normal); radiance=mix(radiance,underLight(shW,inverseTransformDirection(shR,viewMatrix)).rgb,shU.a);
+ #ifdef USE_CLEARCOAT
+ clearcoatRadiance=mix(clearcoatRadiance,radiance,shU.a);
+ #endif
+ }      // paint and nickel under a deck mirror the dark street round them, not the sky
+#endif
+` + C.lights_fragment_end;
+  if (!s.includes('*=shS') || !s.includes('irradiance*shO')) console.warn('shade: three.js changed, its own materials stay as they were'); C.lights_fragment_begin = s; }
 
 const VSShade = 'varying vec2 vU; void main(){ vU=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }', LOW = -10000;
 /**
  * height(x, y): the land in map feet; solids(): the groups whose meshes throw shade; trees(x, y, r): [{x, y, z, h, r}] crowns; wood(x, y): 0..1 tree cover where no single tree is known (null inside the planted ring)
  */
-function createShade({ renderer, height, solids = () => [], trees = () => [], wood = () => 0, level = 1 }) {
+function createShade({ renderer, height, pits = () => [], solids = () => [], trees = () => [], wood = () => 0, stands = null, level = 1 }) {
   const HF = THREE.HalfFloatType, MAX = { blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true, depthTest: false, depthWrite: false };
   const flat = new THREE.Scene(), eye = new THREE.Camera(), quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))); quad.frustumCulled = false; flat.add(quad);
   const mat = (f, u) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VSShade, fragmentShader: 'precision highp float; varying vec2 vU;' + f, depthTest: false, depthWrite: false, blending: THREE.NoBlending }), u = v => ({ value: v });
-  const G = 65, soil = mat(`uniform sampler2D g; uniform vec2 at; uniform float size; float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-void main(){ vec2 e=texture2D(g,(vU*${G - 1}.+.5)/${G}.).rg; vec2 p=(at+(vU-.5)*size)/26.; vec2 i=floor(p), f=fract(p)-.5; float r=h2(i); float c=step(r,e.g*1.15)*step(length(f),.58); gl_FragColor=vec4(e.r,c>.5?e.r+34.+26.*h2(i+7.)-24.*dot(f,f):${LOW}.,e.r,0.); }`, { g: u(null), at: u(new THREE.Vector2()), size: u(1) });
+  const G = 65, soil = mat(`uniform sampler2D g; uniform vec2 at; uniform float size; uniform vec4 pit[4]; uniform float pz[4]; float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+void main(){ vec2 e=texture2D(g,(vU*${G - 1}.+.5)/${G}.).rg, w=at+(vU-.5)*size; vec2 p=w/26.; for(int k=0;k<4;k++) if(w.x>pit[k].x&&-w.y>pit[k].y&&w.x<pit[k].z&&-w.y<pit[k].w) e=vec2(pz[k],0.); vec2 i=floor(p), f=fract(p)-.5; float r=h2(i); float c=step(r,e.g*1.15)*step(length(f),.58); gl_FragColor=vec4(e.r,c>.5?e.r+34.+26.*h2(i+7.)-24.*dot(f,f):${LOW}.,e.r,0.); }`, { g: u(null), at: u(new THREE.Vector2()), size: u(1), pit: u([0, 1, 2, 3].map(() => new THREE.Vector4(1, 1, 0, 0))), pz: u([0, 0, 0, 0]) });
   const sweep = mat('uniform sampler2D t; uniform vec2 o; uniform float dz; void main(){ vec4 a=texture2D(t,vU); vec2 q=vU+o; if(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.) a.rg=max(a.rg,texture2D(t,q).rg-dz); gl_FragColor=a; }', { t: u(null), o: u(new THREE.Vector2()), dz: u(0) });
   // how much stands round about: the middle height of the walls within some 90 ft, and the share of that ground under crowns
   const round = mat(`uniform sampler2D t; uniform float r; void main(){ vec4 a=texture2D(t,vU); float s=0., c=0.; for(int i=0;i<20;i++){ float k=sqrt((float(i)+.5)/20.)*r, b=float(i)*2.39996; vec4 q=texture2D(t,vU+k*vec2(cos(b),sin(b))); s+=min(q.r,a.b+420.); c+=smoothstep(8.,22.,q.g-q.b); } gl_FragColor=vec4(a.r,a.g,s/20.,c/20.); }`, { t: u(null), r: u(0) });
-  const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true; const join = mat('uniform sampler2D t, r, deck; uniform vec3 at; uniform float low; void main(){ vec4 a=texture2D(t,vU), b=texture2D(r,vU); vec2 p=at.xy+(vU-.5)*at.z, q=vec2((p.x+3200.)/3680.,(340.-p.y)/2320.); if(q.x>.002&&q.y>.002&&q.x<.998&&q.y<.998){ float h=texture2D(deck,vec2(q.x,(q.y+2.)/3.)).r*48.; if(h>12.) b.a=-h; } gl_FragColor=vec4(max(a.rg,low),b.ba); }', { t: u(null), r: u(null), low: u(-60), at: u(new THREE.Vector3()), deck: u(none) });      // no shade: a little under the ground, so that a shadow can rise softly
-  const onGround = mat(`uniform sampler2D t, h; uniform vec4 d; uniform float cell; void main(){ float g=texture2D(h,vU).b+3.; vec2 o=d.xz*1.5; vec4 m=texture2D(t,vU+o), n=texture2D(t,vU); float l=1.5*cell*min(d.y,3.), s=2.+.5*cell*min(d.y,3.); float cr=max(n.a,0.); gl_FragColor=vec4(smoothstep(-s,s,g+l-m.r),smoothstep(-s-3.,s+3.,g+l-m.g),mix(1.,.34,cr)*max(.42,1./(1.+max(n.b-g,0.)/110.)),cr); }`, { t: u(null), h: u(null), d: u(new THREE.Vector4()), cell: u(1) });
+  const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true; const join = mat('uniform sampler2D t, r, deck; uniform vec3 at; uniform float low; uniform vec4 dk[2]; uniform float dh[2]; void main(){ vec4 a=texture2D(t,vU), b=texture2D(r,vU); vec2 p=at.xy+(vU-.5)*at.z; for(int k=0;k<2;k++) if(p.x>dk[k].x&&-p.y>dk[k].y&&p.x<dk[k].z&&-p.y<dk[k].w) b.a=-dh[k]; vec2 q=vec2((p.x+3200.)/3680.,(660.-p.y)/2640.); if(q.x>.002&&q.y>.002&&q.x<.998&&q.y<.998){ float h=texture2D(deck,vec2(q.x,(q.y+2.)/3.)).r*48.; if(h>12.) b.a=-h; } gl_FragColor=vec4(max(a.rg,low),b.ba); }', { t: u(null), r: u(null), low: u(-60), at: u(new THREE.Vector3()), deck: u(none), dk: u([0, 1].map(() => new THREE.Vector4(1, 1, 0, 0))), dh: u([0, 0]) });      // no shade: a little under the ground, so that a shadow can rise softly
+  const onGround = mat(`uniform sampler2D t, h; uniform vec4 d; uniform float cell; void main(){ float g=texture2D(h,vU).b+3.; vec2 o=d.xz*1.5; vec4 m=texture2D(t,vU+o), n=texture2D(t,vU); float l=1.5*cell*min(d.y,3.), s=2.+.5*cell*min(d.y,3.); float cr=max(n.a,0.), e=12./(cell*float(textureSize(t,0).x)), z=g-3., mid=smoothstep(4.,8.,-n.a-z), roof=mid*.4; for(int i=0;i<4;i++){ vec2 v=i<2?vec2(float(i*2-1),0.):vec2(0.,float(i*2-5)); roof+=.15*smoothstep(4.,8.,-texture2D(t,vU+v*e).a-z); }      // ground under a bridge: dark in the middle, softly lighter to its edges, a little shade beside it
+ gl_FragColor=vec4(smoothstep(-s,s,g+l-m.r)*(1.-mid),smoothstep(-s-3.,s+3.,g+l-m.g),mix(1.,.34,cr)*max(.42,1./(1.+max(n.b-g,0.)/110.))*(1.-.86*roof),cr); }`, { t: u(null), h: u(null), d: u(new THREE.Vector4()), cell: u(1) });
   const copy = mat('uniform sampler2D t; void main(){ gl_FragColor=texture2D(t,vU); }', { t: u(null) }), SOFT = .6;      // seconds a new shade takes to come in
-  const slide = mat('uniform sampler2D t, fresh; uniform vec2 o; void main(){ vec2 q=vU+o; gl_FragColor=q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.?texture2D(t,q):texture2D(fresh,vU); }', { t: u(null), fresh: u(null), o: u(new THREE.Vector2()) });
+  const slide = mat('uniform sampler2D t, fresh; uniform vec2 o; uniform float part; void main(){ vec2 q=vU+o; gl_FragColor=q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.?texture2D(t,vec2(q.x,q.y*part)):texture2D(fresh,vU); }', { t: u(null), fresh: u(null), o: u(new THREE.Vector2()), part: u(1) });
   const over = mat('uniform sampler2D t; void main(){ gl_FragColor=texture2D(t,vU); }', { t: u(null) }); Object.assign(over, { transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendSrcAlpha: THREE.ConstantAlphaFactor, blendDstAlpha: THREE.OneMinusConstantAlphaFactor });
   // a small copy of the ground's light for the page itself: how dark it is where the eye stands
   const MN = 96, mini = new THREE.WebGLRenderTarget(MN, MN, { depthBuffer: false }), small = new Uint8Array(MN * MN * 4), box = { x: 1e9, z: 1e9 };
   const roof = new THREE.ShaderMaterial({ ...MAX, side: THREE.DoubleSide, vertexShader: 'varying float y; void main(){ vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\n p=instanceMatrix*p;\n#endif\n p=modelMatrix*p; y=p.y; gl_Position=projectionMatrix*viewMatrix*p; }', fragmentShader: `varying float y; void main(){ gl_FragColor=vec4(y,${LOW}.,${LOW}.,0.); }` });
   const crown = new THREE.ShaderMaterial({ ...MAX, uniforms: { px: u(1) }, vertexShader: 'attribute vec2 hr; uniform float px; varying vec2 k; void main(){ k=vec2(position.y,hr.x); gl_PointSize=max(1.5,hr.y*2.*px); gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }', fragmentShader: `varying vec2 k; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; gl_FragColor=vec4(${LOW}.,k.x+k.y*(.55+.45*sqrt(1.-r)),${LOW}.,0.); }` });
-  const rt = (n, o = {}) => new THREE.WebGLRenderTarget(n, n, { type: HF, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o }), draw = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(flat, eye); };
-  const N = [level ? 1024 : 768, 512], SIZE = [6144, 20480], CROWN = [1, 0], sun = new THREE.Vector3(0, 1, 0), spare = {}, moving = new WeakSet();
+  const rt = (n, o = {}) => new THREE.WebGLRenderTarget(n, n, { type: HF, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o }), draw = (m, to, up = 0) => { const a = renderer.autoClear; if (to.half) { to.viewport.set(0, up * to.half, to.width, to.half); renderer.autoClear = false; } quad.material = m; renderer.setRenderTarget(to); renderer.render(flat, eye); renderer.autoClear = a; };      // half: B lies in the lower half of its picture, C in the upper
+  const N = [level > 1 ? 2048 : level ? 1536 : 768, 512], SIZE = [level > 1 ? 12288 : level ? 9216 : 6144, 20480], CROWN = [1, 0], sun = new THREE.Vector3(0, 1, 0), spare = {}, moving = new WeakSet();
   const pair = n => spare[n] ||= [rt(n), rt(n)];
   const proxies = new THREE.Scene(); proxies.matrixWorldAutoUpdate = false;
   /** every still mesh of the solids that touches the square, as a stand-in that shares its geometry */
@@ -2566,13 +2607,13 @@ void main(){ vec2 e=texture2D(g,(vU*${G - 1}.+.5)/${G}.).rg; vec2 p=(at+(vU-.5)*
       const at = o.matrixWorld.elements[12] + o.matrixWorld.elements[14] * 3; if (o.userData.shAt !== undefined && Math.abs(o.userData.shAt - at) > .5) { moving.add(o); return; } o.userData.shAt = at;
       if (!o.isInstancedMesh) { const b = o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere), k = b.radius * o.matrixWorld.getMaxScaleOnAxis(); c.copy(b.center).applyMatrix4(o.matrixWorld); if (Math.abs(c.x - x) > r + k || Math.abs(c.z - z) > r + k || k < 3) return; } L.push(o); }); return L; }
   const count = o => { const g = o.geometry, n = g.index ? g.index.count : g.attributes.position.count; return Math.min(n, g.drawRange.count) / 3 * (o.isInstancedMesh ? o.count : 1); };
-  const mark = (x, z, r) => { let n = 0; const L = gather(x, z, r); for (const o of L) n = (n * 31 + o.geometry.id) % 1e9; return { L, n }; };
+  const mark = (x, z, r) => { let n = 0; const L = gather(x, z, r); for (const o of L) n = (n * 31 + o.geometry.id + (o.isInstancedMesh ? o.count * 7 : 0)) % 1e9; return { L, n }; };
 
   function map(k) { const n = N[k], size = SIZE[k], cell = size / n, H = rt(n, { minFilter: THREE.LinearFilter }), data = new Float32Array(G * G * 2), half = new Uint16Array(G * G * 2), ground = new THREE.DataTexture(half, G, G, THREE.RGFormat, HF); ground.minFilter = ground.magFilter = THREE.LinearFilter;
-    const M = { k, n, size, cell, x: 1e9, z: 1e9, out: rt(n), floor: rt(n, { type: THREE.UnsignedByteType }), seen: [OUT[k], FLOOR[k]], left: 0, sun: new THREE.Vector3(0, -1, 0), stamp: -1, stale: true, looked: 0 }; for (const t of M.seen) t.setSize(n, n);      // out and floor: the newest shade; seen: what the picture shows, on its way there
+    const M = { k, n, size, cell, x: 1e9, z: 1e9, out: rt(n), floor: rt(n, { type: THREE.UnsignedByteType }), seen: [OUT[k], FLOOR[k]], left: 0, sun: new THREE.Vector3(0, -1, 0), stamp: -1, stale: true, looked: 0 }; for (const t of M.seen) { t.setSize(n, k ? n * 2 : n); t.half = k ? n : 0; }      // out and floor: the newest shade; seen: what the picture shows, on its way there
     // heights, in small steps: land, crowns, then the buildings a few at a time
     M.heights = function* (x, z) { const step = size / (G - 1); for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const X = x + (i - (G - 1) / 2) * step, Y = -(z + (j - (G - 1) / 2) * step), a = (j * G + i) * 2; data[a] = height(X, Y); data[a + 1] = wood(X, Y, k); half[a] = THREE.DataUtils.toHalfFloat(data[a]); half[a + 1] = THREE.DataUtils.toHalfFloat(data[a + 1]); if ((i & 7) === 7) yield 1; }
-      ground.needsUpdate = true; soil.uniforms.g.value = ground; soil.uniforms.at.value.set(x, z); soil.uniforms.size.value = size; const T = pair(n)[0]; draw(soil, T); yield 1;
+      ground.needsUpdate = true; soil.uniforms.g.value = ground; soil.uniforms.at.value.set(x, z); soil.uniforms.size.value = size; pits().slice(0, 4).forEach((q, i) => { soil.uniforms.pit.value[i].set(q[0], q[1], q[2], q[3]); soil.uniforms.pz.value[i] = q[4]; }); const T = pair(n)[0]; draw(soil, T); yield 1;
       // seen from above: picture x = east, picture y = south, so that the map's uv grow with x and z
       const cam = new THREE.OrthographicCamera(-size / 2, size / 2, size / 2, -size / 2, 1, 9000); cam.position.set(x, 5000, z); cam.up.set(0, 0, 1); cam.lookAt(x, 0, z); cam.updateMatrixWorld(); cam.projectionMatrix.elements[0] *= -1; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
       const { L, n: stamp } = mark(x, z, size / 2), done = []; let tri = 0; const flush = () => { if (!proxies.children.length) return; const a = renderer.autoClear, s = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false; renderer.autoClear = false; renderer.setRenderTarget(T); renderer.render(proxies, cam); renderer.autoClear = a; renderer.shadowMap.enabled = s; done.push(...proxies.children); proxies.clear(); };
@@ -2581,17 +2622,30 @@ void main(){ vec2 e=texture2D(g,(vU*${G - 1}.+.5)/${G}.).rg; vec2 p=(at+(vU-.5)*
       round.uniforms.t.value = T.texture; round.uniforms.r.value = Math.max(90, cell * 2.2) / size; draw(round, H); yield 9; Object.assign(M, { nx: x, nz: z, stamp, ready: true }); };
     // the shadow of everything, by doubling: after ten passes each spot knows the highest thing on its way to the sun
     M.cast = function* () { const [A, B] = pair(n), d = sun.clone(), l = Math.max(Math.hypot(d.x, d.z), .02), tan = Math.max(d.y, .02) / l, ux = d.x / l / n, uz = d.z / l / n; let from = H, to = A; for (let s = 1; s < n; s *= 2) { sweep.uniforms.t.value = from.texture; sweep.uniforms.o.value.set(ux * s, uz * s); sweep.uniforms.dz.value = tan * cell * s; draw(sweep, to); from = to; to = to === A ? B : A; if (s & 0x2a) yield 9; }
-      join.uniforms.t.value = from.texture; join.uniforms.r.value = H.texture; join.uniforms.low.value = -10 * cell; join.uniforms.at.value.set(M.nx, M.nz, size); join.uniforms.deck.value = api.decks?.value || none; draw(join, M.out); const q = onGround.uniforms; q.t.value = M.out.texture; q.h.value = soilOf(); q.d.value.set(ux, tan, uz, 0); q.cell.value = cell; draw(onGround, M.floor); const mx = (M.nx - M.x) / size, mz = (M.nz - M.z) / size; M.x = M.nx; M.z = M.nz; M.sun.copy(d); if (!k) { copy.uniforms.t.value = M.floor.texture; draw(copy, mini); renderer.readRenderTargetPixels(mini, 0, 0, MN, MN, small); box.x = M.x; box.z = M.z; } api.lamps?.(M, cell);      // js/night.js puts the street lamps into the fourth part
+      join.uniforms.t.value = from.texture; join.uniforms.r.value = H.texture; join.uniforms.low.value = -10 * cell; join.uniforms.at.value.set(M.nx, M.nz, size); join.uniforms.deck.value = api.decks?.value || none; pits().slice(0, 2).forEach((q, i) => { if (q[9]) { join.uniforms.dk.value[i].set(q[5], q[6], q[7], q[8]); join.uniforms.dh.value[i] = q[9]; } }); draw(join, M.out); const q = onGround.uniforms; q.t.value = M.out.texture; q.h.value = soilOf(); q.d.value.set(ux, tan, uz, 0); q.cell.value = cell; draw(onGround, M.floor); const mx = (M.nx - M.x) / size, mz = (M.nz - M.z) / size; M.x = M.nx; M.z = M.nz; M.sun.copy(d); if (!k) { copy.uniforms.t.value = M.floor.texture; draw(copy, mini); renderer.readRenderTargetPixels(mini, 0, 0, MN, MN, small); box.x = M.x; box.z = M.z; } api.lamps?.(M, cell);      // js/night.js puts the street lamps into the fourth part
       // the shade in the picture moves along with the map and then turns softly into the new one: nothing gets its shade from one moment to the next
-      const far = Math.max(Math.abs(mx), Math.abs(mz)) > .5; M.seen.forEach((t, i) => { const to = i ? M.floor : M.out; if (far) { copy.uniforms.t.value = to.texture; draw(copy, t); } else if (mx || mz) { slide.uniforms.t.value = t.texture; slide.uniforms.fresh.value = to.texture; slide.uniforms.o.value.set(mx, mz); draw(slide, pair(n)[0]); copy.uniforms.t.value = pair(n)[0].texture; draw(copy, t); } }); M.left = far ? 0 : SOFT; show(M); };
+      const far = Math.max(Math.abs(mx), Math.abs(mz)) > .5; M.seen.forEach((t, i) => { const to = i ? M.floor : M.out; if (far) { copy.uniforms.t.value = to.texture; draw(copy, t); } else if (mx || mz) { slide.uniforms.t.value = t.texture; slide.uniforms.fresh.value = to.texture; slide.uniforms.o.value.set(mx, mz); slide.uniforms.part.value = M.k ? .5 : 1; draw(slide, pair(n)[0]); copy.uniforms.t.value = pair(n)[0].texture; draw(copy, t); } }); M.left = far ? 0 : SOFT; show(M); };
     M.soften = dt => { if (M.left <= 0) return; const a = renderer.autoClear, part = Math.min(1, dt / M.left); renderer.autoClear = false; M.seen.forEach((t, i) => { over.uniforms.t.value = (i ? M.floor : M.out).texture; over.blendAlpha = part; draw(over, t); }); renderer.autoClear = a; M.left -= dt; };
     const soilOf = () => { soil.uniforms.g.value = ground; soil.uniforms.at.value.set(M.nx, M.nz); soil.uniforms.size.value = size; const [A, B] = pair(n), t = join.uniforms.t.value === A.texture ? B : A; draw(soil, t); return t.texture; };
     M.dispose = () => { for (const t of [H, M.out, M.floor, ...M.seen]) t.dispose(); ground.dispose(); }; return M; }
   const S = shadeUniforms, show = M => { S['shBox' + (M.k ? 'B' : 'A')].value.set(M.x, M.z, 1 / M.size, M.cell); };
   S.shBoxA.value.set(1e9, 1e9, 1, 8); S.shBoxB.value.set(1e9, 1e9, 1, 40);
   const maps = [map(0), map(1)]; let job = null, on = true, time = 0;
+  // ---- C, the country as a whole. stands: { stamp() what is known by now, each(put) what stands: put(x, y, ground it covers, height, width seen from the side, ground under its leaves) }
+  const wide = !stands ? null : (() => { const n = 512, size = 120000, cell = size / n, what = new THREE.DataTexture(new Float32Array(n * n * 4), n, n, THREE.RGBAFormat, THREE.FloatType), rise = new THREE.DataTexture(new Float32Array(n * n * 4), n, n, THREE.RGBAFormat, THREE.FloatType), W = { n, size, x: 1e9, z: 1e9, stamp: '', sun: new THREE.Vector3(0, -1, 0), what, rise };
+    const lay = mat('uniform sampler2D t; void main(){ gl_FragColor=texture2D(t,vU); }', { t: u(what) }), light = mat(`uniform sampler2D t; uniform float tn; void main(){ vec4 m=texture2D(t,vU); float t0=max(tn,.08); gl_FragColor=vec4(exp(-m.x*m.y/t0),pow(max(1.-m.w,.001),1.+.7/t0),mix(1.,.34,m.w)*max(.42,1./(1.+m.z/110.)),0.); }`, { t: u(rise), tn: u(1) });
+    /** where the map should lie: the middle of the land, or round an eye that has left it */ const at = (x, z) => Math.max(Math.abs(x + 16000), Math.abs(z - 2000)) < 46000 ? [-16000, 2000] : [Math.round(x / 30000) * 30000, Math.round(z / 30000) * 30000];
+    W.old = (x, z) => { const [a, b] = at(x, z); return a !== W.x || b !== W.z || stands.stamp() !== W.stamp; };
+    W.survey = function* (ex, ez) { const [x, z] = at(ex, ez), stamp = stands.stamp(), F = new Float32Array(n * n * 4), G2 = cell * cell, one = (X, Y, a, h, f, l) => { const i = Math.floor((X - x) / cell + n / 2), j = Math.floor((-Y - z) / cell + n / 2); if (i < 0 || j < 0 || i >= n || j >= n) return; const q = (j * n + i) * 4; F[q] += f; F[q + 1] += a * h; F[q + 2] += (a + l) * h; F[q + 3] += l; F2[j * n + i] += a + l; }, F2 = new Float32Array(n * n);
+      const put = (X, Y, a, h, f, l = 0) => { const s = Math.sqrt(a + l), m = Math.ceil(s / cell); if (m < 2) return one(X, Y, a, h, f, l); for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) one(X + ((i + .5) / m - .5) * s, Y + ((j + .5) / m - .5) * s, a / m / m, h, f / m / m, l / m / m); };
+      yield* stands.each(put); const A = what.image.data, B = rise.image.data;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const X = x + (i + .5 - n / 2) * cell, Y = -(z + (j + .5 - n / 2) * cell), g = height(X, Y), k = j * n + i, q = k * 4, e = Math.min(1, Math.min(i, j, n - 1 - i, n - 1 - j) / 14), w = stands.wood(X, Y), leaf = 1 - (1 - w) * Math.exp(-F[q + 3] / G2), area = F2[k] + w * G2, top = area > 1 ? (F[q + 2] + w * G2 * 38) / area : 0;      // the middle height of what stands here, by the ground it covers
+        A[q] = B[q] = F[q] / G2 * e; A[q + 1] = g + top; B[q + 1] = top; A[q + 2] = g + F[q + 1] / G2 * e; B[q + 2] = F[q + 1] / G2 * e; A[q + 3] = B[q + 3] = leaf * e; if ((i & 15) === 15) yield 1; }
+      what.needsUpdate = rise.needsUpdate = true; Object.assign(W, { x, z, stamp }); draw(lay, OUT[1], 1); W.light(); S.shBoxC.value.set(x, z, 1 / size, cell); };
+    W.light = () => { W.sun.copy(sun); light.uniforms.tn.value = Math.max(sun.y, .02) / Math.max(Math.hypot(sun.x, sun.z), .02); draw(light, FLOOR[1], 1); };
+    W.dispose = () => { what.dispose(); rise.dispose(); S.shBoxC.value.set(1e9, 1e9, 1, 0); }; return W; })(); let survey = null;
   function* work(M, x, z, move) { if (move) yield* M.heights(x, z); yield* M.cast(); }
-  const next = (x, z) => { for (const M of maps) { const g = M.size / 32, X = Math.round(x / g) * g, Z = Math.round(z / g) * g, far = !M.ready || Math.max(Math.abs(X - M.nx), Math.abs(Z - M.nz)) > M.size / 9; let load = false; if (!far && time - M.looked > (M.k ? 12 : 4)) { M.looked = time; load = mark(M.nx, M.nz, M.size / 2).n !== M.stamp; }
+  const next = (x, z) => { for (const M of maps) { const g = M.size / 32, X = Math.round(x / g) * g, Z = Math.round(z / g) * g, far = !M.ready || Math.max(Math.abs(X - M.nx), Math.abs(Z - M.nz)) > M.size / 9; let load = false; if (!far && time - M.looked > (M.k ? 5 : 1.5) /* houses that have just been built get their shade at once: before, whole blocks lay in the sun beside shaded ones */) { M.looked = time; load = mark(M.nx, M.nz, M.size / 2).n !== M.stamp; }
       if (far || load || M.stale) { M.stale = false; return work(M, far ? X : M.nx, far ? Z : M.nz, true); } if (M.sun.angleTo(sun) > .004) return work(M, 0, 0, false); } return null; };
   let eyes = 1; const at = (x, z) => { const i = Math.floor(((x - box.x) / SIZE[0] + .5) * MN), j = Math.floor(((z - box.z) / SIZE[0] + .5) * MN); if (i < 0 || j < 0 || i >= MN || j >= MN) return null; const q = (j * MN + i) * 4; return { sun: small[q] / 255, open: small[q + 2] / 255, crown: small[q + 3] / 255 }; };
   /** how far the eye opens up between walls: 1 in the open .. about 2 in a deep shaded street. Under trees it stays, woods are dark */
@@ -2599,9 +2653,10 @@ void main(){ vec2 e=texture2D(g,(vU*${G - 1}.+.5)/${G}.).rg; vec2 p=(at+(vU-.5)*
   const api = { at, get eyes() { return eyes; }, settle(p) { adapt(0, p); }, uniforms: S, maps, get on() { return on; }, set on(v) { on = v; }, /** trees or land have changed */ refresh() { for (const M of maps) M.stale = true; },
     /** camera, direction to the sun or moon; ms = time to spend, Infinity = finish now */ update(dt, camera, dir, clouds = null, ms = level ? 2 : 1.2) { time += dt; if (!on) { S.shSun.value.w = 0; eyes = 1; return; } adapt(dt, camera.position); sun.copy(dir); const t0 = performance.now(), old = renderer.getRenderTarget(), all = ms === Infinity; let n = 0; S.shEye.value.set(camera.position.x, camera.position.z);
       if (clouds?.texture) { copy.uniforms.t.value = clouds.texture; draw(copy, CLOUDShade); S.shClM.value.copy(clouds.matrix); }
-      do { job ||= next(camera.position.x, camera.position.z); if (!job) break; const r = job.next(); if (r.done) job = null; else if (r.value > 1 && !all) break; } while (all ? n++ < 20000 : performance.now() - t0 < ms); for (const M of maps) M.soften(dt); renderer.setRenderTarget(old);
+      if (wide && wide.x < 1e8 && wide.sun.angleTo(sun) > .004) wide.light();
+      do { job ||= next(camera.position.x, camera.position.z); if (!job) { if (survey || wide?.old(camera.position.x, camera.position.z) && (survey = wide.survey(camera.position.x, camera.position.z))) { if (survey.next().done) survey = null; continue; } break; } const r = job.next(); if (r.done) job = null; else if (r.value > 1 && !all) break; } while (all ? n++ < 200000 : performance.now() - t0 < ms); for (const M of maps) M.soften(dt); renderer.setRenderTarget(old);
       S.shSun.value.set(dir.x, Math.max(dir.y, .02), dir.z, maps[0].x < 1e8 ? 1 : 0); },
-    dispose() { maps.forEach(m => m.dispose()); for (const k in spare) spare[k].forEach(t => t.dispose()); } };
+    wide, dispose() { maps.forEach(m => m.dispose()); wide?.dispose(); for (const k in spare) spare[k].forEach(t => t.dispose()); } };
   return api;
 }
 
@@ -2618,7 +2673,7 @@ function createBeams({ renderer, dome, shade = null, level = 1 }) {
 ${shade ? shade.glsl.replaceAll('cameraPosition', 'eyeAt') : ''}
 float order(vec2 p){ p=mod(floor(p),4.); float a=mod(p.x+p.y,2.), b=mod(floor(p.x*.5)+floor(p.y*.5),2.), c=mod(p.y,2.), d=mod(floor(p.y*.5),2.); return (a*8.+b*2.+c*4.+d+.5)/16.; }
 void main(){ float z=texture2D(tDepth,vU).r; vec4 a=inv*vec4(vU*2.-1.,1.,1.), h=inv*vec4(vU*2.-1.,z*2.-1.,1.); vec3 rd=normalize(a.xyz/a.w-eyeAt); float dist=z>=1.?1e9:length(h.xyz/h.w-eyeAt), c=max(dot(rd,keyDir),0.), j=order(gl_FragCoord.xy); vec3 o=vec3(0.);
-${shade ? `  if(near>.001){ float R=min(dist,620.), pt=0., L=0.; for(int i=0;i<${steps};i++){ float s=(float(i)+j)/${steps}., t=R*s*s, dt=2.*R*(s+.02)/${steps}.; vec3 w=eyeAt+rd*t; vec4 m; float cl; shRead(w.xz,m,cl); float in_=1.-mix(1.,.34,max(m.w,0.)*smoothstep(12.,-12.,w.y-m.y))/(1.+max(m.z-w.y,0.)/40.); if(in_<.03) continue;
+${shade ? `  if(near>.001){ float R=min(dist,620.), pt=0., L=0.; for(int i=0;i<${steps};i++){ float s=(float(i)+j)/${steps}., t=R*s*s, dt=2.*R*(s+.02)/${steps}.; vec3 w=eyeAt+rd*t; vec4 m; float cl; shRead(w.xz,m,cl); if(m.w<-2.&&w.y<1.-m.w) continue; float in_=1.-mix(1.,.34,max(m.w,0.)*smoothstep(12.,-12.,w.y-m.y))/(1.+max(m.z-w.y,0.)/40.); if(in_<.03) continue;
     vec2 q=shSun2(w,t); vec2 g=mod(w.xz-shSun.xz*(w.y/max(shSun.y,.12)),4096.); float hole=smoothstep(.56,.72,shN(g/9.)*.7+shN(g/4.2+17.)*.3); L+=q.x*mix(hole*1.5,1.,q.y)*in_*in_*dt*smoothstep(2.,26.,t)*(1.-smoothstep(480.,620.,t)); }
     o+=keyCol*L*(.075+.10*pow(c,3.)+.32*pow(c,14.))*.0060*near; }` : ''}
   if(z>=1.&&key.z>0.&&far>.001){ vec2 d=key.xy-vU; float l=length(d*vec2(aspect,1.)); d*=min(1.,.62/max(l,1e-3)); float s=0., n=0., v=0.; for(int i=0;i<${taps};i++){ float k=(float(i)+j)/${taps}.; vec2 p=vU+d*k; if(p.x<0.||p.y<0.||p.x>1.||p.y>1.) continue; float e=1.-.55*k, T=texture2D(tCloud,p).a*step(.99999,texture2D(tDepth,p).r); vec2 b=(key.xy-p)*vec2(aspect,1.); float g=exp(-dot(b,b)*9.); s+=T*g*e; v+=T*e; n+=e; }
@@ -2678,6 +2733,8 @@ async function createSky(renderer, scene, { level = 1, height = () => 0 } = {}) 
   const uniforms = { skyLUT: { value: dome.uniforms.tSky.value }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Vector3() }, ambUp: { value: new THREE.Vector3() }, ambDown: { value: new THREE.Vector3() }, cloudTint: { value: new THREE.Vector3() }, cloudBase: { value: 3000 }, skyDip: dome.uniforms.uDip, ...haze, ...shared };
   const sun = new THREE.DirectionalLight(0xffffff, 1), probe = new THREE.LightProbe(); scene.add(sun, sun.target, probe); scene.fog = new THREE.Fog(0xffffff, 1, 2);
   let target = null, wx = 'fair-cumulus', hurry = 0; const samples = level ? 4 : 2, bufferSize = new THREE.Vector2();
+  // drawn last in the scene, before its samples are smoothed: alpha 1 wherever something stands, nothing at all where the sky is. So the sky can be put behind every edge exactly (COMP_FRAG)
+  const cover = new THREE.Group(); for (const there of [true, false]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthFunc: there ? THREE.GreaterDepth : THREE.EqualDepth, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: there ? THREE.OneFactor : THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor, vertexShader: 'void main(){ gl_Position=vec4(position.xy,1.,1.); }', fragmentShader: `void main(){ gl_FragColor=vec4(0.,0.,0.,${there ? '1.' : '0.'}); }` })); m.frustumCulled = false; m.renderOrder = 1e9; m.raycast = () => {}; cover.add(m); }
   const beams = createBeams({ renderer, dome, shade: { glsl: SHADE, uniforms: shadeUniforms, on: () => shadeUniforms.shSun.value.w > .5 }, level });
   const sky = { eye: dome.eye, beams, over, pixels: QUALITYCoreSky[LV[level]].pixels || Infinity, uniforms, sun, probe, env, date, weather: W, dome, precip: P, rate: 1, shade: 0, exposure: 1.45,
     times: { dawn: 6.1, morning: 8, noon: 12.2, late: 16.4, sunset: 18, night: 22.5, moon: 22.5 },
@@ -2694,13 +2751,14 @@ async function createSky(renderer, scene, { level = 1, height = () => 0 } = {}) 
       haze.hz0.value.x = H.r; haze.hz0.value.y = H.g; haze.hz0.value.z = H.b; const y = Math.max(env.keyDir.y, 0), up = u.ambUp.value; u.cloudTint.value.set(K.r * (0.10 + 0.05 * y) + up.x * 0.7, K.g * (0.10 + 0.05 * y) + up.y * 0.7, K.b * (0.10 + 0.05 * y) + up.z * 0.7); u.cloudBase.value = N.low.base;
       shared.cloudTex.value = env.cloudShadow.texture || blank; shared.cloudMat.value.copy(env.cloudShadow.matrix);
       shadeUniforms.shNear.value.y = .010 + .022 / Math.max(.2126 * up.x + .7152 * up.y + .0722 * up.z, 1e-4);      // under the decks: a breath of daylight, and the lamps
+      { const v = shadeUniforms.unA.value, w = .10 * y; v.x = up.x + K.r * w; v.y = up.y + K.g * w; v.z = up.z + K.b * w; }      // what comes in under a deck: the sky, and streets, water and walls in the sun
       const m = Math.max(K.r, K.g, K.b, 1e-5); sun.color.setRGB(K.r / m, K.g / m, K.b / m, THREE.LinearSRGBColorSpace); sun.intensity = m;
       const sh = probe.sh; sh.zero(); sh.coefficients[0].copy(up).add(u.ambDown.value).multiplyScalar(1.7725); sh.coefficients[1].copy(up).sub(u.ambDown.value).multiplyScalar(1.535);
     },
     render(camera) {
       renderer.getDrawingBufferSize(bufferSize); const w = bufferSize.x, h = bufferSize.y;
       if (!target || target.width !== w || target.height !== h) { target?.depthTexture?.dispose(); target?.dispose(); target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) }); }
-      renderer.setRenderTarget(target); renderer.setClearColor(env.horizonColor, 1); renderer.clear(); renderer.render(scene, camera); sky.after?.(target, camera);
+      renderer.setRenderTarget(target); renderer.setClearColor(0, 0); renderer.clear(); scene.add(cover); renderer.render(scene, camera); scene.remove(cover); sky.after?.(target, camera);
       dome.render(target, camera, null, t => { beams.render(t, camera); if (P.stats && !P.stats.drawCalls && !over.children.some(c => c !== P.group && c.visible)) return; renderer.setRenderTarget(t); renderer.autoClear = false; renderer.render(over, camera); });
     },
   };
@@ -2712,14 +2770,20 @@ async function createSky(renderer, scene, { level = 1, height = () => 0 } = {}) 
 function joinShade({ renderer, land, sky, city, people, mods, level }) {
   const F = () => mods.trees?.forest, S = {}, streets = []; for (const m of city?.mods || []) m.onTrees?.(L => streets.push(L));
   const ring = level ? 3000 : 1500; let eye = { x: 0, y: 0 };
+  // what stands in the country, for the map of the shade as a whole: every house of the neighborhoods, every building of downtown, every street tree; the woods come from land.canopy
+  const far = () => city?.mods?.find(m => m.houses?.chunks); let town = null; if (city) fetch(mapFile('downtown/buildings.dat')).then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()).then(d => { town = d.b; }).catch(e => console.warn('shade of downtown from afar:', e.message));
+  function* each(put) { const H = far()?.houses, T = far()?.trees.list; if (H?.on) for (const c of H.chunks.values()) { H.ready(c); const [a, b] = c.one.A; for (let i = 0, q = 0; i < c.one.n; i++, q += 4) put(a[q], a[q + 1], b[q] * b[q + 1] / 100, (b[q + 2] + b[q + 3] * .5) / 10, (b[q] + b[q + 1]) * .064); yield 1; }
+    for (const h of town || []) { let A = 0, P = 0, X = 0, Y = 0; const n = h.length; for (let i = 2; i < n; i += 2) { const j = i + 2 < n ? i + 2 : 2; A += h[i] * h[j + 1] - h[j] * h[i + 1]; P += Math.hypot(h[j] - h[i], h[j + 1] - h[i + 1]); X += h[i]; Y += h[i + 1]; } const m = (n - 2) / 2 * 10; put(X / m, Y / m, Math.abs(A) / 200, (h[1] - h[0]) / 10, P / 10 / Math.PI); } yield 1;
+    const now = ((land.year ?? 1928) - 1800) * 10; for (const c of T || []) { for (let q = 0; q < c.A.length; q += 4) if (c.A[q + 3] <= now) { const h = c.A[q + 2]; put(c.A[q], c.A[q + 1], 0, h, 0, h * h * .28); } yield 1; } }
   const trees = (x, y, r, k) => { const o = [], f = F(); if (f) for (const q of f.nearby(eye.x, eye.y, k ? Math.min(r, ring + 400) : ring + 400)) { const H = q.k.H * q.s; if (H > 9 && q.k.sp !== 'log' && q.k.sp !== 'snag') o.push({ x: q.x, y: q.y, z: q.z, h: H, r: Math.max(4, (q.k.R || H * .35) * q.s * .85) }); }
     if (!k) for (const L of streets) { if (!L.length || Math.abs(L[0][0] - x) > r + 3000 || Math.abs(L[0][1] - y) > r + 3000) continue; for (const t of L) if (Math.abs(t[0] - x) < r && Math.abs(t[1] - y) < r) o.push({ x: t[0], y: t[1], z: land.raw.height(t[0], t[1]), h: 34 * t[2], r: 12 * t[2] }); } return o; };
   const lower = city?.mods?.find(m => m.lower)?.lower; if (city) sky.eye.under = (x, y, z) => city.top(x, y, 1e4) > z + 5 || city.floor?.(x, y, z) > z - 14;      // the eye asks whether it stands under a street or in a room
-  const shade = createShade({ renderer, level, height: (x, y) => { const s = land.sample(x, y, 32, S); return s.d < 0 ? Math.max(s.h, s.level) : s.h; }, solids: () => [...(city?.mods || []).map(m => m.group), people?.group], trees,
-    wood: (x, y) => land.canopy && Math.hypot(x - eye.x, y - eye.y) > ring ? land.canopy(x, y, 128) : 0 });
+  const shade = createShade({ renderer, level, pits: () => land.pits || [], height: (x, y) => { const s = land.sample(x, y, 32, S); return s.d < 0 ? Math.max(s.h, s.level) : s.h; }, solids: () => [...(city?.mods || []).map(m => m.group), people?.group], trees,
+    wood: (x, y) => land.canopy && Math.hypot(x - eye.x, y - eye.y) > ring ? land.canopy(x, y, 128) : 0, stands: { stamp: () => [land.year, +!!far()?.houses.on, far()?.trees.list?.length || 0, +!!town, +!!land.canopy].join(), wood: (x, y) => land.canopy ? land.canopy(x, y, 128) : 0, each } });
   shade.uniforms.shNear.value.x = level ? 1 : 0; F()?.ready?.then?.(() => shade.refresh()); let n = -1, wait = 0;
   const step = shade.update; shade.update = (dt, camera, all) => { eye = { x: camera.position.x, y: -camera.position.z }; wait += dt; const c = F()?.cells?.size ?? 0; if (c !== n && wait > 4) { n = c; wait = 0; shade.refresh(); } step(dt, camera, sky.env.keyDir, sky.env.cloudShadow, all ? Infinity : undefined); sky.eyes = shade.eyes; };
-  if (lower) shade.decks = lower.light; land.shade = shade; return shade;
+  if (lower) { fetch(textureFile('downtown/under.webp')).then(r => r.blob()).then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then(im => { const t = shadeUniforms.unT.value; t.image = im; t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; renderer.initTexture(t); shadeUniforms.unA.value.w = lower.lamps.value; }).catch(e => console.warn('light under the streets:', e.message));
+    shade.decks = lower.light; const up = shade.update, R = sky.dome.uniforms.tRoof; shade.update = (...a) => { if (lower.light.value) R.value = lower.light.value; if (shadeUniforms.unA.value.w >= 0) shadeUniforms.unA.value.w = lower.lamps.value; up(...a); }; } land.shade = shade; return shade;
 }
 
 const shadeJoined = {
