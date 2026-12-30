@@ -1074,9 +1074,9 @@ function dispose(group) { group.traverse(o => { if (o.geometry) o.geometry.dispo
 // The country past the map's edge: its dirt side roads, taken from the endless country page ("Endless roads, laid out", "Endless roads, drawn").
 // joinCountry(land, B) before anything reads the land; country.mount(...) once the scene is there.
 const BOX = 2048, CH = 1024;
-function joinCountry(land, B, { era = 1926, on = true } = {}) {
+function joinCountry(land, B, { era = 1926, on = true, roadsOut = [] } = {}) {
   if (!on) return null;
-  const smooth = { ...B, height: B.height, water: B.water, ground: B.ground }, R = createRoads({ B: smooth, roadsOut: [], seed: 1833, era }), E = land.world, past = (x, y, m = 0) => x < E.x0 + m || x > E.x1 - m || y < E.y0 + m || y > E.y1 - m;
+  const smooth = { ...B, height: B.height, water: B.water, ground: B.ground }, R = createRoads({ B: smooth, roadsOut, seed: 1833, era }), E = land.world, past = (x, y, m = 0) => x < E.x0 + m || x > E.x1 - m || y < E.y0 + m || y > E.y1 - m;
   land.beyond = { height: (x, y) => past(x, y) ? R.height(x, y) : B.height(x, y), water: B.water, ground: B.ground, road: (x, y) => past(x, y) ? 1 - R.clear(x, y) : 0 };
   const num = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 1) % 1000003; }, o = {}, seen = new Set(), have = new Set(); let li = NaN, lj = NaN;
   const D = createDirtRoads({ seed: 1905, height: (x, y) => { const c = land.rut; land.rut = null; const h = land.height(x, y); land.rut = c; return h; }, wet: (x, y) => B.ground(x, y).wet });
@@ -1801,4 +1801,4 @@ function createCover({ THREE, scene, B, R, P, quality = 'medium', renderer = nul
 /** the parts every road bridge is built from, also those over the canals (canal-bridges.js) */
 const bridgeKit = { Solid, cb, sweep, steps, member, rect, angle, ibeam, post, substructure, concreteBridge, trussBridge, materials, add, mix3 };
 
-export { BARK, FOL, HABIT, atlasTexture, barkTexture, bridgeKit, createBeyond, drawSprig, growTree, joinCountry, treeMesh };
+export { BARK, FOL, HABIT, atlasTexture, barkTexture, bridgeKit, buildRoadChunk, createBeyond, dispose, drawSprig, growTree, joinCountry, treeMesh };

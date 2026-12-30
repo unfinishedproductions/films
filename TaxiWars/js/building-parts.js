@@ -173,7 +173,7 @@ const WALL_KIND = { COMMON: 0, FACE: 1, OLD: 2, ROCK: 3, LIME: 4, TERRA: 5, BASE
 
 const MASONRY = /* glsl */`
 uniform highp sampler2DArray wallTex;
-float wallGloss = 0.; vec2 mDx, mDy;                 // shine of the last wall; feet per pixel along and up, for the right sharpness of the pictures below
+float wallGloss = 0., mRush = 0., mOne = 0.; vec2 mDx, mDy;   /* mRush: 0 a careful mason .. 1 a rush job; mOne: a single brick of an arch, without joints on its face */                 // shine of the last wall; feet per pixel along and up, for the right sharpness of the pictures below
 float mLine(float d, float w, float f){ return clamp((w * .5 - abs(d)) / f + .5, 0., 1.) * min(1., w / f); }
 float mIn(float d, float f){ return clamp(.5 - d / f, 0., 1.); }
 vec4 mR(vec2 p){ vec4 q = fract(vec4(p.xyxy) * vec4(.1031, .1030, .0973, .1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
@@ -190,9 +190,10 @@ void mBricks(vec2 p, vec2 f, vec3 E, vec3 S, float kind, float age, vec3 paint, 
   float px = max(f.y, f.x * .45), near = smoothstep(.17, .045, px), fine = smoothstep(.030, .008, px); vec4 mid = mT(3., p, 9., vec2(seed * .13, seed * .37)); nor = vec3(0., 0., 1.); lit = open_ = 1.;
   vec3 mort = mix(vec3(.60, .56, .49), vec3(.40, .37, .33), .20 + .70 * age) * mix(vec3(1.), paint / max(dot(paint, vec3(.33)), .05), face ? .45 : .22);
   float share = J / CH + J / BL; vec3 mean = mix(paint * (.80 + .40 * mid.w), mort * .55, share); col = mean; if (near <= 0.) return;
-  float row = floor(p.y / CH); vec4 rr = mR(vec2(row, seed + 3.)); bool head = !face && mod(row, 6.) > 4.5; float L = head ? BL * .5 : BL, x = p.x / L + (head ? .25 : mod(row, 2.) * .5) + (face ? .010 : .055) * rr.x;
+  if (mRush > 0.) { vec4 lay = mT(3., p * vec2(1., .35), 27., vec2(seed * .21, seed * .43)); p.y += mRush * (.10 * (lay.x - .5) + .05 * (lay.z - .5)); J *= 1. + .7 * mRush * lay.w; }
+  float row = floor(p.y / CH); vec4 rr = mR(vec2(row, seed + 3.)); bool head = !face && mod(row, 6.) > 4.5; float L = head ? BL * .5 : BL, x = p.x / L + (head ? .25 : mod(row, 2.) * .5) + (face ? .010 : .055 + .16 * mRush) * rr.x;
   vec2 id = vec2(floor(x), row); vec4 r = mR(id + seed * 7.1), q4 = mR(id.yx * 1.7 + seed + 31.); vec4 t = mT(0., p, 1.7, r.xy + q4.zw), u = vec4(.5); if (fine > 0.) u = mix(u, mT(0., p, .62, r.zw + q4.xy), fine);
-  vec2 j = vec2((fract(x) > .5 ? fract(x) - 1. : fract(x)) * L, p.y - row * CH); j.y = j.y > CH * .5 ? j.y - CH : j.y; j.y += (rr.y - .5) * (face ? .001 : .007);        // feet from the middle of the nearest joint
+  vec2 j = vec2((fract(x) > .5 ? fract(x) - 1. : fract(x)) * L, p.y - row * CH); j.y = j.y > CH * .5 ? j.y - CH : j.y; j.y += (rr.y - .5) * (face ? .001 : .007 + .012 * mRush);        // feet from the middle of the nearest joint
   // the edge of a brick: never straight, broken where it is old, and more so at the corners
   float rag = face ? .004 + .010 * age : .009 + .016 * age, corner = exp(-dot(j, j) * 260.); vec2 hw = vec2(J * .5) + (t.zw - .5) * rag + (u.zz - .5) * rag * .8 + smoothstep(.60 - .16 * age, .84, t.zz) * (face ? .010 : .030) * age * (.5 + corner * 1.5);
   float cx = mLine(j.x, hw.x * 2., f.x), cy = mLine(j.y, hw.y * 2., f.y), cj = max(cx, cy);
@@ -202,6 +203,7 @@ void mBricks(vec2 p, vec2 f, vec3 E, vec3 S, float kind, float age, vec3 paint, 
   // weather: the hard skin comes off old brick and the soft red heart shows, set back a little
   float lost = smoothstep(.56, .70, mid.x * .45 + t.z * .30 + q4.z * .42 - .30 + .42 * age * (soft ? 1.15 : face ? .55 : .9)) * step(.15, age); b = mix(b, paint * vec3(1.20, .98, .80) * (.60 + .55 * u.z), lost * .8);
   float salt = smoothstep(.35, 1., mid.z) * (.25 + .75 * smoothstep(.35, .75, q4.w)) * smoothstep(.30, .75, u.w * .6 + mid.w * .5) * age * (face ? .15 : .42); b = mix(b, vec3(.56, .54, .50), salt);                   // salt that water brought out
+  if (mRush > 0.) { float sm = smoothstep(.62 - .22 * mRush, .86, t.w * .5 + u.z * .28 + mid.w * .3) * mRush; b = mix(b, mort * (.86 + .3 * u.z), sm * .75); }      // smeared with the trowel and never washed
   // looking into the joint: mortar washed out deeper where water runs, its floor half hidden by the near edge, in the sun only as far as the edge above lets it in
   float dp = deep * (.65 + .7 * t.w) * (1. + 1.2 * wet * age) + lost * .012; vec2 e = E.xy / max(E.z, .12) * dp, q = j - e, s = q + S.xy / max(S.z, .05) * dp; bool bed = cy >= cx; float side = bed ? smoothstep(0., f.y + .002, abs(q.y) - hw.y) : smoothstep(0., f.x + .002, abs(q.x) - hw.x);
   float sj = S.z <= 0. ? 0. : bed ? mIn(abs(s.y) - hw.y, .006 + f.y) : mIn(abs(s.x) - hw.x, .006 + f.x); vec3 m = mort * (.70 + .60 * u.z) * (1. - .35 * wet); m = mix(m, b * .75, side);
@@ -241,7 +243,7 @@ void masonry(vec2 p, vec2 f, vec3 E, vec3 S, float kind, float ch, float age, ve
   wallGloss = 0.; vec4 big = mT(3., p, 34., vec2(seed * .37, seed * .11)), run = mT(3., p * vec2(1., .22), 11., vec2(seed * .7, .3)); float wet = smoothstep(.52, .80, run.y);
   if (kind < 2.5) mBricks(p, f, E, S, kind, age, paint, seed, wet, col, nor, lit, open_); else mStone(p, f, E, S, kind, ch, age, paint, seed, wet, col, nor, lit, open_);
   // soot of coal fires: it clings to rough stone and brick, washes off glaze, stays under ledges and in hollows, and runs down in streaks
-  float hold = kind > 4.5 && kind < 5.5 ? .45 : 1., nook = smoothstep(.95, .35, open0), low = 1. - open_ * open_, s = dirt * hold * (.55 * big.x + .85 * nook + .38 * wet * (.35 + big.x)) + dirt * low * .42 + age * .08 * low + .22 * nook * dirt;
+  float hold = kind > 4.5 && kind < 5.5 ? .45 : 1., nook = smoothstep(.95, .35, open0), low = 1. - open_ * open_, s = dirt * hold * (.55 * big.x + .85 * nook + .20 * wet * (.35 + big.x)) + dirt * low * .42 + age * .08 * low + .22 * nook * dirt;
   col *= mix(vec3(1.), vec3(.30, .285, .27), clamp(s, 0., .92)); wallGloss *= 1. - clamp(s, 0., .9); }
 `;
 
@@ -347,7 +349,7 @@ const PANES = /* glsl */`  if(gl > .004){
     int ty = int(vI.x + .5), no = 0; vec4 r = vec4(0., vT.x, 0., vT.y), T1 = texelFetch(types, ivec2(1, ty), 0); float k = 0.; for(int i = 0; i < 4; i++){ vec4 q = texelFetch(types, ivec2(2 + i, ty), 0); if(q.y > q.x && p.x > q.x - .1 && p.x < q.y + .1 && p.y > q.z - .1 && p.y < q.w + .1){ r = q; k = float(i + 1); no = i; } }
     float cut = k > .5 ? mod(floor(T1.z / pow(8., float(no)) + .01), 8.) : 0., W = max(r.y - r.x, .5), H = max(r.w - r.z, .5), x = (p.x - r.x) / W, a = 0., b = 1., j = 0.; if(cut > 1.5){ float s = cut < 2.5 ? .5 : cut < 3.5 ? .27 : cut < 4.5 ? .235 : .304; if(x < s) b = s; else if(x > 1. - s) { a = 1. - s; j = 2.; } else { a = s; b = 1. - s; j = 1.; } }
     vec2 id = vec2(cellId, k + vO.z * 13.), f = max(fwidth(p.xy), vec2(1e-4)); float kind = mod(T1.y, 8.), low = vS.y - p.y + r.z; bool front_ = T1.y > 7.5 && (low < 7. && H > 5. || low >= 7. && low < 12.6 && H < 5.2); if(front_){ kind = 2.; id = vec2(cellId + floor((r.x + r.y) * .17) * .37, vO.z * 13.); } float sill = front_ ? max(low, .4) : kind > 1.5 && kind < 2.5 ? clamp(low, .4, 2.4) : H > 9. ? 1.4 : 2.6;
-    vec4 hx = mR(id + j * 3.1); vec2 wave = texture2D(grain, vS * vec2(.055, .035) + hx.zw, 3.).rb - .5; vec3 nt = normalize(vec3((hx.xy - .5) * .024 + wave * .030, 1.)), R = reflect(-Vt, nt), Rw = normalize(R.x * tU + R.y * Up + R.z * Nw), m_ = mirror(Rw), up_ = ambientLightColor * RECIPROCAL_PI, lamp = vec3(0.);
+    vec4 hx = mR(id + j * 3.1); vec2 wave = texture2D(grain, vS * vec2(.055, .035) + hx.zw, 3.).rb - .5; bool plate = kind > 1.5 && kind < 2.5; vec3 nt = normalize(vec3((hx.xy - .5) * (plate ? .010 : .022) + wave * (plate ? .006 : .017), 1.)), R = reflect(-Vt, nt), Rw = normalize(R.x * tU + R.y * Up + R.z * Nw), m_ = mirror(Rw), up_ = ambientLightColor * RECIPROCAL_PI, lamp = vec3(0.);
     #if NUM_HEMI_LIGHTS > 0
     up_ += mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, .5) * RECIPROCAL_PI;
     #endif
@@ -355,12 +357,15 @@ const PANES = /* glsl */`  if(gl > .004){
     up_ += getLightProbeIrradiance(lightProbe, normalize((viewMatrix * vec4(Nw, 0.)).xyz)) * RECIPROCAL_PI;
     #endif
     #ifdef SHADE_AT
-    up_ *= openAt(wp); lamp = windowLight(id, kind > 3.5 ? 1. : kind); if(R.z > .05 && vI.w < 1.5){ vec4 o_; float cl_; shRead(wp.xz + Nw.xz * 120., o_, cl_); vec3 hit = wp + Rw * min(100. / R.z, 900.); float s = dot(hit, tU), i = floor(s / 58.), h_ = mR(vec2(i, floor(dot(wp, Nw) / 90.))).x, top = o_.z * (.7 + .6 * h_); vec2 u = vec2(fract(s / 9.), fract(hit.y / 12.)); float win = smoothstep(.22, .26, u.x) * smoothstep(.78, .74, u.x) * smoothstep(.2, .24, u.y) * smoothstep(.8, .76, u.y);
-      vec3 wall_ = mix(vec3(.20, .10, .07), vec3(.36, .33, .28), step(.45, h_)) * (1. - .7 * win), l_ = up_;
+    up_ *= openAt(wp); lamp = windowLight(id, kind > 3.5 ? 1. : kind); if(R.z > .05 && vI.w < 1.5){ vec4 o_; float cl_; shRead(wp.xz + Nw.xz * 120., o_, cl_);
+      // the fronts across the street, about 100 ft away: lots of different widths, each with its own height, color, rows of windows and shops below; then walk and roadway
+      float far_ = min(100. / R.z, 900.), low_ = max(vS.y, .5), dn = Rw.y < -.001 ? low_ / -Rw.y : 1e5; vec3 hit = wp + Rw * far_; float s = dot(hit, tU), g_ = wp.y - low_, up2 = hit.y - g_, i = floor(s / 47.), h_ = mR(vec2(i, floor(dot(wp, Nw) / 90.))).x; i += step(.3 + .4 * h_, fract(s / 47.)) * .5; vec4 q_ = mR(vec2(i, floor(dot(wp, Nw) / 90.) + 3.)); float top = (o_.z - g_) * (.7 + .6 * q_.x), bw = 6.5 + 4. * q_.y, fl = 10.5 + 3. * q_.z, sf = .015 + (dist + far_) * .00015 / max(R.z, .12);
+      vec2 u = vec2(fract(s / bw), fract((up2 - 15.) / fl)), c_ = floor(vec2(s / bw, (up2 - 15.) / fl)); vec4 w_ = mR(c_ + i * 7.); float hw = .18 + .08 * q_.w, win = smoothstep(hw + sf, hw - sf, abs(u.x - .5)) * smoothstep(.27 + sf, .27 - sf, abs(u.y - .48)); bool shop_ = up2 < 13.5; if(shop_) win = smoothstep(.46, .42, abs(u.x - .5)) * smoothstep(2., 2.6, up2) * smoothstep(10.6, 10., up2);
+      vec3 wall_ = q_.w < .3 ? vec3(.17, .085, .06) : q_.w < .55 ? vec3(.22, .15, .11) : q_.w < .8 ? vec3(.30, .26, .21) : vec3(.36, .34, .30); wall_ *= .82 + .3 * q_.z; wall_ *= 1. - .25 * smoothstep(1.4, .2, abs(up2 - 14.)) - .3 * smoothstep(1.6, .4, abs(top - up2 - 2.)); wall_ = mix(wall_, shop_ ? vec3(.05, .05, .048) : mix(vec3(.035, .04, .045), vec3(.16, .15, .12), step(.62, w_.x) * step(.5, u.y) * .8), win * (shop_ ? .85 : .8)); vec3 l_ = up_;
       #if NUM_DIR_LIGHTS > 0
       l_ += directionalLights[0].color * RECIPROCAL_PI * max(-Lt.z, 0.) * .7;
       #endif
-      m_ = mix(m_, wall_ * l_, smoothstep(-1.5, 1.5, top - hit.y)); }
+      m_ = mix(m_, wall_ * l_, smoothstep(-1.5, 1.5, top - up2)); if(dn < far_) m_ = mix(vec3(.10, .098, .092), vec3(.055, .052, .05), smoothstep(18., 22., dn * R.z)) * (up_ * .8); }
     #endif
     float F = min(.02 + 1.5 * (.043 + .957 * pow(1. - clamp(dot(Vt, nt), 0., 1.), 5.)), 1.); vec3 in_ = vec3(.012) * up_; mSun = vec3(0.);
     if(vI.w < 1.5 && abs(n.x) < .7) in_ = mWindow(vec2((x - .5) * W, p.y - r.z), W * .5, H, sill, vec2((x - (a + b) * .5) * W, p.y - r.z), (b - a) * W * .5, j, cut > .5 && cut < 2.5 ? 1. : 0., Vt, Lt, id, kind, f, up_ * (.35 + .65 * openWall), lamp);
@@ -378,11 +383,16 @@ const WALLS = /* glsl */`
   vec4 g0 = texture2D(grain, vec2(vS.x * .019 + vO.z, vS.y * .023)), g1 = texture2D(grain, vec2(vS.x * .10, vS.y * .006 + vO.z)), g2 = texture2D(grain, vS * .31);
   // roofs, frames, canvas: plain colour with soot and rain, in broad clouds and in streaks under the ledges
   float sm = 1. + (1. - gl) * (.16 * (g0.r - .5) + .10 * (g2.g - .5) * exp(-dist / 160.)); sm *= 1. - (1. - gl) * vB.y * (.55 * smoothstep(.45, .85, g1.g * .7 + g0.b * .4) + .35 * smoothstep(.9, .45, tone) + .25 * smoothstep(70., 10., vS.y));
+  // flat roofs: rolls of tarred felt three feet wide with gravel on them, puddles that dried and left a rim, squares that were mended
+  if(vI.w > 1.5) { vec4 r0 = texture2D(grain, vS * .0093 + vO.z * .37), r1 = texture2D(grain, vS * .043 + vO.z); float a = r0.r * .65 + r1.b * .35, fw = max(fwidth(vS.x) / 3., 1e-4), sx = vS.x / 3. + .04 * (r1.g - .5), k = floor(sx), h = fract(sin(k * 12.9898 + vO.z * 7.13) * 43758.5453), l = abs(fract(sx) - .5);
+    sm = 1. + .26 * (r0.g - .5) + .16 * (r1.r - .5) + .14 * (g2.g - .5) * exp(-dist / 160.); sm *= 1. + .05 * (h - .5) * clamp(1.4 - fw * 3., 0., 1.); sm *= 1. - .13 * smoothstep(.475 - fw, .5, l) * clamp(1. - fw * 3.5, 0., 1.) * smoothstep(.25, .6, r1.r + .3 * h);
+    sm *= 1. - .16 * smoothstep(.56, .66, a) + .10 * smoothstep(.53, .56, a) * smoothstep(.61, .57, a); vec2 q = vS / vec2(17., 12.) + vO.z, qi = floor(q), qf = abs(fract(q) - .5); float hq = fract(sin(dot(qi, vec2(127.1, 311.7)) + vO.z) * 43758.5453); sm *= 1. - .20 * step(.90, hq) * step(qf.x, .34) * step(qf.y, .30); sm *= 1. - vB.y * .22 * r0.b; }
   vec3 c = (lin3(cF) * w.z + lin3(cO) * w.w) * sm * sm; Q_.gloss = 0.;
   if(ms > .01){ bool pc = vI.z < -.5, side = !pc && abs(n.x) > max(abs(n.z), .5), tr = w.x > wall; vec3 wn = normalize(n.x * tU + n.y * Up + n.z * Nw), T = tU, B = Up; bool lies = abs(wn.y) > .78;
     if(lies) B = normalize(cross(wn, T)); else if(pc || side) { T = normalize(cross(vec3(0., 1., 0.), wn)); B = cross(wn, T); }
     vec2 mp = lies ? vec2(dot(wp, T), dot(wp, B)) : vec2(pc ? dot(wp, T) : side ? vS.x - sign(n.x) * p.z : vS.x, vS.y); vec3 dx = dFdx(wp), dy = dFdy(wp); mDx = vec2(dot(dx, T), dot(dx, B)); mDy = vec2(dot(dy, T), dot(dy, B)); vec2 f = vec2(length(vec2(mDx.x, mDy.x)), length(vec2(mDx.y, mDy.y))) + 1e-4;
     float kd = tr ? vB.z : vB.x, age = fract(kd), ch = lies || (pc && (tr || abs(wn.y) > .35)) ? 99. : tr ? -vB.w : vB.w; kd = floor(kd); if(lies && kd < 2.5) kd = 4.; vec3 cm, nm, paint = (lin3(cW) * wall + lin3(cT) * w.x) / ms;
+    if(mOne > .5 && kd < 2.5) { kd = 4.; ch = 99.; paint *= .62 + .30 * mOne; } mRush = floor(vO.z / 20.) * .5;
     masonry(mp, f, vec3(dot(V, T), dot(V, B), max(dot(V, wn), .02)), vec3(dot(Lw, T), dot(Lw, B), dot(Lw, wn)), kd, ch, age, paint, vO.z, vB.y, clamp(tone * 1.05, 0., 1.), cm, nm, dirtWall, openWall);
     c += cm * ms; dirtWall = mix(1., dirtWall, ms); openWall = mix(1., openWall, ms); Q_.gloss = wallGloss * ms;
     if(ms > .4){ vec3 q = normalize(T * nm.x + B * nm.y + wn * nm.z); n = vec3(dot(q, tU), dot(q, Up), dot(q, Nw)); } }
@@ -777,7 +787,7 @@ if(vI.w < .5 && vT.z < -.5){ p = vec3(fract(vP.xy) * vT.xy, 0.); vec2 q = fract(
 { float D = t.y * 16. - 8.; if(D < -.25 && dd < PARALLAX){ vec3 v = normalize(cameraPosition - wp), T = tU, N = vec3(-tU.z, 0., tU.x); float vz = max(dot(v, N), .12); vec2 k = vec2(dot(v, T), v.y) / vz * D; k = clamp(k, -.45 * vT.xy, .45 * vT.xy); float f = 1. - smoothstep(PARALLAX * .5, PARALLAX, dd); vec2 q = uv + k / vT.xy * f; vec4 t2 = pb(q); float d2 = t2.y * 16. - 8.; if(t2.y > .02){ jamb = smoothstep(D * .7, D * .2, d2) * f; uv = q; t = t2; } } }
 #endif
 vec4 a = pa(uv); w = a; float s_ = a.x + a.y + a.z + a.w; tone = t.x * 1.25; p = vec3(fract(vP.xy) * vT.xy, t.y * 16. - 8. + aZ); vec2 m = t.zw * 2. - 1.; n = normalize(vec3(m, sqrt(max(.05, 1. - dot(m, m))))); if(jamb > .01){ tone = mix(tone, .62, jamb); w *= 1. - jamb * .8; p.z = mix(p.z, -.5, jamb); } cellId = vO.w + floor(vP.x) * 7.13 + floor(vP.y) * 31.7; }
-else { w = vec4(mk == 1 ? 1. : 0., mk == 3 ? 1. : 0., mk == 2 ? 1. : 0., mk > 3 && mk < 7 ? 1. : 0.); }`.replace(' + aZ', '');
+else { w = vec4(mk == 1 ? 1. : 0., mk == 3 ? 1. : 0., mk == 2 ? 1. : 0., mk > 3 && mk < 7 ? 1. : 0.); if((mk == 0 || mk == 7) && vTone > 1.165){ mOne = 1. + (vTone - 1.192) * 26.; tone = 1.; } }`.replace(' + aZ', '');
 
 /** what one building consists of; filled by its data file through the calls below. Plan in game feet (x east, y north), outlines counter-clockwise, so a wall runs from left to right as seen from the street */
 class House {
@@ -824,12 +834,13 @@ class House {
     for (let i = 0; i < g.quads; i++) { const p = [], uv = [[0, 0], [0, 0], [0, 0], [0, 0]], N = [], t = []; for (let v = 0; v < 4; v++) { const k = (i * 4 + v) * 7; p.push([x + (C * q[k] + S * q[k + 2]) * s, y + (S * q[k] - C * q[k + 2]) * s, z + q[k + 1] * s]); N.push([C * q[k + 3] + S * q[k + 5], S * q[k + 3] - C * q[k + 5], q[k + 4]]); t.push(q[k + 6]); } this.far.push({ p, uv, n: N, m: [S, -C, 0], ty: 0, mat: g.k[i] & 7, kind: 4, so: [0, 0, 0, 0], tone: t }); } }
 }
 
-async function createEngine({ THREE, renderer, quality = 1, phone = false, sky = null, skyPars = '', parts = 0 }) {
+async function createEngine({ THREE, renderer, quality = 1, phone = false, sky = null, skyPars = '', parts = 0, space = {} }) {
+  /** space: larger tables for a part with thousands of houses { types, houses, layers [small, large], rows } */
   /** R: how far walls keep their real shape; free: how many times farther things that stand free do (spires, urns, domes: they make the outline); F: fine drawing */
-  const L = phone ? { free: 1.6, R: 130, F: 0, near: 1200, px: 48, big: 96, n: [640, 190], shade: 2, step: 3.2, rows: 320, ms: 3, par: 0 } : [{ free: 3, R: 230, F: 70, near: 4600, px: 64, big: 128, n: [640, 190], shade: 2, step: 3.2, rows: 1280, ms: 4, par: 900 }, { free: 2, R: 480, F: 140, near: 16000, px: 128, big: 256, n: [640, 190], shade: 3, step: 2.6, rows: 1536, ms: 6, par: 2000 }, { free: 1.5, R: 800, F: 260, near: 24000, px: 128, big: 256, n: [640, 190], shade: 4, step: 2.3, rows: 1536, ms: 8, par: 3000 }][quality]; if (parts) L.near = parts;
+  const L = phone ? { free: 1.6, R: 130, F: 0, near: 1200, px: 48, big: 96, n: [640, 190], shade: 2, step: 3.2, rows: 320, ms: 3, par: 0 } : [{ free: 3, R: 230, F: 70, near: 4600, px: 64, big: 128, n: [640, 190], shade: 2, step: 3.2, rows: 1280, ms: 4, par: 900 }, { free: 2, R: 480, F: 140, near: 16000, px: 128, big: 256, n: [640, 190], shade: 3, step: 2.6, rows: 1536, ms: 6, par: 2000 }, { free: 1.5, R: 800, F: 260, near: 24000, px: 128, big: 256, n: [640, 190], shade: 4, step: 2.3, rows: 1536, ms: 8, par: 3000 }][quality]; if (parts) L.near = parts; if (space.layers) L.n = [...space.layers]; if (space.rows) L.rows = space.rows;
   const lim = renderer.capabilities.isWebGL2 ? renderer.getContext().getParameter(renderer.getContext().MAX_ARRAY_TEXTURE_LAYERS) : 0; L.n = L.n.map(v => min(v, lim)); const gl = renderer.getContext(), trash = [], stats = { triangles: 0, calls: 0, mb: 0, near: 0, far: 0, houses: 0, cells: 0, types: 0, layers: [0, 0] };
   const data = (w, h, a) => { const t = new THREE.DataTexture(a || new Float32Array(w * h * 4), w, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; trash.push(t); stats.mb += w * h * 16 / 1e6; return t; };
-  const TYPES = 1024, HOUSES = 512, tex = { stock: data(TW, L.rows), types: data(8, TYPES), houses: data(16, HOUSES) };
+  const TYPES = space.types || 1024, HOUSES = space.houses || 512, tex = { stock: data(TW, L.rows), types: data(8, TYPES), houses: data(16, HOUSES) };
   const arr = (px, n) => { const t = new THREE.WebGLArrayRenderTarget(px, px, n); t.depthBuffer = false; const x = t.texture; x.format = THREE.RGBAFormat; x.type = THREE.UnsignedByteType; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.magFilter = THREE.LinearFilter; x.minFilter = THREE.LinearMipmapLinearFilter; x.generateMipmaps = false; x.anisotropy = phone ? 2 : 4; stats.mb += px * px * n * 4 * 1.33 / 1e6; trash.push(t); return t; };
   const A = [[arr(L.px, L.n[0]), arr(L.px, L.n[0])], [arr(L.big, L.n[1]), arr(L.big, L.n[1])]];
   const U = { tA: { value: A[0][0].texture }, tB: { value: A[0][1].texture }, uA: { value: A[1][0].texture }, uB: { value: A[1][1].texture }, types: { value: tex.types }, houses: { value: tex.houses }, stock: { value: tex.stock }, grain: { value: grain(THREE) }, wallTex: createWallTexture(THREE, renderer, phone ? -1 : quality), reach: { value: new THREE.Vector4(L.R, L.F, L.R * L.free, 0) }, night: { value: 0 }, skyPars: { value: skyPars } }; trash.push(U.grain.value);
@@ -891,13 +902,15 @@ async function createEngine({ THREE, renderer, quality = 1, phone = false, sky =
     type,
     /** make a building from its data; returns the house. It stands plain at first; finish(house) once work() has drawn all its parts */
     make(d) { const h = new House(engine, d.id, d); h.no = houses.length; h.up = 0; if (h.no >= HOUSES) throw new Error('buildings: too many'); houses.push(h); const B = tex.houses.image.data, r = h.no * 64, P = d.palette || {}; const col = (i, c) => { const v = parseInt((c || '#888888').slice(1), 16); const q = [v >> 16 & 255, v >> 8 & 255, v & 255], m = q[0] * .3 + q[1] * .59 + q[2] * .11; B.set([...q.map(x => (m + (x - m) * SAT) / 255), 1], r + i * 4); };
-      col(K.WALL, P.wall); col(K.TRIM, P.trim || P.wall); col(K.FRAME, P.frame || '#3a3a36'); col(K.GLASS, '#101214'); col(K.ROOF, P.roof || '#5a5650'); col(K.CANVAS, P.canvas || '#7d7460'); col(K.DARK, P.dark || '#2b2a28'); col(K.WALL2, P.wall2 || '#8a5a48'); B.set([0, d.brick ? 1 : 0, d.soot ?? .35, d.course || 1.5], r + 36); B.set(wallNumbers(d), r + 44); B.set([(d.z0 || 0) + (d.dz || 0), d.stone2 ? 1 : 0, 0, (h.seed % 89) / 7], r + 40); tex.houses.needsUpdate = true;
+      col(K.WALL, P.wall); col(K.TRIM, P.trim || P.wall); col(K.FRAME, P.frame || '#3a3a36'); col(K.GLASS, '#101214'); col(K.ROOF, P.roof || '#5a5650'); col(K.CANVAS, P.canvas || '#7d7460'); col(K.DARK, P.dark || '#2b2a28'); col(K.WALL2, P.wall2 || '#8a5a48'); B.set([0, d.brick ? 1 : 0, d.soot ?? .35, d.course || 1.5], r + 36); B.set(wallNumbers(d), r + 44); B.set([(d.z0 || 0) + (d.dz || 0), d.stone2 ? 1 : 0, 0, (h.seed % 89) / 7 + 20 * round(2 * (d.rush || 0))], r + 40); tex.houses.needsUpdate = true;
       d.build(h, K); if (d.dz) h.raise(d.dz); h.near = new Float32Array(h.cells.length * 19); h.cells.forEach((c, i) => h.near.set(c, i * 19)); h.cells = null; stats.types = types.length - 1; return h; },
     pending: () => queue.length - at,
     /** takes pictures for at most ms milliseconds; true when none are left */
     work(ms) { const t = performance.now(); let n = 0; while (at < queue.length && (performance.now() - t < ms || !n)) { const [f, a] = queue[at++]; f(a); n++; } if (at >= queue.length) { queue.length = at = 0; tex.types.needsUpdate = dirty = true; } if (n) flush(); return !queue.length; },
-    show(h, on = true) { if (h.far) addFar(h); h.on = on; tex.houses.image.data[h.no * 64 + 36] = on ? 1 + h.up : 0; tex.houses.needsUpdate = true; dirty = true; stats.houses = houses.filter(q => q.on).length; },
+    show(h, on = true, many = false) { if (h.far) addFar(h); h.on = on; tex.houses.image.data[h.no * 64 + 36] = on ? 1 + h.up : 0; tex.houses.needsUpdate = true; dirty = true; if (!many) stats.houses = houses.filter(q => q.on).length; },
     
+    /** takes all houses away again; what has been drawn of their parts stays */
+    clear() { houses.length = 0; used = 0; stats.far = 0; fg.setDrawRange(0, 0); dirty = true; },
     /** all its parts are drawn: the plain walls turn into the real ones, the whole house at once */
     finish(h) { h.up = .001; dirty = true; },
     update(camera) { const now = performance.now(), dt = min(.1, (now - clock) / 1000); clock = now; for (const h of houses) if (h.up && h.up < 1) { h.up = min(1, h.up + dt / .8); if (h.on) { tex.houses.image.data[h.no * 64 + 36] = 1 + h.up; tex.houses.needsUpdate = true; } }

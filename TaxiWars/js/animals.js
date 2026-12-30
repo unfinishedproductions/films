@@ -1814,9 +1814,11 @@ const MODELS = { bison: ['bull', 'cow', 'calf'], elk: ['bull', 'cow'], deer: ['b
 const LAST = { bison: 1800, elk: 1812, beaver: 1825, wolf: 1855, bear: 1845, deer: 1880 }, COWS = [1833, 1932], BIRDS = 1885;
 const key = (sp, v) => v ? `${sp}_${v}` : sp, wildIn = y => Object.keys(LAST).filter(k => y <= LAST[k]);
 
-async function prepareWildlife(land) {
+/** left(x, y), if given: how much of a trail is still there, 0..1 */
+async function prepareWildlife(land, left = null) {
   if (land.animalTrails) return land.animalTrails;
   const T = await loadTrails(mapFile('animals/trails/trails.json')); T.land = land; land.animalTrails = T;
+  if (left) { const at = T.at, cut = T.carve; T.at = (x, y, o) => { const q = at.call(T, x, y, o); if (q.here > 0) { const k = left(x, y); q.here *= k; q.wear *= k; if (k < .02) q.d = Infinity; } return q; }; T.carve = (x, y, ...a) => { const c = cut.call(T, x, y, ...a); return c ? c * left(x, y) : c; }; }
   // other people's trails can be there already: the more worn one wins, the deeper one cuts
   const spot = {}, wear = land.wear, carve = land.carve;
   land.wear = wear ? (x, y) => Math.max(wear(x, y), T.at(x, y, spot).here) : (x, y) => T.at(x, y, spot).here;
@@ -1839,7 +1841,7 @@ async function mountWildlife(scene, land, camera, options = {}) {
   let F = null, V = null, cattle = null; const metas = {}, state = {}, all = [], json = f => fetch(f).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); }); let busy = false, look = 0;
   if (options.animals !== false) {
     const [species, placed, list] = await Promise.all([json(mapFile('animals/research/species.json')), json(mapFile('animals/herds.json')).catch(() => []), json(mapFile('animals/farm/farms.json')).catch(e => { console.warn('wildlife: no farm list', e); return null; }), ...Object.entries(MODELS).flatMap(([sp, vs]) => vs.map(async v => { metas[key(sp, v)] = await json(`${models(L.files, sp)}${key(sp, v)}.json`); }))]);
-    if (T) F = createFauna({ land, trails: T, species: mergeSpecies(species, metas), seed, maxActive: L.active, spawnRadius: L.spawn, hideRadius: Math.min(2200, L.spawn * .7), obstacles: (x, y, r) => land.trunks ? land.trunks(x, y, r) : [], carve: false, crowd: L.crowd, only: wildIn(year), herds: placed.map(h => ({ ...h, size: h.count[L.count] })) });
+    if (T && wildIn(year).length) F = createFauna({ land, trails: T, species: mergeSpecies(species, metas), seed, maxActive: L.active, spawnRadius: L.spawn, hideRadius: Math.min(2200, L.spawn * .7), obstacles: (x, y, r) => land.trunks ? land.trunks(x, y, r) : [], carve: false, crowd: L.crowd, only: wildIn(year), herds: placed.map(h => ({ ...h, size: h.count[L.count] })) });
     if (list) cattle = createCattle({ land, farms: list.farms, year, month, seed, max: L.cows, range: L.cowRange, covers });
     const flats = await createFlats({ THREE, scene: group, base: textureFile('animals/') });
     V = await createFaunaView({ THREE, renderer, scene: group, base: modelFile('animals/light/'), quality: L.fur ? 'high' : 'low', shadows: L.shadows, month, max: L.fur ? 256 + (level > 1 ? 128 : 0) : 24, loader: new GLTFLoader(), flats }); V.limit = L.models; V.flatPx = L.flatPx; if (!L.fur) V.flatTone = { bison_bull: [.66, .58, .56], bison_cow: [.85, .78, .75] }; V.albedo = options.albedo ?? { all: [.5, .53, .57], bison: [.45, .53, .65], deer: [.44, .46, .49], elk: [.38, .4, .43], bison_calf: [.27, .43, .55], wolf: [.4, .42, .45], cow_red: [.35, .48, .54], cow_calf_red: [.35, .48, .54], cow_roan: [.41, .51, .56], cow_jersey: [.43, .53, .6] };

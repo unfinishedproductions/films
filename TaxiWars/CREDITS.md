@@ -23,3 +23,7 @@ Microsoft Rocketbox Avatar Library, MIT License, Copyright (c) 2020 Microsoft: b
 "Realtime Ranchers" by Lyndon Daniels, CC0: the horse of the market wagons.
 
 `sounds/corn.mp3`: cut and mixed from two recordings made in real corn fields. "Walking through corn field, picking corn heads" by PianoFarm, CC BY 4.0, https://freesound.org/people/PianoFarm/sounds/495623/ (cut into single snaps, speed and loudness changed). "VEGEMisc_Walking Through Corn Field" by zazz.sound.design, CC0, https://freesound.org/people/zazz.sound.design/sounds/613567/.
+
+Heights of the country past the city: Terrain Tiles by Mapzen, open data on AWS, from the U.S. Geological Survey's elevation data (3DEP, public domain).
+
+`map-data/roads/outbound-1928.json`, `map-data/downtown/houses.json`: highways, railroads and house outlines in part © OpenStreetMap contributors and Overture Maps Foundation, ODbL. City of Chicago building footprints (MIT). USGS sheets of the 1920s (public domain).
