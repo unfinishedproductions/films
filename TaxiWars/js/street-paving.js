@@ -28,7 +28,9 @@ const BIN = 16;      // the triangles a wheel can stand on are sorted into squar
     Gives { top(x, y, z): the floor at or under z, the very triangle that is drawn; corner(x, y) } */
 export async function streetPaving(B, R, M) {
   const file = await fetch(mapFile('downtown/paving.dat')); if (!file.ok) throw new Error('paving.dat ' + file.status);
-  const raw = await file.arrayBuffer(), size = new DataView(raw).getUint32(0, true), { cuts, parts, gone, area, corners, rails } = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, size)));
+  // the file is packed (5 MB instead of 13); one straight from paving.py, not packed, is read as well
+  let raw = await file.arrayBuffer(); { const m = new Uint8Array(raw, 0, 2); if (m[0] === 31 && m[1] === 139) raw = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
+  const size = new DataView(raw).getUint32(0, true), { cuts, parts, gone, area, corners, rails } = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, size)));
   const LOOK = [      // in the order of KIND in paving.py; the same numbers as in fallingStreets()
     { kind: M.ASPH, course: 0, len: 0, seed: 250, wear: 150 }, { kind: M.SETT, course: .42, len: .9, seed: 251, wear: 200 }, { kind: M.WALK, course: 5, len: 5, seed: 250, wear: 150 }, { kind: M.GRAN, course: 0, len: 5, seed: 62, wear: 225 },
     { kind: M.IRON, course: 0, len: 0, seed: 70, wear: 235 }, { kind: M.WOOD, course: .75, len: 14, seed: 71, wear: 210 }, { kind: M.CONC, course: 0, len: 0, seed: 72, wear: 190 },
