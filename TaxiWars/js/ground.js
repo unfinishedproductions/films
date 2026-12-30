@@ -141,7 +141,7 @@ function useTableSky(sky) { const u = sky.uniforms; Object.assign(env, { ecSky: 
     // its clouds drift by themselves; ours are asked for at map place p - wind*2.2*t, so hand over the difference. It stays constant when sky.drift = 2.2 x wind (east, south).
     env.ecCloud.value.set(wrap(c.x + gx - ox + r.x * 2.2), wrap(c.y - gy + oy - r.y * 2.2), c.z, 0); }; }
 /** Shadows of the page's real clouds: shadow = { texture, matrix }, red = light let through, matrix from scene feet to the picture (the sky thread's sky.env.cloudShadow; both may change at any time). Then uSunCol must be the light ABOVE the clouds. Call before any part is loaded. */
-function useCloudShadow(shadow) { Object.assign(env, { skTex: { value: null }, skX: { value: new THREE.Vector3() }, skY: { value: new THREE.Vector3() }, shGA: shadeUniforms.shGA, shLamp: shadeUniforms.shLamp, shGB: shadeUniforms.shGB, shSun: shadeUniforms.shSun, shNear: shadeUniforms.shNear, shEye: shadeUniforms.shEye, shBoxA: shadeUniforms.shBoxA, shBoxB: shadeUniforms.shBoxB, shBoxC: shadeUniforms.shBoxC, shOrg: { value: new THREE.Vector2() } }); if (!ENV_GLSL.startsWith('#define SKY_SHADE')) ENV_GLSL = '#define SKY_SHADE 1\n' + ENV_GLSL; env.uClouds.value = 1;
+function useCloudShadow(shadow) { Object.assign(env, { skTex: { value: null }, skX: { value: new THREE.Vector3() }, skY: { value: new THREE.Vector3() }, shGA: shadeUniforms.shGA, shLamp: shadeUniforms.shLamp, shPk: shadeUniforms.shPk, shS0: shadeUniforms.shS0, shS1: shadeUniforms.shS1, shM0: shadeUniforms.shM0, shM1: shadeUniforms.shM1, shTx: shadeUniforms.shTx, shSun: shadeUniforms.shSun, shNear: shadeUniforms.shNear, shEye: shadeUniforms.shEye, shBoxA: shadeUniforms.shBoxA, shBoxB: shadeUniforms.shBoxB, shBoxC: shadeUniforms.shBoxC, shOrg: { value: new THREE.Vector2() } }); if (!ENV_GLSL.startsWith('#define SKY_SHADE')) ENV_GLSL = '#define SKY_SHADE 1\n' + ENV_GLSL; env.uClouds.value = 1;
   const none = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); none.needsUpdate = true;
   return (gx, gy, ox, oy, h) => { const e = shadow.matrix.elements, X = gx - ox, Z = oy - gy; env.shOrg.value.set(X, -Z); env.skTex.value = shadow.texture || none; env.skX.value.set(e[0], -e[8], e[0] * X + e[4] * h + e[8] * Z + e[12]); env.skY.value.set(e[1], -e[9], e[1] * X + e[5] * h + e[9] * Z + e[13]); }; }
 let ENV_GLSL = /* glsl */`
@@ -164,11 +164,15 @@ float cloudShade(vec2 p){ if(uClouds<=0.) return 1.; p-=uWindRun*2.2; vec2 q=(ve
 vec3 ecHazeMix(vec3 c, vec3 v){ float d=length(v), t=exp(-d*ecHaze); vec2 h=normalize(v.xz+vec2(1e-5,0.)); float az=acos(clamp(dot(h,normalize(uSunDir.xz)),-1.,1.))/3.14159265; return mix(textureLod(ecSky,vec2((az*63.+.5)/64.,.5/48.),0.).rgb,c,t); }
 #elif defined(SKY_SHADE)
 uniform sampler2D skTex; uniform vec3 skX, skY; // floor .3: the light a cloud's own glow gives back
-uniform sampler2D shGA, shGB; uniform vec4 shBoxA, shBoxB, shBoxC, shSun, shLamp; uniform vec2 shOrg, shNear, shEye;
+uniform sampler2D shGA; uniform highp sampler2DShadow shS0, shS1; uniform mat4 shM0, shM1; uniform vec4 shPk, shTx, shBoxA, shBoxB, shBoxC, shSun, shLamp; uniform vec2 shOrg, shNear, shEye;
 float shFar(vec2 xz, vec4 box){ vec2 u=abs((xz-box.xy)*box.z), e=abs((xz-shEye)*box.z); return max(smoothstep(.44,.49,max(u.x,u.y)),smoothstep(.27,.365,max(e.x,e.y))); }   // how far a place is on the way out of a map of the shade: counted from the eye, so nothing shows when a map moves on
-vec3 shGround(vec2 p){ vec2 xz=vec2(p.x+shOrg.x,-(p.y+shOrg.y)), a=(xz-shBoxA.xy)*shBoxA.z+.5, b=(xz-shBoxB.xy)*shBoxB.z+.5; float k=shFar(xz,shBoxA); vec3 m=vec3(1.); if(k<1.) m=textureLod(shGA,a,0.).rgb; if(k>0.){ float f=shFar(xz,shBoxB); vec3 n=vec3(1.); if(f<1.) n=textureLod(shGB,b*vec2(1.,.5),0.).rgb; if(f>0.){ vec2 u=(xz-shBoxC.xy)*shBoxC.z; n=mix(n,max(abs(u.x),abs(u.y))<.498?textureLod(shGB,vec2(u.x+.5,u.y*.5+.75),0.).rgb:vec3(1.),f); } m=mix(m,n,k); } return m; }
-float sunGround(vec2 p){ if(shSun.w<.5) return 1.; vec3 m=shGround(p); float d=length(p-vec2(uCam.x,-uCam.z)); vec2 q=mod(vec2(p.x+shOrg.x,-(p.y+shOrg.y)),4096.); float g=mix(smoothstep(.60,.74,vn(q/9.)*.62+vn(q/3.1+17.)*.38),.13,smoothstep(120.,420.,d)); return m.r*mix(mix(g,1.,m.g),1.,shNear.x*(1.-smoothstep(90.,160.,d))); }
-float shLampOn(vec2 p){ if(shLamp.x<=0.) return 0.; vec2 xz=vec2(p.x+shOrg.x,-(p.y+shOrg.y)), a=(xz-shBoxA.xy)*shBoxA.z+.5, b=(xz-shBoxB.xy)*shBoxB.z+.5; float k=shFar(xz,shBoxA), m=0.; if(k<1.) m=textureLod(shGA,a,0.).a*(1.-k); if(k>0.) m+=textureLod(shGB,b*vec2(1.,.5),0.).a*(1.-shFar(xz,shBoxB))*k; return m*shLamp.x; }
+vec3 shGround(vec2 p){ vec2 xz=vec2(p.x+shOrg.x,-(p.y+shOrg.y)), a=(xz-shBoxA.xy)*shBoxA.z+.5, b=(xz-shBoxB.xy)*shBoxB.z+.5; float k=shFar(xz,shBoxA); vec3 m=vec3(1.); if(k<1.) m=textureLod(shGA,a*shPk.xy,0.).rgb; if(k>0.){ float f=shFar(xz,shBoxB); vec3 n=vec3(1.); if(f<1.) n=textureLod(shGA,vec2(shPk.x+b.x*shPk.z,b.y*shPk.w),0.).rgb; if(f>0.){ vec2 u=(xz-shBoxC.xy)*shBoxC.z; n=mix(n,max(abs(u.x),abs(u.y))<.498?textureLod(shGA,vec2(shPk.x+(u.x+.5)*shPk.z,(u.y+1.5)*shPk.w),0.).rgb:vec3(1.),f); } m=mix(m,n,k); } return m; }
+float shLook(highp sampler2DShadow t, vec3 q, float r){ q.z-=r*(.35+.4*min(length(shSun.xz)/max(shSun.y,.02),6.)); float s=texture(t,q); s+=texture(t,q+vec3(r*.92,r*.38,0.)); s+=texture(t,q+vec3(-r*.38,r*.92,0.)); s+=texture(t,q+vec3(-r*.92,-r*.38,0.)); s+=texture(t,q+vec3(r*.38,-r*.92,0.)); return s*.2; }
+float shSharp(vec3 w, float d, out float k){ k=1.; if(shTx.y<=0.) return 1.; float s=1., r=.10+d*.0009; vec3 b=(shM1*vec4(w,1.)).xyz; float e=max(abs(b.x-.5),abs(b.y-.5)); if(e<.497&&b.z<.999){ k=smoothstep(.45,.49,e); s=shLook(shS1,b,max(r,.75*shTx.y)*shTx.w); }
+  if(shTx.x>0.){ vec3 a=(shM0*vec4(w,1.)).xyz; float f=max(abs(a.x-.5),abs(a.y-.5)); if(f<.495&&a.z<.999){ f=smoothstep(.44,.49,f); k*=f; s=mix(shLook(shS0,a,max(r,.75*shTx.x)*shTx.z),s,f); } } return s; }
+float shGy=-1e5;      // the ground of the picture sets its own height here, for the straight edges
+float sunGround(vec2 p){ if(shSun.w<.5) return 1.; vec3 m=shGround(p); float d=length(p-vec2(uCam.x,-uCam.z)); if(shGy>-9e4){ float k, s=shSharp(vec3(p.x+shOrg.x,shGy,-(p.y+shOrg.y)),length(vec3(d,uCam.y-shGy,0.)),k); m.r=mix(s,m.r,k); } vec2 q=mod(vec2(p.x+shOrg.x,-(p.y+shOrg.y)),4096.); float g=mix(smoothstep(.60,.74,vn(q/9.)*.62+vn(q/3.1+17.)*.38),.13,smoothstep(120.,420.,d)); return m.r*mix(mix(g,1.,m.g),1.,shNear.x*(1.-smoothstep(90.,160.,d))); }
+float shLampOn(vec2 p){ if(shLamp.x<=0.) return 0.; vec2 xz=vec2(p.x+shOrg.x,-(p.y+shOrg.y)), a=(xz-shBoxA.xy)*shBoxA.z+.5, b=(xz-shBoxB.xy)*shBoxB.z+.5; float k=shFar(xz,shBoxA), m=0.; if(k<1.) m=textureLod(shGA,a*shPk.xy,0.).a*(1.-k); if(k>0.) m+=textureLod(shGA,vec2(shPk.x+b.x*shPk.z,b.y*shPk.w),0.).a*(1.-shFar(xz,shBoxB))*k; return m*shLamp.x; }
 float openGround(vec2 p){ return shSun.w<.5?1.:shGround(p).b+shLampOn(p); }
 float cloudShade0(vec2 p); float cloudShade(vec2 p){ return cloudShade0(p)*sunGround(p); }
 float cloudShade0(vec2 p){ if(uClouds<=0.) return 1.; vec3 q=vec3(p,1.); vec2 u=vec2(dot(q,skX),dot(q,skY)), e=abs(u-.5); return 1.-uClouds*.58*(1.-mix(textureLod(skTex,u,0.).r,1.,smoothstep(.44,.5,max(e.x,e.y)))); }
@@ -817,23 +821,29 @@ const QSurface = [
   { tex: 512, nrm: 512, road: [320, .32], aniso: 4, relief: 45, parallax: 0, prints: 26, coverNear: 28, coverFar: 120, under: .34 },
   { tex: 1024, nrm: 1024, road: [384, .3], aniso: 8, relief: 45, parallax: 22, prints: 38, coverNear: 28, coverFar: 120, under: .34 }];
 const RINGS = 11, ORDER = 50;
-const VERT = /* glsl */`varying vec3 vW, vN; varying vec2 vP; varying vec4 vS; varying float vM; ${'uniform vec4 uSQ;'} uniform float uRH;
+const VERT = /* glsl */`varying vec3 vW, vN; varying vec2 vP; varying vec4 vS; varying float vM;
+#ifdef SKY_SHADE
+#define CLOUDS_V cloudShade0
+#else
+#define CLOUDS_V cloudShade
+#endif
+${'uniform vec4 uSQ;'} uniform float uRH;
 float mown(vec2 P){ float m=smoothstep(.5,.8,fRow(P,2).y); if(m>0.&&uWork>.5){ vec3 k=fWork(P); if(k.x>.5&&k.x<10.) m*=1.-smoothstep(-3.,-.5,k.z); } return m; } // lawn, not a field
 #ifdef RIM
 // turf that creeps over the edge of a walk: the ground's own turf, lifted on to the slab, cell by cell of 2 ft round the eye, and only where a lawn meets a sharp edge of wear
 void main(){ int i=gl_InstanceID; vec2 c=(floor(vec2(uCam.x,-uCam.z)*.5)+vec2(i%RIM,i/RIM)-float(RIM/2)+.5)*2., P=c+position.xy; vW=vN=vec3(0); vP=P; vS=vec4(0); vM=0.; gl_Position=vec4(2.,2.,2.,1.);
   if(fRow(c,2).y<.8||mIn(0,P)>.86) return; float a=fB(c-vec2(1.3,0)).w, b=fB(c+vec2(1.3,0)).w, d=fB(c-vec2(0,1.3)).w, e=fB(c+vec2(0,1.3)).w; if(max(max(a,b),max(d,e))<.3||max(abs(a-b),abs(d-e))<.25) return;
-  float h=fA(P).x; for(int k=0;k<4;k++){ float w=float(k)*1.5708; h=max(h,fA(P+vec2(cos(w),sin(w))*1.6).x); } vec4 B=fB(P); vec3 S=fS(P); vW=vec3(P.x,h+.11,-P.y); vN=vec3(S.y,sqrt(max(0.,1.-dot(S.yz,S.yz))),S.z); vS=vec4(S.x*cloudShade(P)*carShade(P),B.x,B.y-h,0.); vec2 q=windAt(P); vS.w=dot(q,q); vM=1.; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }
+  float h=fA(P).x; for(int k=0;k<4;k++){ float w=float(k)*1.5708; h=max(h,fA(P+vec2(cos(w),sin(w))*1.6).x); } vec4 B=fB(P); vec3 S=fS(P); vW=vec3(P.x,h+.11,-P.y); vN=vec3(S.y,sqrt(max(0.,1.-dot(S.yz,S.yz))),S.z); vS=vec4(S.x*CLOUDS_V(P)*carShade(P),B.x,B.y-h,0.); vec2 q=windAt(P); vS.w=dot(q,q); vM=1.; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }
 #elif defined(TILE)
 attribute vec3 aT; // one patch of the roads' own mesh, see roadMesh: its corner counted in cells and its cell in feet (whole numbers, so that two patches meet without a crack). Towards the rim of its ring every second corner slides on to the next, so it ends as the wider patch beside it begins
 void main(){ vec2 g=aT.xy+position.xy, P=(g-mod(position.xy,2.)*smoothstep(.55,.68,roadD(g*aT.z)*uRW.x/aT.z))*aT.z; vec4 A=fA(P), B=fB(P), rA, rB; road(P,rA,rB); vW=vec3(P.x,A.x+(rA.x+max(0.,rB.z))*uRH+.015,-P.y); vP=P;
-  vec3 S=fS(P); vN=vec3(S.y,sqrt(max(0.,1.-dot(S.yz,S.yz))),S.z); vS=vec4(S.x*cloudShade(P)*carShade(P),B.x,B.y-A.x,0.); vec2 w=windAt(P); vS.w=dot(w,w); vM=mown(P); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }
+  vec3 S=fS(P); vN=vec3(S.y,sqrt(max(0.,1.-dot(S.yz,S.yz))),S.z); vS=vec4(S.x*CLOUDS_V(P)*carShade(P),B.x,B.y-A.x,0.); vec2 w=windAt(P); vS.w=dot(w,w); vM=mown(P); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }
 #else
 void main(){ float s=exp2(position.z); vec2 o=floor(vec2(uCam.x,-uCam.z)/(2.*s)+.5)*2.*s, g=position.xy, a=abs(g)/32.; float k=smoothstep(.72,.94,max(a.x,a.y)); // same shape as TERRAIN_VERT
   vec2 P=o+g*s, c=floor(P/(2.*s)+.001)*2.*s, odd=step(.5*s,P-c); P-=odd*s*k; vec4 A=fA(P), B=fB(P); vW=vec3(P.x,A.x,-P.y); vP=P; vec4 rA, rB=vec4(0); bool rd=road(P,rA,rB);
   vec3 S=fS(P); vec3 N=vec3(S.y,sqrt(max(0.,1.-dot(S.yz,S.yz))),S.z); if(position.z<3.5&&mIn(0,P)<.86&&!rd){ // trodden ground lies lower: dished paths, deep wallows
     vec4 t0=mTrail(P+vec2(1.6,0)), t1=mTrail(P-vec2(1.6,0)), t2=mTrail(P+vec2(0,1.6)), t3=mTrail(P-vec2(0,1.6)); vec4 d=vec4(t0.w*t0.w,t1.w*t1.w,t2.w*t2.w,t3.w*t3.w)*(.35+vec4(t0.z,t1.z,t2.z,t3.z)*.9); N=normalize(N+vec3(d.x-d.y,0.,-(d.z-d.w))*.3125*N.y); }
-  vN=N; vS=vec4(S.x*cloudShade(P)*carShade(P),B.x,B.y-A.x,0.); vec2 w=windAt(P); vS.w=dot(w,w); vM=mown(P); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }
+  vN=N; vS=vec4(S.x*CLOUDS_V(P)*carShade(P),B.x,B.y-A.x,0.); vec2 w=windAt(P); vS.w=dot(w,w); vM=mown(P); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }
 #endif`;
 const FRAG = /* glsl */`
 precision highp sampler2DArray; ${CITY_GLSL} uniform sampler2DArray uSoil, uSoilN; uniform sampler2D uNoise; uniform vec4 uSQ; uniform vec2 uSR; uniform float uRH; varying vec3 vW, vN; varying vec2 vP; varying vec4 vS; varying float vM; // vM: mown lawn 0..1; vS: sun, feet to water, water above ground, gust
@@ -934,8 +944,12 @@ void main(){ float rimK=1.;
 #else
   if(cf<1.) dap=dapple(p,vW.y,f.canopy);
 #endif
-  float sh=vS.x*mix(dap,1.-.62*smoothstep(0.,.6,f.canopy),cf); vec3 col=vec3(0);
-  { float ck=smoothstep(3500.,6500.,dist)*smoothstep(.05,.3,f.canopy); if(ck>0.){ vec4 b7=textureLod(uNoise,(mat2(.94,-.34,.34,.94)*p)/1370.+.71,log2(max(fpm*256./1370.,1.))); wild=mix(wild,crowns(wild,f.canopy,vec4(b7.x,b4.y,b4.z,b4.w)),ck); vis=mix(vis,1.,ck*smoothstep(.12,.5,f.canopy)); sh=mix(sh,vS.x,ck); } } // woods beyond the last drawn trees: crowns, not the shaded floor
+  float sunlit=vS.x;
+#ifdef SKY_SHADE
+  shGy=vW.y; sunlit*=sunGround(p); // the shade of buildings, on every dot by itself
+#endif
+  float sh=sunlit*mix(dap,1.-.62*smoothstep(0.,.6,f.canopy),cf); vec3 col=vec3(0);
+  { float ck=smoothstep(3500.,6500.,dist)*smoothstep(.05,.3,f.canopy); if(ck>0.){ vec4 b7=textureLod(uNoise,(mat2(.94,-.34,.34,.94)*p)/1370.+.71,log2(max(fpm*256./1370.,1.))); wild=mix(wild,crowns(wild,f.canopy,vec4(b7.x,b4.y,b4.z,b4.w)),ck); vis=mix(vis,1.,ck*smoothstep(.12,.5,f.canopy)); sh=mix(sh,sunlit,ck); } } // woods beyond the last drawn trees: crowns, not the shaded floor
   if(vis<.965){ // ------------------------------ bare or partly bare ground
   float sandK=smoothstep(.34,.62,f.sand+br*.35), calm=sandK*(1.-rk) /* loose sand off the roads lies even */, w=clamp(f.wet+br*.10,0.,1.), wear=clamp(f.wear+br*.42*(1.-.8*calm)*smoothstep(0.,.25,f.wear),0.,1.);
   float bowl=0., deep=0.; if(f.wear>.3&&rk<.1&&mIn(0,p)<.86){ vec4 T0=mTrail(p); deep=T0.w; bowl=T0.z*smoothstep(.3,.7,wear); }

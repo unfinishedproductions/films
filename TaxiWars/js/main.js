@@ -136,7 +136,10 @@ async function start() {
   hud = await optional('map and weapons', async () => createHud, { THREE, renderer, canvas, land, sky, city, me, year, phone, look, place, places, streets, cab: () => cab }); if (hud && !hud.draw) hud = null;
   const lists = menus($('bar')); setInterval(() => lists.refresh(), 700);
   // the curtain goes up when the city round the start stands: streets, blocks and landmarks, not one after the other before the player's eyes. At most 15 seconds
-  if (city) { aim(0); camera.updateMatrixWorld(); const end = performance.now() + 15000; do { city.update(.1, camera); await new Promise(f => setTimeout(f)); } while (performance.now() < end && city.mods.some(m => m.busy || m.stats?.loading || m.ready === false)); }
+  let warm = false; aim(0); camera.updateMatrixWorld(); const programs = sky.warm(camera).catch(e => console.warn('programs:', e)).then(() => { warm = true; });
+  if (city) { const end = performance.now() + 15000; do { city.update(.1, camera); await new Promise(f => setTimeout(f)); } while (performance.now() < end && city.mods.some(m => m.busy || m.stats?.loading || m.ready === false)); }
+  sky.update(0, camera); shade?.update(0, camera, true);      // the first picture has all its shade
+  if (!warm) await Promise.race([programs, new Promise(f => setTimeout(f, 12000))]);
   clearInterval(slow); memo.set('loading', null); $('lighter')?.remove(); api.ready = true; Object.assign($('load').style, { opacity: 0, pointerEvents: 'none' }); setTimeout(() => $('load').remove(), 900); if (cloudBefore) { travel.begin(cloudBefore.state); travel.step(0); draw(0, 4); cloudBefore.off(); } requestAnimationFrame(loop);
 }
 start().catch(e => { console.error(e); const at = stage; clearInterval(slow); cloudBefore?.off(); document.documentElement.classList.remove('in-cloud'); say(`Stopped while: ${at} (${e.message}). Reload the page for the light version.`); memo.set('loading', at); });

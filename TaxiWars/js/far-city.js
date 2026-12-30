@@ -73,7 +73,7 @@ function farHouses({ THREE, scene, level, near, quality, phone }) {
     if (hash === last.q) return left; last.q = hash; stats.houses = 0;
     L.forEach((l, k) => { const s = sets[k]; let n = 0; for (const c of l) { const b = k < 2 ? c.one : c.row; b.A.forEach((a, i) => s.at[i].array.set(a, n * s.at[i].itemSize)); n += b.n; } s.n = s.g.instanceCount = n; s.o.visible = n > 0; for (const a of s.at) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = n > 0; } stats.houses += n; });
     stats.triangles = sets.reduce((t, s) => t + s.n * s.tris, 0); stats.calls = sets.filter(s => s.n).length; return left; }
-  return { load, update, inTown, stats, REACH, meshes: sets.map(s => s.o), chunks, ready, rows, F, get year() { return year; }, get on() { return !!D; }, setYear(y) { year = max(0, round((y - 1800) * 10)); }, show(v) { for (const s of sets) s.o.visible = v && s.n > 0; last.q = null; }, dispose() { for (const s of sets) { scene.remove(s.o); s.g.dispose(); } mat.dispose(); plain.dispose(); } };
+  return { load, update, inTown, stats, REACH, meshes: sets.map(s => s.o), chunks, ready, rows, /** the square's houses stand in full: neighborhoods.js draws them */ near, F, get year() { return year; }, get on() { return !!D; }, setYear(y) { year = max(0, round((y - 1800) * 10)); }, show(v) { for (const s of sets) s.o.visible = v && s.n > 0; last.q = null; }, dispose() { for (const s of sets) { scene.remove(s.o); s.g.dispose(); } mat.dispose(); plain.dispose(); } };
 }
 
 /* ============ Street trees far away ========================================================================================= */
