@@ -267,7 +267,10 @@ export async function mountNight({ renderer, scene, land, sky, shade, water, cit
   const stars = (s, m) => { dome.params.stars = 34 * s; milky.value = 9 * N.params.milky * m / max(s, 1e-3); };
   if (!lit) { N.update = () => { stars(1, 1); }; return N; }
   const net = await streets(), known = await fetch((await import('./files.js')).mapFile('downtown/index.json')).then(r => r.json()).then(d => d.lamps).catch(() => []);
-  const L = await lampList({ land, net, known, more: city.mods?.flatMap?.(m => m?.lights || []) || [] }), field = await glowField(L, { x: -9000, y: -3000 }); N.list = L; N.field = field; N.stats.lamps = L.n;
+  const L = await lampList({ land, net, known, more: city.mods?.flatMap?.(m => m?.lights || []) || [] });
+  // round the Michigan Avenue bridge the avenue lies a storey above the old ground: a lamp whose globe stuck out of the walk there stands on it
+  for (let i = 0; i < L.n; i++) { const x = L.p[i * 3], y = L.p[i * 3 + 1], z = L.p[i * 3 + 2]; if (!L.own[i] || x < -400 || x > 900 || y < 300 || y > 1800) continue; const t = city.top?.(x, y, z + 3) ?? -1e9; if (t > z - 8) L.p[i * 3 + 2] = t + 11; }
+  const field = await glowField(L, { x: -9000, y: -3000 }); N.list = L; N.field = field; N.stats.lamps = L.n;
   // the sky picture for the place of the eye
   const half = THREE.DataUtils.toHalfFloat, buf = new Uint16Array(AX * AY * 4), tex = new THREE.DataTexture(buf, AX, AY, THREE.RGBAFormat, THREE.HalfFloatType); tex.wrapS = THREE.RepeatWrapping; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
   const row = new Float32Array(AY), G = sky.dome.glow = { zenith: [0, 0, 0], horizon: [0, 0, 0], color: [0, 0, 0], matrix: new THREE.Matrix4(), texture: null, here: 0, hue: 0, through: 0 }; let ex = 1e9, ey = 0, ez = 0, zen = 0, hor = 0;
