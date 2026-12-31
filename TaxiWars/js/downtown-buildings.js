@@ -445,12 +445,12 @@ async function mount({ THREE, renderer, scene, sky = null, skyPars = sky ? SKY_P
   const at = (x, y) => grid.get(key(floor(x / CELL), floor(y / CELL))) || [], walls = new Map(); let wx = 1e9, wy = 1e9;
   /** for cars, bullets and the camera: the walls of the houses close by */
   const walk = (x, y) => { if (!collisions || abs(x - wx) + abs(y - wy) < 60) return; wx = x; wy = y; for (const [q, id] of walls) if (!stands(q) || hypot(max(q.b[0] - x, 0, x - q.b[2]), max(q.b[1] - y, 0, y - q.b[3])) > 900) { collisions.remove(id); walls.delete(q); } for (let a = floor((x - 600) / CELL); a <= floor((x + 600) / CELL); a++) for (let c = floor((y - 600) / CELL); c <= floor((y + 600) / CELL); c++) for (const q of grid.get(key(a, c)) || []) if (!walls.has(q) && stands(q)) walls.set(q, collisions.add({ kind: 'wall', line: [...q.P, q.P[0]], z0: q.z - 5, z1: q.z + q.H, thick: 1, strength: Infinity, top: true })); };
-  let sight = null, ver = -1; const see = () => { const S = sight; E.sees = S && S.on && S.bits ? h => S.sees(h.nth) : null; if (S) ver = S.version; E.cull?.(); };
+  let sight = null, ver = -1, told = -1; const see = () => { const S = sight; const on = S && S.on && S.bits; E.sees = on ? h => S.sees(h.nth) : null; E.low = on ? h => S.low(h.nth) : null; E.zone = on ? S.zone : null; E.wide = S?.wide; if (S) { ver = S.version; told = S.answers; } E.cull?.(); };
   return { group: E.group, stats: E.stats, engine: E, list, escapes: esc,
     /** for js/in-sight.js: the walls that hide what is behind them (a leaning slate roof only as high as its foot), and every house as a box that may be hidden */
     walls: () => list.filter(stands).map(q => ({ P: q.P, z: q.z, top: min(q.z + q.H, q.zr > -1e8 ? q.zr : 1e9) - (q.plan?.palette?.slate ? 14 : 0) })), things: () => list.map((q, i) => { q.h.nth = i; const b = q.h.box; return [b[0], b[1], b[3], b[4], b[5]]; }), look(S) { sight = S; see(); },
     get ready() { return !E.pending(); },
-    update(dt, camera) { if (sight) { sight.update(camera.position.x, -camera.position.z, camera.position.y); if (sight.version !== ver) see(); } E.update(camera); esc.update(camera); walk(camera.position.x, -camera.position.z); },
+    update(dt, camera) { if (sight) { sight.update(camera.position.x, -camera.position.z, camera.position.y); if (sight.version !== ver || sight.answers !== told) see(); } E.update(camera); esc.update(camera); walk(camera.position.x, -camera.position.z); },
     /** roof over a point; with z only what lies no more than 3 ft above it */
     top(x, y, z) { let t = -1e9; for (const q of at(x, y)) if (stands(q) && q.h && q.zr > t && (z === undefined || q.zr <= z + 3) && inside(q.P, x, y)) t = q.zr; return t; },
     solid(x, y, z) { for (const q of at(x, y)) if (stands(q) && z < q.z + q.H + 3 && inside(q.P, x, y)) return q.zr < z - 7 ? false : true; return false; },
