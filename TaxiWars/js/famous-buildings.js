@@ -1539,7 +1539,7 @@ const USE = { 'blackstone': 11, 'stevens': 11, 'congress-annex': 11, 'congress-s
 async function mount({ THREE, renderer, scene, sky = null, skyPars = null, quality = 1, phone = false, year = 1928, budget = null } = {}) {
   const data = [...BUILDINGS], replaced = await fetch(mapFile('city/buildings/replaced.json')).then(r => r.json()).catch(() => []);
   if (sky && !skyPars) skyPars = SKY_PARS;
-  const E = await createEngine({ THREE, renderer, quality: phone ? 0 : quality, phone, sky: skyPars ? sky : null, skyPars: skyPars || '' }), ms = budget ?? E.level.ms;
+  const E = await createEngine({ THREE, renderer, quality: phone ? 0 : quality, phone, sky: skyPars ? sky : null, skyPars: skyPars || '', space: { room: [530, 152] } }), ms = budget ?? E.level.ms;
   const wait = data.map(d => { const X = d.outline.map(p => p[0]), Y = d.outline.map(p => p[1]); return { d, x: (Math.min(...X) + Math.max(...X)) / 2, y: (Math.min(...Y) + Math.max(...Y)) / 2, r: Math.hypot(Math.max(...X) - Math.min(...X), Math.max(...Y) - Math.min(...Y)) / 2 }; }), built = [];
   let now = year; const stands = d => (d.from ?? 0) <= now && now <= (d.to ?? 9999);
   /** draws the building nearest to the camera that still waits; it stands plain at once and gets its windows, all together, when work() is through */
@@ -1547,7 +1547,7 @@ async function mount({ THREE, renderer, scene, sky = null, skyPars = null, quali
   const inside = (P, x, y) => { let k = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > y !== P[j][1] > y && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) k = !k; return k; };
   // all of them while the game loads, in short steps so that the page stays alive; in update() only what another year brings
   const step = (c, ms) => { const t = performance.now(); if (!E.pending()) { if (fresh) E.finish(fresh); fresh = null; next(c); } const left = ms - (performance.now() - t); if (E.pending() && left > .5) E.work(left); };
-  while (E.pending() || fresh || wait.some(w => stands(w.d))) { step(null, 30); await new Promise(f => setTimeout(f)); }
+  E.more = true; while (E.pending() || fresh || wait.some(w => stands(w.d))) { step(null, 30); await new Promise(f => setTimeout(f)); } E.done();
   for (const b of built) { b.h.up = 1; E.show(b.h); }
   if (scene) scene.add(E.group);
   // rooms, lifts and doors: their plans are small and come after the walls; a building's rooms are only built when somebody is close to it

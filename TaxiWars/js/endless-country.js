@@ -385,11 +385,11 @@ function createBeyond({ world = null, riversOut = [], shore = null, seed = 1833,
   // ---------------------------------------------------------------- smooth ground on a 64 ft grid, everything finer computed exactly
   const tiles = new Cache(900);
   function tile(i, j) {
-    const k = key(i, j), c = tiles.get(k); if (c) return c; const W = N + 3, H = new Float32Array(W * W), pk = pack(i, j); let near = false;
-    for (let b = 0; b < W; b++) for (let a = 0; a < W; a++) H[b * W + a] = macro(i * TILEBeyond + (a - 1) * CELLBeyond, j * TILEBeyond + (b - 1) * CELLBeyond, pk);
-    const D = new Float32Array((N / 2 + 1) ** 2); for (let b = 0, q = 0; b <= N; b += 2) for (let a = 0; a <= N; a += 2) { const e = D[q++] = waterNear(i * TILEBeyond + a * CELLBeyond, j * TILEBeyond + b * CELLBeyond).d; if (e < 420) near = true; }
-    return tiles.set(k, { H, D, near });
+    const k = key(i, j), c = tiles.get(k); if (c) return c; // filled in as it is asked for (NaN: not yet): the far woods and the far ground read a few points of every tile only
+    return tiles.set(k, { i, j, H: new Float32Array((N + 3) ** 2).fill(NaN), D: new Float32Array((N / 2 + 1) ** 2).fill(NaN), pk: pack(i, j) });
   }
+  const gridH = (t, o) => { const W = N + 3, a = o % W, b = (o - a) / W; t.H[o] = macro(t.i * TILEBeyond + (a - 1) * CELLBeyond, t.j * TILEBeyond + (b - 1) * CELLBeyond, t.pk); };
+  const gridD = (t, o) => { let d = t.D[o]; if (d !== d) { const W = N / 2 + 1, a = o % W, b = (o - a) / W; t.D[o] = waterNear(t.i * TILEBeyond + a * 2 * CELLBeyond, t.j * TILEBeyond + b * 2 * CELLBeyond).d; d = t.D[o]; } return d; };
   const g = [0, 0, 0];
   const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))), dcub = (a, b, c, d, t) => 0.5 * (c - a + t * (2 * (2 * a - 5 * b + 4 * c - d) + 3 * t * (3 * (b - c) + d - a)));
   function smoothGround(x, y) {      // -> g = [height, slope x, slope y]
@@ -397,15 +397,15 @@ function createBeyond({ world = null, riversOut = [], shore = null, seed = 1833,
     // far land is asked for only every 256 ft or more: read those few grid points directly (same numbers) instead of filling whole tiles
     if (x % 256 === 0 && y % 256 === 0 && !tiles.get(key(i, j))) { const f = Math.fround, k = pack(i, j); g[0] = f(macro(x, y, k)); g[1] = 0.5 * (f(macro(x + CELLBeyond, y, k)) - f(macro(x - CELLBeyond, y, k))) / CELLBeyond; g[2] = 0.5 * (f(macro(x, y + CELLBeyond, k)) - f(macro(x, y - CELLBeyond, k))) / CELLBeyond; return null; }
     const t = tile(i, j), u = (x - i * TILEBeyond) / CELLBeyond, v = (y - j * TILEBeyond) / CELLBeyond, a = Math.min(N - 1, Math.floor(u)), b = Math.min(N - 1, Math.floor(v)), fu = u - a, fv = v - b, W = N + 3, H = t.H; const r = [], e = [];
-    for (let q = 0; q < 4; q++) { const o = (b + q) * W + a; r.push(cub(H[o], H[o + 1], H[o + 2], H[o + 3], fu)); e.push(dcub(H[o], H[o + 1], H[o + 2], H[o + 3], fu)); }
+    for (let q = 0; q < 4; q++) { const o = (b + q) * W + a; for (let p = o; p < o + 4; p++) if (H[p] !== H[p]) gridH(t, p); r.push(cub(H[o], H[o + 1], H[o + 2], H[o + 3], fu)); e.push(dcub(H[o], H[o + 1], H[o + 2], H[o + 3], fu)); }
     g[0] = cub(r[0], r[1], r[2], r[3], fv); g[1] = cub(e[0], e[1], e[2], e[3], fv) / CELLBeyond; g[2] = dcub(r[0], r[1], r[2], r[3], fv) / CELLBeyond; return t;
   }
-  function coarseWater(t, x, y) { const n = N / 2, u = (x / TILEBeyond - Math.floor(x / TILEBeyond)) * n, v = (y / TILEBeyond - Math.floor(y / TILEBeyond)) * n, a = Math.min(n - 1, Math.floor(u)), b = Math.min(n - 1, Math.floor(v)), f = u - a, h = v - b, o = b * (n + 1) + a, D = t.D; return lerp(lerp(D[o], D[o + 1], f), lerp(D[o + n + 1], D[o + n + 2], f), h); }
+  function coarseWater(t, x, y) { const n = N / 2, u = (x / TILEBeyond - Math.floor(x / TILEBeyond)) * n, v = (y / TILEBeyond - Math.floor(y / TILEBeyond)) * n, a = Math.min(n - 1, Math.floor(u)), b = Math.min(n - 1, Math.floor(v)), f = u - a, h = v - b, o = b * (n + 1) + a; return lerp(lerp(gridD(t, o), gridD(t, o + 1), f), lerp(gridD(t, o + n + 1), gridD(t, o + n + 2), f), h); }
   function height(x, y) {
     if (inside(x, y) && world) return world.height(x, y);
     const d = edge(x, y), t = smoothGround(x, y); let h = g[0]; const sx = g[1], sy = g[2];
     if (world && d < 260) h = lerp(macro(x, y), h, smooth(60, 260, d));
-    let w = null; if (!t || (t.near && coarseWater(t, x, y) < 420)) w = waterNear(x, y);
+    let w = null; if (!t || coarseWater(t, x, y) < 420) w = waterNear(x, y);
     const e = w ? w.d : 999, fine = relief(x, y, sx, sy, w && e < 40 ? 0.85 : 0.35) * smooth(0, 90, e) * smooth(0, 500, d); h += fine;
     if (w && e < 200) {
       const L = w.level, big = Math.min(1, w.width / 120), bank = L + 0.25 + (1.6 + 2.2 * big) * smooth(0, 10 + 26 * big, e) + 0.08 * e;
