@@ -480,7 +480,7 @@ function createSpray(THREE, scene, { many = 900 } = {}) {
   /** a sheet of muddy water off one side of a tyre, or the drops round it */
   function sheet(w, fx, fy, v, hard) { const out = (R() < .68 ? 1 : -1) * w.side, rx = -fy * out, ry = fx * out, hit = Math.abs(v), s = hit * (.18 + .42 * R()) * hard, on = v * (.45 + .4 * R()), up = 1.6 + hit * (.14 + .40 * R() * R()) * hard, drop = R() < .5; fling(drop ? DROP : SHEET, w.X + rx * .25 + fx * (R() - .3), -w.Z + ry * .25 + fy * (R() - .3), w.y + .12, fx * on + rx * s, fy * on + ry * s, up * (drop ? 1.25 : 1), drop ? .02 + .055 * R() * R() : .22 + .016 * hit + .34 * R(), drop ? 1.6 : .55 + .4 * R()); }
   return { mesh, get flying() { return T < until; },
-    slam(w, car, force) { const fx = Math.cos(car.heading), fy = Math.sin(car.heading), hard = .8 + force; for (let n = Math.min(44, 8 + force * 60) * few | 0; n > 0; n--) sheet(w, fx, fy, Math.abs(car.v) < 5 ? 5 * Math.sign(car.v || 1) : car.v, hard); },
+    slam(w, car, force) { const fx = Math.cos(car.heading), fy = Math.sin(car.heading), hard = .6 + force * .6; for (let n = Math.min(34, 6 + force * 42) * few | 0; n > 0; n--) sheet(w, fx, fy, Math.abs(car.v) < 5 ? 5 * Math.sign(car.v || 1) : car.v, hard); },
     wheels(W, car, dt, D) { T += dt; if (T > 4000 && T > until) { T = until = 0; C.array.fill(0); dirty = true; } const fx = Math.cos(car.heading), fy = Math.sin(car.heading), v = car.v, a = Math.abs(v);
       W.forEach((w, k) => { if (!w.contact) return; const slip = w.slip * USpray;
         // left in wheels[k].side by the springs: 1 = left wheel, -1 = right wheel. Its outer side throws most
