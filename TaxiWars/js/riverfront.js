@@ -136,7 +136,7 @@ function kit(B) {
 
 // ---- parts made of the kit. All sizes in feet, from the 1918-20 drawings where they give them, else measured in the photographs.
 const BAL = { step: .92, h: 2.2, prof: [[.27, 0], [.27, .16], [.2, .2], [.235, .27], [.165, .36], [.19, .52], [.27, .82], [.255, 1.0], [.15, 1.6], [.13, 1.72], [.175, 1.78], [.14, 1.86], [.2, 1.96], [.27, 2.0], [.27, 2.2]] };      // a baluster: square foot and head, turned vase between
-const RAIL = { h: 3.5, base: .55, cap: 2.75, strength: 40 };
+const RAIL = { h: 3.5, base: .55, cap: 2.75, strength: 40, iron: 48 };
 function parts(B, K, R) {      // R: what mount needs later: balusters by bay, rails to break, floors to stand on, lamps
   const P = {};
   const baseProf = [[.6, -.05], [.6, .36], [.52, .46], [.47, .55], [-.47, .55], [-.52, .46], [-.6, .36], [-.6, -.05]];
@@ -437,9 +437,9 @@ function bridges(B, K, R) {
   /** a flat bar seen from both sides */
   X.flat = (a, b, w, up = [0, 0, 1]) => { const h = up.map(v => v * w / 2), q = [sub(a, h), sub(b, h), [b[0] + h[0], b[1] + h[1], b[2] + h[2]], [a[0] + h[0], a[1] + h[1], a[2] + h[2]]]; B.quad(q[0], q[1], q[2], q[3]); B.quad(q[1], q[0], q[3], q[2]); return X; };
   /** an iron railing of crossed flats between posts, from a to b at height z (both [n, e]) */
-  X.lattice = (a, b, z, h = 3.6, bay = 3.9) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / bay)), p = t => at(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z), up = (q, dz) => [q[0], q[1], q[2] + dz];
-    B.with({ kind: IRON, lod: ALWAYS, wear: 120 }, () => { X.beam(up(p(0), h), up(p(1), h), .3, .22); X.beam(up(p(0), .35), up(p(1), .35), .2, .2); for (let i = 0; i <= n; i += 6) X.beam(p(i / n), up(p(i / n), h + .5), .42, .42, { caps: true }); });
-    B.with({ kind: IRON, lod: MID, wear: 120 }, () => { for (let i = 0; i <= n; i++) if (i % 6) X.beam(p(i / n), up(p(i / n), h), .2, .2); });
+  X.lattice = (a, b, z, h = 3.6, bay = 3.9, big = i => !(i % 6)) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / bay)), p = t => at(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z), up = (q, dz) => [q[0], q[1], q[2] + dz];
+    B.with({ kind: IRON, lod: ALWAYS, wear: 120 }, () => { X.beam(up(p(0), h), up(p(1), h), .3, .22); X.beam(up(p(0), .35), up(p(1), .35), .2, .2); for (let i = 0; i <= n; i++) if (big(i)) X.beam(p(i / n), up(p(i / n), h + .5), .42, .42, { caps: true }); });
+    B.with({ kind: IRON, lod: MID, wear: 120 }, () => { for (let i = 0; i <= n; i++) if (!big(i)) X.beam(p(i / n), up(p(i / n), h), .2, .2); });
     B.with({ kind: IRON, lod: FINE, wear: 120 }, () => { for (let i = 0; i < n; i++) { const q0 = p(i / n), q1 = p((i + 1) / n), d = unit(sub(q1, q0)), nrm = [-d[1], d[0], 0]; X.flat(up(q0, .5), up(q1, h - .3), .12, nrm); X.flat(up(q0, h - .3), up(q1, .5), .12, nrm); } }); return X; };
   /** a flat plate standing in the line of the bridge: pts [[n, z]], east offset e */
   X.plate = (pts, e, w) => { for (const s of [-1, 1]) B.face(pts.map(([n, z]) => at(n, e + s * w / 2, z)), [s * EV[0], s * EV[1], 0], { sky: 170 }); return X; };
@@ -470,7 +470,7 @@ function bridges(B, K, R) {
     // the lower road: timber wheel guards, lamps hanging from the deck above, iron railings on both levels
     B.with({ kind: WOOD, course: 0, len: 16, seed: 9, wear: 150, lod: MID }, () => { for (const e of [-24.4, 24.4]) X.beam(at(NA, e, ZL + .45), at(NB, e, ZL + .45), 1.0, .9, { side: EV3, sky: 200 }); });
     for (const e of [-12.5, 12.5, -36.8, 36.8]) for (let k = 1; k < NP; k += 2) { const p = at(pn[k], e, 0); B.with({ kind: IRON, lod: MID }, () => X.beam([p[0], p[1], 30.2], [p[0], p[1], 32.2], .12, .12, { side: EV3 })); B.with({ kind: GLOBE, lod: MID, glow: 255 }, () => K.lathe(p, 29.3, [[0, 0], [.34, .1], [.5, .42], [.42, .78], [.2, .95]], 8)); R.lamps.push([p[0], p[1], 29.7]); }
-    const RL = [[OUT, 20.35, 3.75], [45.7, 37.15, 3.75]]; for (const [e, z, h] of RL) for (const s of [-1, 1]) X.lattice([S0 - .2, s * e], [S1 + .2, s * e], z, h);
+    const RL = [[OUT, 20.35, 3.75], [45.7, 37.15, 3.75]]; 
     // the walk of the lower level, outside the trusses, and on through the passage behind the pier to the lower streets, with an iron railing against the machinery
     for (const s of [-1, 1]) { const q = (n, e, z) => [...Bp(n, s * e), z], [n0, n1] = [-131, 131]; for (let k = 0; k < 8; k++) { const a = n0 + k * (n1 - n0) / 8, b = a + (n1 - n0) / 8; B.at(...Bp((a + b) / 2, s * 37)).with({ kind: CONC, course: 5, len: 5, seed: 14, wear: 160, lod: ALWAYS, dir: -AX }, () => { B.quad(q(a, 32.3, ZL + .5), q(b, 32.3, ZL + .5), q(b, 41.3, ZL + .5), q(a, 41.3, ZL + .5), { n: [0, 0, 1], sky: 120 }); B.quad(q(a, 32.3, ZL - .3), q(b, 32.3, ZL - .3), q(b, 41.3, ZL - .3), q(a, 41.3, ZL - .3), { n: [0, 0, -1], sky: 60 }); B.quad(q(a, 32.3, ZL - .3), q(b, 32.3, ZL - .3), q(b, 32.3, ZL + .5), q(a, 32.3, ZL + .5), { n: [-s * EV[0], -s * EV[1], 0], sky: 100 }); }); }
       R.floors.push({ poly: [q(n0, 32.3), q(n1, 32.3), q(n1, 41.3), q(n0, 41.3)].map(p => p.slice(0, 2)), z: ZL + .5 }); X.lattice([-131, s * 32.5], [131, s * 32.5], ZL + .5, 3.4);
@@ -484,7 +484,8 @@ function bridges(B, K, R) {
       // the joint where the moving bridge meets the plaza: a steel cover plate across the walk
       for (const [n0, n1] of [[-105.2, -103.1], [103.5, 105.3]]) { const zt = ZW + .09, e0 = 28.5, e1 = 45.65, P4 = z => [q(n0, e0, z), q(n1, e0, z), q(n1, e1, z), q(n0, e1, z)]; B.at(...Bp(n0, s * 36)).with({ kind: IRON, course: 0, len: 0, seed: 21, wear: 120, lod: ALWAYS }, () => { B.quad(...P4(zt), { n: [0, 0, 1] }); const a = P4(ZW - .1), b = P4(zt); for (const [i, j, sg] of [[0, 3, -1], [1, 2, 1]]) B.quad(a[i], a[j], b[j], b[i], { n: [NV[0] * sg, NV[1] * sg, 0] }); });
         R.floors.push({ poly: P4(0).map(p => p.slice(0, 2)), z: zt }); } }
-    for (const [e, z, h] of RL) for (const s of [-1, 1]) for (let k = 0; k < 19; k++) { const a = S0 + k * (S1 - S0) / 19, b = S0 + (k + 1) * (S1 - S0) / 19; R.rails.push({ line: [Bp(a, s * e), Bp(b, s * e)], z0: [z - .5, z - .5], z1: [z + h, z + h], span: [], bay: null, iron: true }); }
+    for (const [e, z, h] of RL) for (const s of [-1, 1]) for (let k = 0; k < 19; k++) { const a = S0 + k * (S1 - S0) / 19, b = S0 + (k + 1) * (S1 - S0) / 19; B.at(...Bp((a + b) / 2, s * e)); const m = B.mark(); X.lattice([a - (k ? 0 : .2), s * e], [b + (k < 18 ? 0 : .2), s * e], z, h, 3.9, i => !i && !(k & 1) || k === 18 && i > 2);   // panel by panel: a car can go through one
+      R.rails.push({ line: [Bp(a, s * e), Bp(b, s * e)], z0: [z - .5, z - .5], z1: [z + h, z + h], span: B.span(m), bay: null, iron: true }); }
     return X; };
   return X;
 }
@@ -2029,7 +2030,7 @@ export async function mount({ THREE, renderer, scene, land, sky, quality = 1, ph
   // a handrail a car can go through: each bay is its own wall in the game's list, and goes when it is broken
   const hide = span => { for (const [c, l, a, b] of span) { const I = c.mesh.geometry.index; for (let i = c.base[l] + a; i < c.base[l] + b; i++) I.array[i] = 0; I.needsUpdate = true; } };
   const breakRail = r => { if (r.gone) return; for (const q of R.rails) if (q.span === r.span) { q.gone = true; if (q !== r) collisions?.remove(q.id); } hide(r.span); for (const b of r.all || (r.bay ? [r.bay] : [])) b.gone = true; bx = 1e9; };
-  if (collisions) { for (const r of R.walls) collisions.add({ kind: 'wall', line: r.line, z0: r.z0, z1: r.z1, thick: .9, strength: Infinity }); for (const r of R.rails) r.id = collisions.add({ kind: 'rail', line: r.line, z0: r.z0, z1: r.z1, thick: 1.25, strength: r.iron ? Infinity : RAIL.strength, onBreak: () => breakRail(r) }); for (const p of R.posts) collisions.add({ kind: 'post', line: [[p.x, p.y]], z0: p.z0, z1: p.z1, thick: p.r * 2, strength: Infinity }); }
+  if (collisions) { for (const r of R.walls) collisions.add({ kind: 'wall', line: r.line, z0: r.z0, z1: r.z1, thick: .9, strength: Infinity }); for (const r of R.rails) r.id = collisions.add({ kind: 'rail', line: r.line, z0: r.z0, z1: r.z1, thick: 1.25, strength: !r.iron ? RAIL.strength : r.span.length ? RAIL.iron : Infinity, onBreak: () => breakRail(r) }); for (const p of R.posts) collisions.add({ kind: 'post', line: [[p.x, p.y]], z0: p.z0, z1: p.z1, thick: p.r * 2, strength: Infinity }); }
   // floors: flat pieces of any outline, sorted into 12 ft squares
   const FL = new Map(), fk = (i, j) => i * 100003 + j, inside = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [x0, y0] = P[i], [x1, y1] = P[j]; if ((y0 > y) !== (y1 > y) && x < x0 + (y - y0) / (y1 - y0) * (x1 - x0)) c = !c; } return c; };
   for (const f of R.floors) { const X = f.poly.map(p => p[0]), Y = f.poly.map(p => p[1]); for (let i = Math.floor(Math.min(...X) / 12); i <= Math.floor(Math.max(...X) / 12); i++) for (let j = Math.floor(Math.min(...Y) / 12); j <= Math.floor(Math.max(...Y) / 12); j++) { const k = fk(i, j); FL.has(k) ? FL.get(k).push(f) : FL.set(k, [f]); } }

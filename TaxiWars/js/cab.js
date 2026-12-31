@@ -604,20 +604,23 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
     step(dt, keys, stick, me) { drive(dt, keys, stick); spray.wheels(S.wheels, car, dt, land.roads); look(dt, me); }, look };
 
   /* ---- walls, rails, posts and other vehicles: the body is a row of three round ones. A blow takes the speed into the wall and turns the car by it ---- */
-  const last = [null, null, null], RIM = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]), within = new Uint8Array(24);
+  let gap = null; const last = [null, null, null], RIM = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]), within = new Uint8Array(24);
   /** houses that say themselves where they are solid: which way out? What the car already stood in when it was taken doesn't count */
   function house(k, x, y, z, r, first) { let nx = 0, ny = 0; for (let i = 0; i < 8; i++) { const [a, b] = RIM[i], in_ = blocked(x + a * r, y + b * r, z + 5.5), j = k * 8 + i; if (first) within[j] = in_ ? 1 : 0; else if (!in_) within[j] = 0; else if (!within[j]) { nx -= a; ny -= b; } } const l = Math.hypot(nx, ny); return l > .1 ? { x: x + nx / l * .3, y: y + ny / l * .3, nx: nx / l, ny: ny / l } : null; }
   function bump(dt) {
-    const st = S.state, near = walls(), T = traffic(), r = now.half * .92, reach = Math.max(0, now.length / 2 - r), fx = Math.cos(car.heading), fy = Math.sin(car.heading), z = car.z; near?.update(car.x, car.y, dt); const fresh = api.fresh; api.fresh = false; let mx = 0, my = 0, worst = 0;
+    const st = S.state, near = walls(), T = traffic(), r = now.half * .92, reach = Math.max(0, now.length / 2 - r), fx = Math.cos(car.heading), fy = Math.sin(car.heading), z = car.z; near?.update(car.x, car.y, dt); const fresh = api.fresh; api.fresh = false; if (gap && (gap.left -= dt) < 0) gap = null; let mx = 0, my = 0, worst = 0;
     const W = wrecks(), pounds = 5.8 * now.length * now.half * 2 * now.height;      // the cab: about 2,500; a Mack truck: 7,000 and more
     for (const w of W) { const j = w.ram({ x: car.x, y: car.y, z, heading: car.heading, vx: st.vx * U, vy: -st.vz * U, half: now.half, length: now.length, height: now.height, weight: pounds }, dt); if (!j) continue; st.vx += j.vx / U; st.vz -= j.vy / U; st.vY += j.vz / U; st.r = clamp(st.r + j.spin, -2.5, 2.5); const u = st.vx * Math.sin(st.h) + st.vz * Math.cos(st.h); for (const q of S.wheels) q.w = u / S.rolling; cam.shake = Math.min(1, Math.max(cam.shake, j.jolt)); }
     for (let k = 0; k < 3; k++) {
       const x = car.x + fx * reach * (1 - k) + mx, y = car.y + fy * reach * (1 - k) + my, z = car.z - reach * (1 - k) * st.th, was = last[k]; let q = null;      // z: a nose that hangs over the edge of a bridge is lower than the tail
       const v = T?.push?.(x, y, z, r, mine?.item); if (v) q = v;
-      if (!q && near?.ready) { const p = near.push(x, y, z + 1.7, z + 4.6, r); if (p.hit) q = p; }
+      const post = !q && collisions?.size && was && Math.hypot(was[0] - x, was[1] - y) < 12 ? collisions.hit(was[0], was[1], x, y, { z, radius: r, height: 4.6, step: 1.1, speed: Math.abs(car.v) * 1.35, skip: q => q.kind === 'timber' }) : null;
+      // a stone handrail gives way to a taxi at 20 miles an hour and more. Its drawing is among the walls too: that one is let go until the walls are read again
+      if (post?.breaks) { collisions.break(post.id, { x: post.x, y: post.y, z: z + 2, vx: fx * car.v, vy: fy * car.v, power: Math.abs(car.v) }); st.vx *= .82; st.vz *= .82; gap = { x: post.x, y: post.y, left: 1.5 }; near?.soon?.(); cam.shake = Math.min(1, Math.max(cam.shake, .5)); }
+      if (!q && near?.ready && !(gap && Math.hypot(gap.x - x, gap.y - y) < 11)) { const p = near.push(x, y, z + 1.7, z + 4.6, r); if (p.hit) q = p; }
       if (!q) q = house(k, x, y, z, r, fresh);
       for (const w of W) q ||= w.wall(x, y, z, r);
-      if (!q && collisions?.size && was && Math.hypot(was[0] - x, was[1] - y) < 12) { const p = collisions.hit(was[0], was[1], x, y, { z, radius: r, height: 4.6, step: 1.1, speed: Math.abs(car.v), skip: q => q.kind === 'timber' }); if (p) { if (p.breaks) { collisions.break(p.id, { x: p.x, y: p.y, z: z + 2, vx: fx * car.v, vy: fy * car.v, power: Math.abs(car.v) }); st.vx *= .82; st.vz *= .82; } else q = p; } }
+      if (!q && post && !post.breaks) q = post;
       last[k] = [q ? q.x : x, q ? q.y : y]; if (!q) continue;
       const l = Math.hypot(q.nx, q.ny) || 1, nx = q.nx / l, nz = -q.ny / l, ax = (x - nx * r - st.X * U) / U, az = (-y - nz * r - st.Z * U) / U, c = az * nx - ax * nz, vn = st.vx * nx + st.vz * nz + st.r * c - (q.u ? (Math.sin(q.c.v.yaw) * nx - Math.cos(q.c.v.yaw) * nz) * q.u / U : 0);
       mx += q.x - x; my += q.y - y; st.X += (q.x - x) / U; st.Z -= (q.y - y) / U;
