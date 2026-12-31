@@ -51,7 +51,7 @@ const TUNE = {
 // From measured tables: dry asphalt .8 to .9 and .75 sliding, earth road dry .68 and .65, wet .55 and .4 to .5, gravel .6 and .55 (J. Y. Wong, Theory of Ground Vehicles); turf, stone blocks and mud are estimates between those.
 const SURFACES = {
   paving: { kind: 1, grip: .80, slide: .66, peak: .17, rough: .0006, roll: 0 }, setts: { kind: 2, grip: .72, slide: .57, peak: .17, rough: .0020, roll: .004 },
-  dirt: { kind: 3, grip: .66, slide: .59, peak: .18, rough: .010, roll: .012 }, grass: { kind: 4, grip: .40, slide: .33, peak: .24, rough: .008, roll: .045 },
+  dirt: { kind: 3, grip: .66, slide: .59, peak: .18, rough: .010, roll: .012 }, grass: { kind: 4, grip: .45, slide: .36, peak: .24, rough: .008, roll: .035 },
   mud: { kind: 5, grip: .60, slide: .50, peak: .34, rough: .010, roll: .02 }, water: { kind: 6, grip: .42, slide: .34, peak: .3, rough: .01, roll: .03 } };
 const G = 9.81, CAB = { R0: .37846, HUB: .373, TRACK: .711, BASE: 2.629, CGZ: -1.39, length: 13, width: 5 };      // wheel radius, its middle at rest, half the track, wheelbase, centre of gravity behind the front axle (m); length and width of the body (ft)
 const NAMES = ['FL', 'FR', 'RL', 'RR'], SIDE = [1, -1, 1, -1];
@@ -480,7 +480,7 @@ function createSpray(THREE, scene, { many = 900 } = {}) {
   /** a sheet of muddy water off one side of a tyre, or the drops round it */
   function sheet(w, fx, fy, v, hard) { const out = (R() < .68 ? 1 : -1) * w.side, rx = -fy * out, ry = fx * out, hit = Math.abs(v), s = hit * (.18 + .42 * R()) * hard, on = v * (.45 + .4 * R()), up = 1.6 + hit * (.14 + .40 * R() * R()) * hard, drop = R() < .5; fling(drop ? DROP : SHEET, w.X + rx * .25 + fx * (R() - .3), -w.Z + ry * .25 + fy * (R() - .3), w.y + .12, fx * on + rx * s, fy * on + ry * s, up * (drop ? 1.25 : 1), drop ? .02 + .055 * R() * R() : .22 + .016 * hit + .34 * R(), drop ? 1.6 : .55 + .4 * R()); }
   return { mesh, get flying() { return T < until; },
-    slam(w, car, force) { const fx = Math.cos(car.heading), fy = Math.sin(car.heading), hard = .8 + force; for (let n = Math.min(44, 8 + force * 60) * few | 0; n > 0; n--) sheet(w, fx, fy, Math.abs(car.v) < 5 ? 5 * Math.sign(car.v || 1) : car.v, hard); },
+    slam(w, car, force) { const fx = Math.cos(car.heading), fy = Math.sin(car.heading), hard = .6 + force * .6; for (let n = Math.min(34, 6 + force * 42) * few | 0; n > 0; n--) sheet(w, fx, fy, Math.abs(car.v) < 5 ? 5 * Math.sign(car.v || 1) : car.v, hard); },
     wheels(W, car, dt, D) { T += dt; if (T > 4000 && T > until) { T = until = 0; C.array.fill(0); dirty = true; } const fx = Math.cos(car.heading), fy = Math.sin(car.heading), v = car.v, a = Math.abs(v);
       W.forEach((w, k) => { if (!w.contact) return; const slip = w.slip * USpray;
         // left in wheels[k].side by the springs: 1 = left wheel, -1 = right wheel. Its outer side throws most
@@ -552,19 +552,26 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
 
   /* ---- what a wheel stands on ---- */
   const FLOAT = 2.3, STEP = 1.2;      // in deep water the cab hangs this far below the surface, feet; STEP: what lies higher than this over a wheel's foot is another street, a wall or a roof
-  const lim0 = () => car.z + STEP; let rung = -1e9, stony = .01;      // stony: grain of the floor found last
+  const lim0 = () => car.z + STEP; let rung = -1e9, stony = .01, sheet = 1e9;      // stony: grain of the floor found last; sheet: height of the smooth sheet that stands for a dirt road in the distance. It is still there close by, unseen, and no wheel may roll on it instead of in the ruts
   /** the highest floor at a point that is not above lim: boards, bridges, stones, paving, kerbs, as they are drawn */
-  const laid = (x, y, lim = lim0()) => { const N = walls(); let t = trails.under(x, y, lim); stony = trails.stony(); const w = water?.top?.(x, y) ?? -1e9; if (w > t && w <= lim) { t = w; stony = .01; } rung = t; const n = N?.ready ? N.top(x, y, lim, 0) : -1e9; return n > t ? n : t; }, paving = evenPaving(laid, () => car.z);
+  const laid = (x, y, lim = lim0()) => { const N = walls(); let t = trails.under(x, y, lim); stony = trails.stony(); const w = water?.top?.(x, y) ?? -1e9; if (w > t && w <= lim) { t = w; stony = .01; } rung = t; const n = N?.ready ? N.top(x, y, lim, 0) : -1e9; return n > t && !(Math.abs(n - sheet) < .15) ? n : t; }, paving = evenPaving(laid, () => car.z);
   /** a rail, a tie, a kerb stone set on edge: something narrow that stands up from the ground on both sides of it. A tall tyre rolls over it as over planks laid at a crossing: a bump of an inch, no wall */
   const narrow = (x, y, t, lim, floor) => { const at = (a, b) => Math.max(floor, laid(a, b, lim)), W = .42, a = Math.max(at(x - W, y), at(x + W, y)), b = Math.max(at(x, y - W), at(x, y + W)), low = Math.min(a, b); return t - low > .07 ? low + Math.min(.09, (t - low) * .25) : t; };
-  const mixed = (o, A, B, k) => { for (const q of ['grip', 'slide', 'peak', 'rough', 'roll']) o[q] = A[q] + (B[q] - A[q]) * k; o.kind = k > .5 ? B.kind : A.kind; };
+  const BLENDS = ['grip', 'slide', 'peak', 'rough', 'roll'], BLEND = ['grip', 'slide', 'peak', 'roll'];
+  const mixed = (o, A, B, k) => { for (const q of BLENDS) o[q] = A[q] + (B[q] - A[q]) * k; o.kind = k > .5 ? B.kind : A.kind; };
+  // the broad shape under a dirt road is smooth and slow to ask for: it is kept at every second foot, and only the ruts are asked for at each spot
+  const BN = 64, btag = new Float64Array(BN * BN).fill(NaN), bat = new Float64Array(BN * BN), bh = new Float32Array(BN * BN), bd = new Float32Array(BN * BN);
+  const broad = (i, j, D) => { const k = (j & 63) * BN + (i & 63), g = i * 1048576 + j, now = performance.now(); if (btag[k] !== g || now - bat[k] > 5000) { btag[k] = g; bat[k] = now; bh[k] = D.height(i * 2, j * 2); bd[k] = land.sample(i * 2, j * 2, 0, spot).d; } return k; };
+  /** in the middle of a dirt road, away from water, with nothing laid on it: true when that was all */
+  function road_(x, y, o, D, lim) { const u = x / 2, v = y / 2, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, p = broad(i, j, D), q = broad(i + 1, j, D), r = broad(i, j + 1, D), s = broad(i + 1, j + 1, D); if (Math.min(bd[p], bd[q], bd[r], bd[s]) < 3) return false; const h = (bh[p] * (1 - a) + bh[q] * a) * (1 - b) + (bh[r] * (1 - a) + bh[s] * a) * b, d = D.at(x, y, road, h); if (!(d.edge * 3 >= 1)) return false;
+    const z = h + d.dz; sheet = h; const t = laid(x, y, lim); sheet = 1e9; if (t > z + .04 || t > -1e8 && z > lim) return false; o.y = z; o.soft = mud(d); mixed(o, SURFACES.grass, SURFACES.dirt, clamp(d.wear * 1.7 - .15, 0, 1)); const w = clamp(d.wet * 1.5 - .25, 0, 1) * .8; if (w > 0) { const A = SURFACES.mud; for (const n of BLEND) o[n] += (A[n] - o[n]) * w; } if (o.soft > .2) o.kind = 5; o.water = d.water > 0 ? d.water / U : 0; return true; }
   /** x, y in feet; fills y (feet), water (metres over it), soft 0..1 and the ground's grip (SURFACES). lim: nothing higher is ground, feet */
   function feel(x, y, o, lim = lim0()) {
-    const s = land.sample(x, y, 0, spot), D = land.roads; let level = -1e9; o.water = 0; mixed(o, SURFACES.grass, SURFACES.mud, clamp((s.wet - .62) * 4, 0, 1)); o.soft = .25 * clamp((s.wet - .6) * 3, 0, 1); o.y = s.h;
+    const D = land.roads; if (D?.any(x, y) && road_(x, y, o, D, lim)) return o; const s = land.sample(x, y, 0, spot); let level = -1e9; o.water = 0; mixed(o, SURFACES.grass, SURFACES.mud, clamp((s.wet - .62) * 4, 0, 1)); o.soft = .25 * clamp((s.wet - .6) * 3, 0, 1); o.y = s.h;
     if (D?.any(x, y)) { const h = D.height(x, y), d = D.at(x, y, road, h);      // the same sum as the ground's close-up picture (cover2/roads/window.js), so a wheel sits in the rut you see
-      if (d.edge > 0) { const e = Math.min(1, d.edge * 3), z = h + d.dz; o.y += (z - o.y) * e; if (d.water > 0) level = z + d.water; o.soft = mud(d); mixed(o, SURFACES.grass, SURFACES.dirt, clamp(d.wear * 1.7 - .15, 0, 1) * e); const w = clamp(d.wet * 1.5 - .25, 0, 1) * .8; if (w > 0) { const A = SURFACES.mud; for (const q of ['grip', 'slide', 'peak', 'roll']) o[q] += (A[q] - o[q]) * w; } if (o.soft > .2) o.kind = 5; } }
+      if (d.edge > 0) { sheet = h; const e = Math.min(1, d.edge * 3), z = h + d.dz; o.y += (z - o.y) * e; if (d.water > 0) level = z + d.water; o.soft = mud(d); mixed(o, SURFACES.grass, SURFACES.dirt, clamp(d.wear * 1.7 - .15, 0, 1) * e); const w = clamp(d.wet * 1.5 - .25, 0, 1) * .8; if (w > 0) { const A = SURFACES.mud; for (const q of BLEND) o[q] += (A[q] - o[q]) * w; } if (o.soft > .2) o.kind = 5; } }
     if (s.d < 0) { level = Math.max(level, s.level); o.y = Math.max(o.y, s.level - FLOAT); mixed(o, SURFACES.water, SURFACES.water, 0); }
-    let t = laid(x, y, lim); const k = stony, sure = rung; if (t > o.y + .04 || t > -1e8 && o.y > lim && t > lim - 7) { const base = o.y <= lim ? o.y : -1e9; if (t > Math.max(sure, base) + .05 && (sure > -1e8 || base > -1e8)) t = narrow(x, y, t, lim, base); else if (k < .008) { const q = paving(x, y); if (Math.abs(q - t) < .3) t = q; }
+    let t = laid(x, y, lim); sheet = 1e9; const k = stony, sure = rung; if (t > o.y + .04 || t > -1e8 && o.y > lim && t > lim - 7) { const base = o.y <= lim ? o.y : -1e9; if (t > Math.max(sure, base) + .05 && (sure > -1e8 || base > -1e8)) t = narrow(x, y, t, lim, base); else if (k < .008) { const q = paving(x, y); if (Math.abs(q - t) < .3) t = q; }
       if (t > base + .02) { o.y = t; o.soft = 0; const A = k < .002 ? SURFACES.paving : k < .008 ? SURFACES.setts : SURFACES.dirt; mixed(o, A, A, 0); } }      // asphalt and concrete hardly tremble, stone blocks a little; ruts and holes of a dirt road stay as they are
     if (level > o.y) o.water = (level - o.y) / U; return o;
   }
@@ -605,11 +612,11 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
     step(dt, keys, stick, me) { drive(dt, keys, stick); voice.update(S.wheels, dt); spray.wheels(S.wheels, car, dt, land.roads); look(dt, me); }, look };
 
   /* ---- walls, rails, posts and other vehicles: the body is a row of three round ones. A blow takes the speed into the wall and turns the car by it ---- */
-  let gap = null; const last = [null, null, null], RIM = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]), within = new Uint8Array(24);
+  let gap = null, beat = 0; const last = [null, null, null], RIM = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]), within = new Uint8Array(24);
   /** houses that say themselves where they are solid: which way out? What the car already stood in when it was taken doesn't count */
   function house(k, x, y, z, r, first) { let nx = 0, ny = 0; for (let i = 0; i < 8; i++) { const [a, b] = RIM[i], in_ = blocked(x + a * r, y + b * r, z + 5.5), j = k * 8 + i; if (first) within[j] = in_ ? 1 : 0; else if (!in_) within[j] = 0; else if (!within[j]) { nx -= a; ny -= b; } } const l = Math.hypot(nx, ny); return l > .1 ? { x: x + nx / l * .3, y: y + ny / l * .3, nx: nx / l, ny: ny / l } : null; }
   function bump(dt) {
-    const st = S.state, near = walls(), T = traffic(), r = now.half * .92, reach = Math.max(0, now.length / 2 - r), fx = Math.cos(car.heading), fy = Math.sin(car.heading), z = car.z; near?.update(car.x + st.vx * U * .3, car.y - st.vz * U * .3, dt); const fresh = api.fresh; api.fresh = false; if (gap && (gap.left -= dt) < 0) gap = null; let mx = 0, my = 0, worst = 0;
+    beat++; const st = S.state, near = walls(), T = traffic(), r = now.half * .92, reach = Math.max(0, now.length / 2 - r), fx = Math.cos(car.heading), fy = Math.sin(car.heading), z = car.z; near?.update(car.x + st.vx * U * .3, car.y - st.vz * U * .3, dt); const fresh = api.fresh; api.fresh = false; if (gap && (gap.left -= dt) < 0) gap = null; let mx = 0, my = 0, worst = 0;
     const W = wrecks(), pounds = 5.8 * now.length * now.half * 2 * now.height;      // the cab: about 2,500; a Mack truck: 7,000 and more
     for (const w of W) { const j = w.ram({ x: car.x, y: car.y, z, heading: car.heading, vx: st.vx * U, vy: -st.vz * U, half: now.half, length: now.length, height: now.height, weight: pounds }, dt); if (!j) continue; st.vx += j.vx / U; st.vz -= j.vy / U; st.vY += j.vz / U; st.r = clamp(st.r + j.spin, -2.5, 2.5); const u = st.vx * Math.sin(st.h) + st.vz * Math.cos(st.h); for (const q of S.wheels) q.w = u / S.rolling; cam.shake = Math.min(1, Math.max(cam.shake, j.jolt)); }
     for (let k = 0; k < 3; k++) {
@@ -619,7 +626,7 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
       // a stone handrail gives way to a taxi at 20 miles an hour and more. Its drawing is among the walls too: that one is let go until the walls are read again
       if (post?.breaks) { collisions.break(post.id, { x: post.x, y: post.y, z: z + 2, vx: fx * car.v, vy: fy * car.v, power: Math.abs(car.v) }); st.vx *= .82; st.vz *= .82; gap = { x: post.x, y: post.y, left: 1.5 }; near?.soon?.(); cam.shake = Math.min(1, Math.max(cam.shake, .5)); }
       if (!q && near?.ready && !(gap && Math.hypot(gap.x - x, gap.y - y) < 11)) { const p = near.push(x, y, z + 1.7, z + 4.6, r); if (p.hit) q = p; }
-      if (!q) q = house(k, x, y, z, r, fresh);
+      if (!q && (fresh || !((beat + k) % 3) || k === (st.vx * fx - st.vz * fy < 0 ? 2 : 0))) q = house(k, x, y, z, r, fresh);      /* the end that leads is asked every time, the rest in turn */
       for (const w of W) q ||= w.wall(x, y, z, r);
       if (!q && post && !post.breaks) q = post;
       last[k] = [q ? q.x : x, q ? q.y : y]; if (!q) continue;
