@@ -3,7 +3,7 @@
 // Inside a figure everything is in metres: x to its own left, y up, z the way it faces. The game round it is in feet.
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/addons/loaders/GLTFLoader.js';
-import { modelFile, textureFile } from './files.js';
+import { loadModel, modelFile, textureFile } from './files.js';
 
 const FEET = 3.28084, PI = Math.PI, { min, max, abs, sin, cos, sqrt, hypot, exp, atan2, acos } = Math;
 
@@ -36,7 +36,7 @@ class Clip {
 }
 export const MOVES = {}; let ready = null, model = null;
 /** loads the figure and its moves once, for all people */
-export function loadPeople() { return ready ||= (async () => { const get = f => new GLTFLoader().loadAsync(modelFile('people/' + f)); const [body, moves] = await Promise.all([get('player.glb'), get('moves.glb')]); model = body.scene;
+export function loadPeople() { return ready ||= (async () => { const get = f => loadModel(new GLTFLoader(), modelFile('people/' + f)); const [body, moves] = await Promise.all([get('player.glb'), get('moves.glb')]); model = body.scene;
   const mesh = []; model.traverse(o => { if (o.isSkinnedMesh) mesh.push(o); }); const bones = mesh[0].skeleton.bones; COUNT = bones.length; model.updateMatrixWorld(true);
   bones.forEach((b, i) => { JOINTS[i] = b.name; INDEX[b.name] = i; }); PARENT = bones.map(b => bones.indexOf(b.parent)); REST = bones.map(b => b.getWorldPosition(V()));
   moves.animations.forEach((a, i) => { MOVES[a.name] = new Clip(a.name, a.tracks, moves.parser.json.animations[i].extras); }); draw(); return MOVES; })(); }

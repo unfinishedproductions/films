@@ -3,7 +3,7 @@
 const YEAR = new URLSearchParams(location.search), asked = YEAR.get('year') || YEAR.get('era') || location.hash.slice(1).split('&')[0], root = new URL('../', import.meta.url).href;
 const CODE = 'lib/three.module.min land sky street-ground in-sight pack water canals roads endless-country controls travel collisions hud files weapons lib/tree-branching city highways animals traffic neighborhoods downtown road-ends farmland laundry houses riverfront street-paving canal-bridges far-city landmarks lib/addons/loaders/GLTFLoader lib/addons/utils/BufferGeometryUtils city-railroads train-cars famous-buildings building-interiors downtown-buildings building-parts building-sites early-town train-yards service-wagons market-streets market-goods market-wagons figures ground plants trees felling corn night player';
 const FILES = {
-  'map-data/land': 'town_water.png rivers_out.json town_zone.png town_ground.png canals.json places.json world_zone.png world_water.png streams.json town_height.png world_ground.png world_height.png water_stretches.json canal-bridges.json',
+  'map-data/land': 'world.grid town.grid rivers_out.json canals.json places.json streams.json water_stretches.json canal-bridges.json',
   'map-data/shade': 'country-1928.dat',
   'textures': 'noise.png',
   'map-data/downtown': 'water_1928.png mask_1928.png height_1928.png trees.json ground.json tall-ids.json index.json top.dat paving.dat houses.json buildings.dat',
@@ -19,11 +19,11 @@ const FILES = {
   'map-data/neighborhoods': 'road-ends.dat index.json rails.json far-trees.dat far-houses.dat far-windows.dat',
   'map-data/farmland': 'farmland.json',
   'map-data/neighborhoods/houses': 'lines.dat houses_0_0.dat houses_-1_0.dat houses_-1_-1.dat houses_0_-1.dat',
-  'models/downtown': 'lamp.mesh 2_0.mesh 2_-999.mesh 2_1.mesh 1_0.mesh 1_-998.mesh 1_1.mesh 1_2.mesh 1_1002.mesh 2_-1000.mesh 1_-1000.mesh 1_-1998.mesh 1_-999.mesh 2_1001.mesh 2_-1.mesh 2_-1001.mesh 2_-1999.mesh 1_1000.mesh 1_1001.mesh 1_2002.mesh 2_1000.mesh 1_-1.mesh 1_-1001.mesh 2_999.mesh 2_-998.mesh 2_2.mesh 1_-997.mesh 1_3.mesh 1_1003.mesh 2_1002.mesh 2_-2000.mesh 1_-1997.mesh 1_999.mesh 2_-1998.mesh 2_-2001.mesh 1_-2000.mesh 1_-2998.mesh 1_-1999.mesh 1_2003.mesh 2_2001.mesh 2_-2.mesh 2_-1002.mesh 2_-2999.mesh 2_998.mesh 2_2000.mesh 2_-2002.mesh 2_-2998.mesh 2_-997.mesh 2_3.mesh 2_1003.mesh 2_-3000.mesh 2_-3001.mesh 2_-3.mesh 2_-1003.mesh 2_-3002.mesh 2_997.mesh 2_-2003.mesh 2_-3003.mesh 2_-4.mesh 2_-1004.mesh 2_996.mesh 2_-2004.mesh 2_-3004.mesh 2_-5.mesh 2_-1005.mesh 2_995.mesh 2_-2005.mesh 2_-3005.mesh',
+  'models/downtown': 'lamp.mesh 2_0.mesh 2_-999.mesh 2_1.mesh 1_0.mesh 1_-998.mesh 1_1.mesh 1_2.mesh 1_1002.mesh 2_-1000.mesh 1_-1000.mesh 1_-1998.mesh 1_-999.mesh 2_1001.mesh 2_-1.mesh 2_-1001.mesh 2_-1999.mesh 1_1000.mesh 1_1001.mesh 1_2002.mesh 2_1000.mesh 1_-1.mesh 1_-1001.mesh 2_999.mesh 2_-998.mesh 2_2.mesh 1_-997.mesh 1_3.mesh 1_1003.mesh 2_1002.mesh 2_-2000.mesh 1_-1997.mesh 1_999.mesh 2_-1998.mesh 2_-2001.mesh 2_2001.mesh 2_-2.mesh 2_-1002.mesh 2_-2999.mesh 2_998.mesh 2_2000.mesh 2_-2002.mesh 2_-2998.mesh 2_-997.mesh 2_3.mesh 2_1003.mesh 2_-3000.mesh 2_-3001.mesh 2_-3.mesh 2_-1003.mesh 2_-3002.mesh 2_997.mesh 2_-2003.mesh 2_-3003.mesh 2_-4.mesh 2_-1004.mesh 2_996.mesh 2_-2004.mesh 2_-3004.mesh 2_-5.mesh 2_-1005.mesh 2_995.mesh 2_-2005.mesh 2_-3005.mesh',
   'textures/downtown': 'light.webp bridge-reliefs.webp atlas.webp count.png atlas2.webp count2.png gup.webp glo.webp park.webp stone.webp models.webp doors.webp under.webp',
-  'models/churches': 'far.glb holy-name-cathedral.glb',
+  'models/churches': 'far.glb.gz holy-name-cathedral.glb.gz',
   'textures/trains': 'canvas.webp enamel.webp enamel-surface.webp brass.webp brass-surface.webp canvas-surface.webp mahogany.webp mahogany-surface.webp oak.webp floor.webp oak-surface.webp rubber-surface.webp headliner.webp rubber.webp floor-surface.webp mohair.webp rattan.webp headliner-surface.webp mohair-surface.webp rattan-surface.webp car-cards.webp',
-  'models/trains': 'coach.glb cars.json cars.mesh l-car.glb',
+  'models/trains': 'coach.glb.gz cars.json cars.mesh l-car.glb.gz',
   'map-data/city/lake-elevated': 'line.json',
   'models/cars': 'cars.json milk_wagon.mesh',
   'textures/cars': 'letters.png from-afar-large-color.webp from-afar-large-surface.webp from-afar-large-edges.webp',
@@ -50,12 +50,15 @@ const FILES = {
   'textures/debris': 'stones.webp stonesh.webp leaves.webp',
   'map-data/traffic/places': '-1_0.dat -1_1.dat 0_0.dat -1_-1.dat 0_-1.dat',
   'map-data/traffic': 'net.dat',
-  'models/people': 'player.glb moves.glb',
+  'models/people': 'player.glb moves.glb.gz',
   'textures/hud': 'bat-stamp.png revolver-stamp.png tommy-stamp.png fist-stamp.png whistle-stamp.png fist.webp grenade-stamp.png',
 };
 if (YEAR.get('people') !== '0' && (!asked || !/^\d+$/.test(asked) || asked === '1928')) {
   for (const f of CODE.split(' ')) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = `${root}js/${f}.js`; document.head.append(l); }
-  const all = Object.entries(FILES).flatMap(([d, l]) => l.split(' ').map(f => `${root}${d}/${f}`)); let i = 0;
+  // the light level of phones and weak graphics chips (as js/main.js decides it, or as it was last time) reads smaller car pictures, lighter animals and fewer pieces of downtown
+  const kept = k => { try { return localStorage[k]; } catch { return undefined; } }, want = YEAR.get('q') ?? kept('landQuality') ?? 'auto', low = want === 'auto' ? matchMedia('(pointer:coarse)').matches || /iPhone|iPod|Android.*Mobile/.test(navigator.userAgent) || kept('landLevel') === '0' : !(+want > 0);
+  const LESS = /models\/downtown\/1_(-1|-1000|-1001|-1997|-1998|-997|-999|1000|1001|1003|2002|3|999)\.mesh$|holy-name-cathedral|streets_-1_1\.mesh$|places\/-1_1\.dat$/, light = f => LESS.test(f) ? null : f.replace('from-afar-large-', 'from-afar-').replace('models/animals/full/', 'models/animals/light/');
+  const all = Object.entries(FILES).flatMap(([d, l]) => l.split(' ').map(f => `${d}/${f}`)).map(f => low ? light(f) : f).filter(Boolean).map(f => root + f); let i = 0;
   // twenty-four at a time, in the order in which the game reads them; what comes is thrown away here, the browser keeps it
   const next = async () => { while (i < all.length) { const u = all[i++]; try { const r = await fetch(u); const b = r.body?.getReader(); if (b) while (!(await b.read()).done); } catch { /* the game asks again itself */ } } };
   for (let k = 0; k < 24; k++) next();

@@ -14,7 +14,7 @@
 //
 // Everything is in feet. Inside a car: x to the left, y up from the top of the rail, z to the front.
 
-import { modelFile, textureFile } from './files.js';
+import { loadModel, modelFile, textureFile } from './files.js';
 import { GLTFLoader } from './lib/addons/loaders/GLTFLoader.js';
 
 /* ============ 1 What each car is ============================================================================================ */
@@ -62,7 +62,7 @@ const unroll = (runs, n) => { const a = new Uint8Array(n); let o = 0; for (let i
 
 /** one car: its meshes by name, and what one needs to know to walk in it */
 async function loadCar(kind) {
-  const file = await new GLTFLoader().loadAsync(modelFile(`trains/${kind}.glb`)), info = file.scene.userData, parts = {};
+  const file = await loadModel(new GLTFLoader(), modelFile(`trains/${kind}.glb`)), info = file.scene.userData, parts = {};
   file.scene.traverse(o => {
     if (!o.isMesh) return; const g = o.geometry, k = g.attributes._k;
     if (o.name.startsWith('door')) for (let i = 0; i < k.count; i++) k.setX(i, k.getX(i) + 128);      // the shader moves what carries this mark

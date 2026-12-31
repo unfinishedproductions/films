@@ -3,7 +3,7 @@
 
 import { TRIM, WALL as WALLBuildingParts, DARK as DARKBuildingParts, op, FRAME, GLASS, CANVAS, ROOF, slope, createEngineWaterTowerEngine as createEngine } from './building-parts.js';
 import { SKY_PARS } from './sky.js';
-import { modelFile } from './files.js';
+import { loadModel, modelFile } from './files.js';
 
 /* ============ Water Tower shapes ============================================================================================ */
 // Four shapes shared with the towers downtown: a rib along a line, a curve, a count of steps by distance, a wall between two rings.
@@ -805,7 +805,7 @@ if(dot(n,g)<0.)n=-n;
     /* ---- everything else, fetched when one comes near; one step a frame, so nothing stutters ---- */
     let info = null, floor = null, coming = false, sunRT = null, sunCam = null, sunScene = null, sunWas = new THREE.Vector3(), beams = null, base = null, lamps = null, vol = null, lampWas = -1, dayWas = -1; const rest = () => new Promise(r => setTimeout(r, 0));
     const pixels = (img, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; };
-    async function fetchNear() { const G = await loader.loadAsync(shared.file(P.id + '.glb')), find = n => G.scene.getObjectByName(n), J = G.parser.json, pic = {}; info = J.scenes[0].extras; await rest();
+    async function fetchNear() { const G = await loadModel(loader, shared.file(P.id + '.glb')), find = n => G.scene.getObjectByName(n), J = G.parser.json, pic = {}; info = J.scenes[0].extras; await rest();
       for (let i = 0; i < J.textures.length; i++) pic[J.images[J.textures[i].source ?? J.textures[i].extensions.EXT_texture_webp.source].name] = await G.parser.getDependency('texture', i);
       const n = Object.keys(pic).filter(k => k.startsWith('layer')).length, s = Q > 0 ? 512 : 256, D = new Uint8Array(s * s * 4 * n); for (let i = 0; i < n; i++) { D.set(pixels(pic['layer' + i].image, s, s), i * s * s * 4); pic['layer' + i].image.close?.(); await rest(); }
       const A = u.uStone.value = new THREE.DataArrayTexture(D, s, s, n); A.colorSpace = THREE.SRGBColorSpace; A.wrapS = A.wrapT = THREE.RepeatWrapping; A.minFilter = THREE.LinearMipmapLinearFilter; A.magFilter = THREE.LinearFilter; A.generateMipmaps = true; A.anisotropy = Q ? 8 : 2; A.needsUpdate = true;
@@ -851,7 +851,7 @@ void main(){vec3 q=(uSunM*vec4(vP,1.)).xyz;float w=sunLit(q);if(w<=0.)discard;ve
     const reach = [Q > 1 ? 900 : Q ? 520 : 230, Q > 1 ? 9000 : Q ? 5200 : 2600];
     S.local = (x, y) => { V.set(x, 0, -y).applyMatrix4(to); return [V.x, V.z]; };
     S.update = (dt, cam, sun) => { cam.getWorldPosition(V); u.uEye.value.copy(V).applyMatrix4(to); const e = u.uEye.value, d = Math.max(0, Math.hypot(e.x, e.z + 26) - 26) * U; if (!P.on) { group.visible = false; S.triangles = S.calls = 0; S.indoors = false; return; } group.visible = true;
-      if (!coming && d < reach[1] * 1.15) { coming = true; fetchNear().catch(q => console.warn(P.id, q)); }
+      if (!coming && d < reach[1] * (Q ? 1.15 : 1.03)) { coming = true; fetchNear().catch(q => console.warn(P.id, q)); }
       if (mesh.inside && !S.full) S.full = (() => { const g = new THREE.BufferGeometry(), o = mesh.outside.geometry; g.setAttribute('position', o.attributes.position); g.setIndex(o.index); return g; })();
       hour(sun, false);
       if (!S.near) { fadeOf.far.value = 1; S.triangles = tri(far); S.calls = 1; return; }
@@ -874,7 +874,7 @@ void main(){vec3 q=(uSunM*vec4(vP,1.)).xyz;float w=sunLit(q);if(w<=0.)discard;ve
     return S; }
 
   async function mount(ctx) { const { THREE, scene, land, quality = 1, phone = false, year = 1928 } = ctx, [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')]), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), file = f => modelFile('churches/' + f);
-    const shared = { file, far: await loader.loadAsync(file('far.glb')) }, group = new THREE.Group(), list = PLACES.map(P => { P.on = !P.later && year >= P.from; const c = make({ ...ctx, quality, phone, loader, shared }, P); group.add(c.group); return c; }), stats = { triangles: 0, calls: 0, mb: 0 }; group.name = 'churches'; for (const k of ['wear', 'pasture']) { const was = land[k]; if (was) land[k] = (x, y, c) => { for (const q of list) if (q.covers(x, y)) return k === 'wear' ? 1 : 0; return was(x, y, c); }; }   // nothing grows up through the floor
+    const shared = { file, far: await loadModel(loader, file('far.glb')) }, group = new THREE.Group(), list = PLACES.map(P => { P.on = !P.later && year >= P.from; const c = make({ ...ctx, quality, phone, loader, shared }, P); group.add(c.group); return c; }), stats = { triangles: 0, calls: 0, mb: 0 }; group.name = 'churches'; for (const k of ['wear', 'pasture']) { const was = land[k]; if (was) land[k] = (x, y, c) => { for (const q of list) if (q.covers(x, y)) return k === 'wear' ? 1 : 0; return was(x, y, c); }; }   // nothing grows up through the floor
     let sun = null, seek = 0, wide = 0; const indoors = () => list.some(c => c.indoors);
     return { group, stats, list, lots: PLACES.filter(P => P.lots && P.on).map((P, i) => ({ outline: P.lots, ground: list[PLACES.indexOf(P)].z0 + .7 })), get indoors() { return indoors(); },
       setYear(y) { for (const P of PLACES) P.on = !P.later && y >= P.from; },

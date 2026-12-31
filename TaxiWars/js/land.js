@@ -115,6 +115,18 @@ function makeGrid(spec, height, ground, water, zone) {
   }
   return g;
 }
+/** a grid packed by map-data/land/pack-land.py: the same numbers as in its four pictures, a third less to download, and never more than one of its ten layers unpacked twice.
+    Gives null when it is missing or one of the pictures has changed since; then the pictures themselves are read */
+async function packedGrid(spec, base, name, tell) {
+  const r = await fetch(`${base}${name}.grid`); if (!r.ok) return null; const file = await r.arrayBuffer(), size = new DataView(file).getUint32(0, true), { w, h, from, parts } = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))); let at = 4 + size;
+  const same = Promise.all(Object.entries(from).map(([f, n]) => fetch(base + f, { method: 'HEAD' }).then(q => { const v = q.headers.get('content-length'); return !q.ok || !v || +v === n; }).catch(() => true))), g = { ...spec, w, h };
+  for (const [k, how, ...n] of parts) {
+    const [a, high] = await Promise.all(n.map(v => { const b = new Blob([new Uint8Array(file, at, v)]); at += v; return new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer().then(q => new Uint8Array(q)); }));
+    if (high) { const A = g[k] = new Uint16Array(a.length); for (let j = 0, i = 0; j < h; j++) for (let x = 0, L = 0, D = 0; x < w; x++, i++) { const z = high[i] << 8 | a[i], U = j ? A[i - w] : 0; A[i] = L + U - D + (z >> 1 ^ -(z & 1)); L = A[i]; D = U; } }
+    else { g[k] = a; if (how !== 'none') for (let j = 0, i = 0; j < h; j++) for (let x = 0, L = 0, D = 0; x < w; x++, i++) { const U = j ? a[i - w] : 0; let v = L; if (how === 'mean') v = L + U >> 1; else if (how === 'slope') { v = L + U - D; v = v < 0 ? 0 : v > 255 ? 255 : v; } L = a[i] = a[i] + v & 255; D = U; } }
+    tell(); }
+  return (await same).every(Boolean) ? g : (console.warn(`${name}.grid is older than its pictures`), null);
+}
 const raw = () => ({ h: 0, gx: 0, gy: 0, wet: 0, sand: 0, shelter: 0, flow: 0, d: 0, level: 0, lake: 0, fine: 0, roll: 0, deep: 0, still: 0, half: 60, bend: 0, riv: 0, mud: 0, cut: 0, man: 0 });
 function read(g, x, y, o) {
   const w = g.w, m = w - 1, n = g.h - 1, H = g.H;
@@ -286,8 +298,8 @@ function dryUp(grids, dry, streams) {
 }
 /** year: canals.json lists the canals people dug, each with the year it first held water; from then on it is a river like any other */
 async function loadLand(base = './', onProgress = () => {}, city = '', year = 0) {
-  if (!base.endsWith('/')) base += '/'; let n = 0; const get = f => pixels(base + f).then(p => (onProgress(++n / 8), p)), json = f => fetch(base + f).then(r => r.ok ? r.json() : null).catch(() => null);
-  const grid = async name => makeGrid(GRIDS[name], ...await Promise.all(['height', 'ground', 'water', 'zone'].map(k => get(`${name}_${k}.png`))));
+  if (!base.endsWith('/')) base += '/'; let n = 0; const tell = (v = 1) => onProgress(Math.min(1, (n += v) / 20)), get = f => pixels(base + f).then(p => (tell(2), p)), json = f => fetch(base + f).then(r => r.ok ? r.json() : null).catch(() => null);
+  const grid = async name => await packedGrid(GRIDS[name], base, name, tell).catch(e => (console.warn(name, e), null)) || makeGrid(GRIDS[name], ...await Promise.all(['height', 'ground', 'water', 'zone'].map(k => get(`${name}_${k}.png`))));
   const [world, town, wild, out, dug] = await Promise.all([grid('world'), grid('town'), json('streams.json'), json('rivers_out.json'), json('canals.json')]), { streams, dry, canals } = riversOf(year, wild || [], dug || []);
   if (city) {      // surveyed 1928 ground, river and shore, blended in by the city's own mask
     const [h, w, m] = await Promise.all(['height', 'water', 'mask'].map(k => pixels(`${city}${k}_1928.png`))); town.M = new Uint8Array(town.H.length);

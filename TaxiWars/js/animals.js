@@ -1,7 +1,7 @@
 // Animals, birds and cattle: where they live, how they behave and move, and the trails they wear.
 // Sections (search for the name): Making animal trails | Animal trails | Drawing animals far away | Farm cattle | Drawing animals close up | Finding a way | How animals behave | Bird bodies | Bird poses | Pigeons | Birds | Animals, all together
 
-import { modelFile, textureFile, mapFile } from './files.js';
+import { loadModel, modelFile, textureFile, mapFile } from './files.js';
 import * as THREE from 'three';
 
 /* ============ Making animal trails ========================================================================================== */
@@ -870,7 +870,7 @@ async function createFaunaView({ THREE, renderer, scene, base = modelFile('anima
 
   async function add(url, key, meta) {
     if (kinds.has(key)) return kinds.get(key);
-    const gltf = await loader.loadAsync(url); if (!meta) meta = await fetch(url.replace(/\.glb(\?.*)?$/, '.json')).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+    const gltf = await loadModel(loader, url); if (!meta) meta = await fetch(url.replace(/\.glb(\?.*)?$/, '.json')).then(r => r.ok ? r.json() : {}).catch(() => ({}));
     gltf.scene.updateMatrixWorld(true); const lods = [[], [], []]; let first = null;
     gltf.scene.traverse(o => { if (!o.isSkinnedMesh) return; let n = o.name; if (!/^(LOD|ANTLERS)\d/i.test(n)) n = o.parent?.name || n; const d = /^(?:LOD|ANTLERS)_?(\d)/i.exec(n); if (!d) { console.warn('fauna: ignored mesh', n, 'in', key); return; } o.userData.part = n; if (n !== o.name) o.name = n; first = first || o; lods[Math.min(2, +d[1])].push(o); });
     if (!first) throw new Error(`fauna: no skinned LOD meshes in ${url}`);
