@@ -68,7 +68,7 @@ class Blocks {
     if (sides.includes('t')) this.quad([u0, v0, h1], [u1, v0, h1], [u1, v1, h1], [u0, v1, h1], k); if (sides.includes('b')) this.quad([u0, v1, h0], [u1, v1, h0], [u1, v0, h0], [u0, v0, h0], t);
     if (sides.includes('s')) this.quad([u0, v0, h0], [u1, v0, h0], [u1, v0, h1], [u0, v0, h1], k); if (sides.includes('n')) this.quad([u1, v1, h0], [u0, v1, h0], [u0, v1, h1], [u1, v1, h1], k);
     if (sides.includes('w')) this.quad([u0, v1, h0], [u0, v0, h0], [u0, v0, h1], [u0, v1, h1], k); if (sides.includes('e')) this.quad([u1, v0, h0], [u1, v1, h0], [u1, v1, h1], [u1, v0, h1], k); return this; }
-  mesh(THREE, material) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); return new THREE.Mesh(g, material); }
+  mesh(THREE, material) { const g = new THREE.BufferGeometry(), own = k => new THREE.BufferAttribute(this[k] = new Float32Array(this[k]), 3);      /* the long list goes, only the table stays */ g.setAttribute('position', own('p')); g.setAttribute('normal', own('n')); g.setAttribute('color', own('c')); return new THREE.Mesh(g, material); }
 }
 
 /* ---------- colors, in linear light ---------- */
@@ -92,7 +92,7 @@ class Masonry {
     const flat = (A, B2, r, dir) => { for (let c = 0; c < n;) { if (!A[c] || B2 && B2[c]) { c++; continue; } let e = c; while (e < n && A[e] && !(B2 && B2[e])) e++; const x0 = S(c0 + c), x1 = S(c0 + e), y = Y(r); if (x1 - x0 > .01) this.quad(P(x0, z0, y), P(x1, z0, y), P(x1, z1, y), P(x0, z1, y), dir, L, seed, .95); c = e; } };
     for (let r = r0; r <= r1; r++) { const row = new Uint8Array(n), h = (r + .5) * CHT; if (r < r1) for (let c = 0; c < n; c++) row[c] = full((c0 + c + .5) * CW, h, c0 + c, r) ? 1 : 0; const next = new Map(); if (r < r1) for (let c = 0; c < n;) { if (!row[c]) { c++; continue; } let e = c; while (e < n && row[e]) e++; const key = c * 4096 + e; next.set(key, open.has(key) ? open.get(key) : r); c = e; }
       for (const [key, from] of open) if (!next.has(key)) shut(c0 + floor(key / 4096), c0 + key % 4096, from, r); if (under) flat(under, row, r, up); if (r < r1 && r > r0) flat(row, under, r, down); open = next; under = row; } }
-  mesh(THREE, material) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('aCol', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aKind', new THREE.Float32BufferAttribute(this.k, 3)); return new THREE.Mesh(g, material); }
+  mesh(THREE, material) { const g = new THREE.BufferGeometry(), own = k => new THREE.BufferAttribute(this[k] = new Float32Array(this[k]), 3);      /* the long list goes, only the table stays */ g.setAttribute('position', own('p')); g.setAttribute('normal', own('n')); g.setAttribute('aCol', own('c')); g.setAttribute('aKind', own('k')); return new THREE.Mesh(g, material); }
 }
 /** the game's own bricks and stones (building-parts.js) on plain geometry in a site's axes */
 function masonryMaterial(THREE, quality) { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .93 }); m.name = 'building site masonry'; m.customProgramCacheKey = () => 'sitemasonry' + (quality > 1 ? 'f' : ''); m.onBeforeCompile = s => { s.uniforms.wallTex = wallTex; const V = 'varying vec3 mL, mN, mC, mK, mW, mX;\n';

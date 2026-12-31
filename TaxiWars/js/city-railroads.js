@@ -47,12 +47,13 @@ let MesherRailroadBuild = class Mesher {
     return this;
   }
   geometry(THREE) {
-    const g = new THREE.BufferGeometry(), n = this.p.length / 3;
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.n, v => Math.round(v * 127)), 3, true));
-    g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(this.c, v => Math.round(255 * Math.min(1, v))), 3, true));
-    g.setAttribute('fk', new THREE.BufferAttribute(new Float32Array(this.u), 3));
-    g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1)); g.computeBoundingSphere(); return g;
+    const g = new THREE.BufferGeometry(), n = this.p.length / 3, T = this.made ||= { n: Int8Array.from(this.n, v => Math.round(v * 127)), c: Uint8Array.from(this.c, v => Math.round(255 * Math.min(1, v))), u: new Float32Array(this.u) };      // the long lists go, only the tables stay
+    this.n = this.c = this.u = null; this.p = new Float32Array(this.p); this.i = n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i);
+    g.setAttribute('position', new THREE.BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(T.n, 3, true));
+    g.setAttribute('color', new THREE.BufferAttribute(T.c, 3, true));
+    g.setAttribute('fk', new THREE.BufferAttribute(T.u, 3));
+    g.setIndex(new THREE.BufferAttribute(this.i, 1)); g.computeBoundingSphere(); return g;
   }
 };
 const subRailroadBuild = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], lenRailroadBuild = a => Math.hypot(a[0], a[1], a[2]), normRailroadBuild = a => { const l = lenRailroadBuild(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
