@@ -4,6 +4,7 @@
 import { modelFile } from './files.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { deinterleaveAttribute, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createTireSound } from './tire-sound.js';
 
 /* ============ Cab and suspension ============================================================================================ */
 // Suspension of the 1928 Model A cab: solid axles on transverse leaf springs, lever shocks, tall narrow tyres.
@@ -570,7 +571,7 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
   /** how deep a wheel works into the road: damp ruts give a little, a mud hole a lot */
   const mud = d => clamp(d.wet * (.18 + 1.05 * d.loose) - .06, 0, .85);
 
-  const note = createNote(), spray = createSpray(THREE, scene, { many: phone ? 380 : 900 }), pressed = { at: (x, z) => land.tracks ? land.tracks.at(x, -z) : 0, firm: (x, z, soft) => land.tracks ? land.tracks.firm(x, -z, soft) : 1 };
+  const voice = createTireSound({ few: phone }), note = createNote(), spray = createSpray(THREE, scene, { many: phone ? 380 : 900 }), pressed = { at: (x, z) => land.tracks ? land.tracks.at(x, -z) : 0, firm: (x, z, soft) => land.tracks ? land.tracks.firm(x, -z, soft) : 1 };
   const heard = e => { if (!S) return; if (e.type === 'splash') spray.slam(S.wheels[e.wheel], car, e.force); else if (e.type === 'stuck' && api.on) note('Stuck in the mud. Rock it free: forward, back, forward.'); };
   /** how much the ground takes a print: loose or damp road soil far more than turf */
   const mark = {}, give = (x, y, raw) => { const D = land.roads, top = Math.max(trails.under(x, y, lim0()), water?.top?.(x, y) ?? -1e9); let z = land.height(x, y), v = clamp(raw, .05, .85); if (D?.any(x, y)) { const h = D.height(x, y), d = D.at(x, y, mark, h); if (d.edge > .2) { z = h + d.dz; v = clamp(raw, .10 + .30 * d.loose + .55 * Math.max(0, d.wet - .3), .85); } } return top > z + .04 ? 0 : v; };
@@ -601,7 +602,7 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
     leave(me) { const gone = now; api.on = false; api.rolling = Math.abs(S.speed) > .3 ? 6 : 0; const out = gone.half + 2.4, right = [Math.sin(car.heading), -Math.cos(car.heading)], z = feel(car.x, car.y, {}).y; let side = 1; for (const k of [1, -1]) if (!blocked(car.x + right[0] * out * k, car.y + right[1] * out * k, z + 5.5)) { side = k; break; }
       me.x = car.x + right[0] * out * side; me.y = car.y + right[1] * out * side; me.z = feel(me.x, me.y, {}).y + 5.5; me.pitch = 0; cover()?.car?.(0); note(''); if (mine && !api.rolling) traffic()?.leave(mine.item); return mine; },
     /** nobody at the wheel */ roll(dt) { if (api.on || !(api.rolling > 0)) return; api.rolling -= dt; Object.assign(S.input, { steer: 0, gas: 0, brake: .25, hand: 1 }); bump(dt); S.step(dt); read(); if (Math.abs(S.speed) < .15 || api.rolling <= 0) { api.rolling = 0; if (mine) traffic()?.leave(mine.item); } },
-    step(dt, keys, stick, me) { drive(dt, keys, stick); spray.wheels(S.wheels, car, dt, land.roads); look(dt, me); }, look };
+    step(dt, keys, stick, me) { drive(dt, keys, stick); voice.update(S.wheels, dt); spray.wheels(S.wheels, car, dt, land.roads); look(dt, me); }, look };
 
   /* ---- walls, rails, posts and other vehicles: the body is a row of three round ones. A blow takes the speed into the wall and turns the car by it ---- */
   let gap = null; const last = [null, null, null], RIM = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]), within = new Uint8Array(24);
