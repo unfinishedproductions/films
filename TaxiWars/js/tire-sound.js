@@ -19,7 +19,7 @@ export function tireVoice(w, i, rest, heat = 0, out = {}) {
 }
 export function createTireSound({ rest = [2700, 3200], context = null, few = false } = {}) {
   let A = context, out = null, voices = null, noises = null; const V = {}, heat = [0, 0, 0, 0];
-  const start = () => { try { A ||= new (globalThis.AudioContext || globalThis.webkitAudioContext)(); if (A.state === 'suspended') A.resume(); } catch { return false; } if (out) return true;
+  let dead = false; const start = () => { if (dead) return false; try { A ||= new (globalThis.AudioContext || globalThis.webkitAudioContext)(); if (A.state === 'suspended') A.resume(); } catch { dead = true; return false; } if (out) return true;
     out = A.createGain(); out.gain.value = 0; const lid = A.createDynamicsCompressor(); lid.threshold.value = -16; lid.ratio.value = 5; out.connect(lid); lid.connect(A.destination);
     // saw-toothed, as rubber that sticks and lets go, with two of its upper tones stronger: the body of the tyre rings there
     const N = 14, re = new Float32Array(N), im = new Float32Array(N); for (let k = 1; k < N; k++) im[k] = (k === 2 ? .85 : k === 3 ? .6 : k === 5 ? .4 : 1 / k ** 1.15) * (k & 1 ? 1 : -1); const wave = A.createPeriodicWave(re, im);
