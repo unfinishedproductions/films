@@ -40,7 +40,7 @@ const TUNE = {
   gears: [3.12, 1.85, 1], final: 3.78, reverse: 3.75, power: 1, pace: 1,   // power for its weight against the cab's; pace: speeds at which it changes gear
   lock: .5, steerRate: .95,           // rad, rad/s at the road wheels
   drag: .9, roll: .018,
-  mudSink: .11, mudDrag: .32, digMax: .07, squash: .4,    // squash: share of the sinking that lies below the track the wheel has pressed (js/ground.js draws that one)
+  mudSink: .11, mudDrag: .24, digMax: .055, squash: .4,    // squash: share of the sinking that lies below the track the wheel has pressed (js/ground.js draws that one)
   climb: .36, most: 3.4e4, lift: 2.2,   // what lies higher than this over the foot of a wheel is a wall or another street, m; most a wheel is ever pushed, N; how fast a wheel is set on top of what it stands in, m/s
   // one blow of this size breaks the thing outright; smaller blows add up as (blow / limit) ^ wear
   limit: { tyre: 34000, rim: 72000, leaf: 14, shock: 18, axle: 105000 }, wear: { tyre: 4, rim: 3, leaf: 3.5, shock: 4, axle: 4 }, floor: .23,
@@ -52,7 +52,7 @@ const TUNE = {
 const SURFACES = {
   paving: { kind: 1, grip: .80, slide: .66, peak: .17, rough: .0006, roll: 0 }, setts: { kind: 2, grip: .72, slide: .57, peak: .17, rough: .0020, roll: .004 },
   dirt: { kind: 3, grip: .66, slide: .59, peak: .18, rough: .010, roll: .012 }, grass: { kind: 4, grip: .40, slide: .33, peak: .24, rough: .008, roll: .045 },
-  mud: { kind: 5, grip: .56, slide: .46, peak: .34, rough: .010, roll: .02 }, water: { kind: 6, grip: .42, slide: .34, peak: .3, rough: .01, roll: .03 } };
+  mud: { kind: 5, grip: .60, slide: .50, peak: .34, rough: .010, roll: .02 }, water: { kind: 6, grip: .42, slide: .34, peak: .3, rough: .01, roll: .03 } };
 const G = 9.81, CAB = { R0: .37846, HUB: .373, TRACK: .711, BASE: 2.629, CGZ: -1.39, length: 13, width: 5 };      // wheel radius, its middle at rest, half the track, wheelbase, centre of gravity behind the front axle (m); length and width of the body (ft)
 const NAMES = ['FL', 'FR', 'RL', 'RR'], SIDE = [1, -1, 1, -1];
 const ROW = .045, DU = .05, NU = 7;
@@ -177,7 +177,7 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
 
   // ------------------------------------------------------------ the tyre against the road
   /** the most this wheel can hold now, as a share of its load. Mud under it takes some away, and a tyre pressed twice as hard holds less than twice as much */
-  const hold = (w, f) => T.gripMax * w.grip * (1 - .5 * w.soft) * (w.off ? .7 : w.flat ? .75 : 1) * clampCabSuspension(1.08 - .08 * w.load / rest[f], .72, 1.1);
+  const hold = (w, f) => T.gripMax * w.grip * (1 - .35 * w.soft) * (w.off ? .7 : w.flat ? .75 : 1) * clampCabSuspension(1.08 - .08 * w.load / rest[f], .72, 1.1);
   /** share of that hold which a slip of k times the best one gives: it rises softly, is full at 1, then the tyre lets go and slides */
   const curve = (k, sl) => k < 1 ? k * (1.5 - .5 * k * k) : sl + (1 - sl) * Math.exp(-(k - 1) * 1.1);
   // the underside of the body: three points on each side. It rests on a street's edge or on the ridge between deep ruts instead of falling through
