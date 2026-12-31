@@ -29,22 +29,29 @@ const TUNE = {
   cg: .66, rollC: .46,                // heights: centre of gravity, roll centre
   spring: [20500, 23500],             // N/m at each end of the leaf spring
   arm: [.46, .54],                    // half the length of the spring, m
-  leafRub: 80,                       // dry friction between the leaves, N
+  leafRub: 190,                      // dry friction between the leaves, N: it swallows the small shakes of a paved street and hardly touches the big swings in ruts and mud
   belly: .30,                         // underside of the body above the road at rest, m
   bump: [430, 500], rebound: [880, 1020],   // lever shocks, N s/m
   stopAt: .05, stopK: 2e5, metal: .08, droop: -.2,   // travel (m) where the rubber starts, its stiffness, where metal meets metal
   tyreK: 66000, rimK: 4.2e5, section: .078,  // per 5 cm of tread and row; stiffness once pinched to the rim; depth of tyre
-  gripMax: .85,
-  brakeT: [640, 500], handT: 520,     // N m at one wheel
+  gripMax: 1,                         // the grip itself comes with the ground, see SURFACES
+  brakeT: [960, 640], handT: 950,     // N m at one wheel
   gears: [3.12, 1.85, 1], final: 3.78, reverse: 3.75, power: 1, pace: 1,   // power for its weight against the cab's; pace: speeds at which it changes gear
   lock: .5, steerRate: .95,           // rad, rad/s at the road wheels
   drag: .9, roll: .018,
-  mudSink: .11, mudDrag: .32, digMax: .07,
+  mudSink: .11, mudDrag: .32, digMax: .07, squash: .4,    // squash: share of the sinking that lies below the track the wheel has pressed (js/ground.js draws that one)
+  climb: .36, most: 3.4e4, lift: 2.2,   // what lies higher than this over the foot of a wheel is a wall or another street, m; most a wheel is ever pushed, N; how fast a wheel is set on top of what it stands in, m/s
   // one blow of this size breaks the thing outright; smaller blows add up as (blow / limit) ^ wear
   limit: { tyre: 34000, rim: 72000, leaf: 14, shock: 18, axle: 105000 }, wear: { tyre: 4, rim: 3, leaf: 3.5, shock: 4, axle: 4 }, floor: .23,
   damage: 1,                          // overall scale; 0 = nothing ever breaks
 };
 
+// Grip of each ground for tall, narrow, hard tyres. grip: the most it gives, slide: once the tyre slides, peak: how far it slips before that (rad), rough: grain felt as a shake (m), roll: drag as a share of the weight.
+// From measured tables: dry asphalt .8 to .9 and .75 sliding, earth road dry .68 and .65, wet .55 and .4 to .5, gravel .6 and .55 (J. Y. Wong, Theory of Ground Vehicles); turf, stone blocks and mud are estimates between those.
+const SURFACES = {
+  paving: { kind: 1, grip: .80, slide: .66, peak: .17, rough: .0006, roll: 0 }, setts: { kind: 2, grip: .72, slide: .57, peak: .17, rough: .0020, roll: .004 },
+  dirt: { kind: 3, grip: .66, slide: .59, peak: .18, rough: .010, roll: .012 }, grass: { kind: 4, grip: .40, slide: .33, peak: .24, rough: .008, roll: .045 },
+  mud: { kind: 5, grip: .56, slide: .46, peak: .34, rough: .010, roll: .02 }, water: { kind: 6, grip: .42, slide: .34, peak: .3, rough: .01, roll: .03 } };
 const G = 9.81, CAB = { R0: .37846, HUB: .373, TRACK: .711, BASE: 2.629, CGZ: -1.39, length: 13, width: 5 };      // wheel radius, its middle at rest, half the track, wheelbase, centre of gravity behind the front axle (m); length and width of the body (ft)
 const NAMES = ['FL', 'FR', 'RL', 'RR'], SIDE = [1, -1, 1, -1];
 const ROW = .045, DU = .05, NU = 7;
@@ -59,18 +66,19 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
   // ------------------------------------------------------------ the road, remembered on a grid
   // Cells are kept by their place in the world, so a wheel pays only for ground it has not met, the rear wheels
   // use what the front ones found, and the answer does not depend on the frame rate. Larger cells at speed.
-  const CELLS = [.05, .075, .1], N = 256, M = N - 1, grids = CELLS.map(c => ({ c, tag: new Float64Array(N * N).fill(NaN), when: new Float32Array(N * N), y: new Float32Array(N * N), wet: new Float32Array(N * N), soft: new Float32Array(N * N), grip: new Float32Array(N * N), rough: new Float32Array(N * N) }));
-  let grid = grids[0], from = null, clock = 0, fresh = 0, base = 0; const out = {};
+  const CELLS = [.05, .075, .1], N = 256, M = N - 1, grids = CELLS.map(c => ({ c, tag: new Float64Array(N * N).fill(NaN), when: new Float32Array(N * N), y: new Float32Array(N * N), wet: new Float32Array(N * N), soft: new Float32Array(N * N), grip: new Float32Array(N * N), slide: new Float32Array(N * N), peak: new Float32Array(N * N), rough: new Float32Array(N * N), roll: new Float32Array(N * N), kind: new Uint8Array(N * N), ask: new Float32Array(N * N) }));
+  let grid = grids[0], from = null, clock = 0, fresh = 0, base = 0, reach = 1e9, pin = null; const out = {};      // reach: nothing higher than this is ground for the wheel that asks, m over base. Streets lie one above the other here
   function cell(ix, iz) {
     const k = (ix & M) + (iz & M) * N, tag = ix * 67108864 + iz, g = grid, same = g.tag[k] === tag;
-    if (same && (clock - g.when[k] < 1.5 || fresh > 60)) return k;      // looked at again now and then: ruts and water change
+    if (same) { const d = reach - g.ask[k]; if (!(g.y[k] > reach + .03 && d < -.12 || d > .25 && g.y[k] < reach - 1) && (clock - g.when[k] < 1.5 || fresh > 60)) return k; }      // looked at again now and then: ruts and water change; and when the wheel has come to another level
     if (from && !same) {            // just changed cell size: carry over what the other grid knows
       const o = from, i = Math.round(ix * g.c / o.c), j = Math.round(iz * g.c / o.c), n = (i & M) + (j & M) * N;
-      if (o.tag[n] === i * 67108864 + j && clock - o.when[n] < 1.5) { g.tag[k] = tag; g.when[k] = o.when[n]; g.y[k] = o.y[n]; g.wet[k] = o.wet[n]; g.soft[k] = o.soft[n]; g.grip[k] = o.grip[n]; g.rough[k] = o.rough[n]; return k; }
+      if (o.tag[n] === i * 67108864 + j && clock - o.when[n] < 1.5 && Math.abs(o.ask[n] - reach) < .3) { g.tag[k] = tag; for (const q of KEEP) g[q][k] = o[q][n]; return k; }
     }
-    out.water = 0; out.soft = 0; out.grip = 1; out.rough = 0; const r = sample(ix * g.c * unit, iz * g.c * unit, out) || out; S.samples++; fresh++;
-    g.tag[k] = tag; g.when[k] = clock + (ix * 7 + iz * 13 & 15) * .05; g.y[k] = r.y / unit - base; g.wet[k] = r.water || 0; g.soft[k] = r.soft || 0; g.grip[k] = r.grip ?? 1; g.rough[k] = r.rough || 0; return k;
+    out.water = 0; out.soft = 0; out.grip = 1; out.slide = 0; out.peak = .17; out.rough = 0; out.roll = 0; out.kind = 0; const r = sample(ix * g.c * unit, iz * g.c * unit, out, (reach + base) * unit) || out; S.samples++; fresh++;
+    g.tag[k] = tag; g.when[k] = clock + (ix * 7 + iz * 13 & 15) * .05; g.y[k] = r.y / unit - base; g.wet[k] = r.water || 0; g.soft[k] = r.soft || 0; g.grip[k] = r.grip ?? 1; g.slide[k] = r.slide || r.grip * .85; g.peak[k] = r.peak || .17; g.rough[k] = r.rough || 0; g.roll[k] = r.roll || 0; g.kind[k] = r.kind || 0; g.ask[k] = reach; return k;
   }
+  const KEEP = ['when', 'y', 'wet', 'soft', 'grip', 'slide', 'peak', 'rough', 'roll', 'kind', 'ask'];
   const grain = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s) - .5; };
   function height(x, z) {
     const c = grid.c, a = x / c, b = z / c, i = Math.floor(a), j = Math.floor(b), f = a - i, g = b - j, Y = grid.y;
@@ -80,14 +88,14 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
 
   // ------------------------------------------------------------ state
   const st = { X: 0, Z: 0, h: 0, vx: 0, vz: 0, r: 0, Y: 0, vY: 0, th: 0, vth: 0, ph: 0, vph: 0, yA: [HUB, HUB], vA: [0, 0], ti: [0, 0], vt: [0, 0], steer: 0, pull: 0 };
-  const W = NAMES.map((k, i) => ({ name: k, X: 0, Z: 0, y: 0, hub: 0, load: 0, travel: 0, slip: 0, water: 0, soft: 0, raw: 0, contact: false, spin: 0, w: 0, sink: 0, dig: 0, q: 0, pack: 0, dv: 0, grip: 1, rough: 0, noise: 0, inWater: false, blow: null, side: SIDE[i], v: 0, long: 0, lat: 0, push: 0, wall: 0, rim: 0, pen: 0 }));
+  const W = NAMES.map((k, i) => ({ name: k, X: 0, Z: 0, y: 0, hub: 0, load: 0, travel: 0, slip: 0, water: 0, soft: 0, raw: 0, contact: false, spin: 0, w: 0, sink: 0, dig: 0, q: 0, pack: 0, dv: 0, grip: 1, rough: 0, noise: 0, inWater: false, blow: null, side: SIDE[i], v: 0, long: 0, lat: 0, push: 0, wall: 0, rim: 0, pen: 0, slide: .8, peak: .17, roll: 0, kind: 0, mu: 1, bury: 0, use: 0, rub: 0, skid: 0, lock: false }));
   const S = {
     input: { gas: 0, brake: 0, steer: 0, hand: 0 }, wheels: W, tune: T, state: st, samples: 0, speed: 0, rpm: 0, gear: 1, stuck: false, enabled: true, moveRoot: true, origin: { x: 0, y: 0, z: 0 },
     health: { leaf: [1, 1, 1, 1], shock: [1, 1, 1, 1], axle: [1, 1], tyre: [1, 1, 1, 1], rim: [1, 1, 1, 1] },
   };
   const H = S.health, bend = [0, 0, 0, 0];     // bend: lean of each wheel from a bent axle, rad
   const share = [(BASE + CGZ) / BASE, -CGZ / BASE], pre = [T.sprung * G * share[0] / 2, T.sprung * G * share[1] / 2], rest = [pre[0] + T.unsprung[0] * G / 2, pre[1] + T.unsprung[1] * G / 2];
-  let left = 0, gearWait = 0, stuckT = 0, stillT = 0, queue = [], host = null, aside = false, longA = 0, kick = 0;
+  let left = 0, gearWait = 0, stuckT = 0, stillT = 0, queue = [], host = null, aside = false, longA = 0, kick = 0, clutch = 1, pedal = 0, tick = 0;
   const say = (type, wheel, force) => queue.push({ type, wheel, force: clampCabSuspension(force, 0, 1) });
   const flush = () => { const q = queue; queue = []; for (const e of q) onEvent(e); };
 
@@ -130,23 +138,24 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
   // ------------------------------------------------------------ one tyre on the road
   // Every tread point presses along its own radius, so a hole's far edge pushes back as well as up.
   function touch(i, X, Z, hd, yc, tilt, vy, vl) {
-    const w = W[i], sh = Math.sin(hd), ch = Math.cos(hd), flat = w.flat, R = RS * (w.off ? .16 : flat ? .3 : CAB.R0), K = T.tyreK * (w.off ? 5 : flat ? 2.2 : 1), sec = w.off ? 9 : flat ? .02 : T.section;
-    const c = cell(Math.round(X / grid.c), Math.round(Z / grid.c)); w.water = grid.wet[c]; w.soft = w.raw = grid.soft[c]; if (tracks && w.raw > 0) { w.soft *= tracks.firm(X * unit, Z * unit, w.raw); if (w.water > 0) w.water = Math.max(0, w.water - tracks.at(X * unit, Z * unit) / unit); } w.grip = grid.grip[c]; w.rough = grid.rough[c];
+    const w = W[i], sh = Math.sin(hd), ch = Math.cos(hd), flat = w.flat, R = RS * (w.off ? .16 : flat ? .3 : CAB.R0), K = T.tyreK * (w.off ? 5 : flat ? 2.2 : 1), sec = w.off ? 9 : flat ? .02 : T.section; reach = pin ?? yc - R + T.climb;
+    const c = cell(Math.round(X / grid.c), Math.round(Z / grid.c)); w.water = grid.wet[c]; w.soft = w.raw = grid.soft[c]; if (tracks && w.raw > 0) { w.soft *= tracks.firm(X * unit, Z * unit, w.raw); if (w.water > 0) w.water = Math.max(0, w.water - tracks.at(X * unit, Z * unit) / unit); } w.grip = grid.grip[c]; w.slide = grid.slide[c]; w.peak = grid.peak[c]; w.roll = grid.roll[c]; w.kind = grid.kind[c]; w.rough = grid.rough[c];
     // stones and joints too small for the grid, felt as a fine shake
     let n = 0; if (w.rough > 0) { const a = (X * sh + Z * ch) / .11, k = Math.floor(a), t = a - k; n = (grain(k, i & 1) * (1 - t) + grain(k + 1, i & 1) * t) * Math.min(w.rough, .03) * .8; }
-    const drop = w.sink + w.dig * Math.max(0, 1 - (w.q / .45) ** 2) - n;
-    let F = 0, push = 0, wall = 0, rim = 0, deep = 0, top = -1e9;
+    const drop = w.sink * T.squash + w.dig * Math.max(0, 1 - (w.q / .45) ** 2) - n;
+    let F = 0, push = 0, wall = 0, rim = 0, deep = 0, top = -1e9, under = 0; const most = pin === null ? reach - drop : 1e9;
     for (let k = -NU; k <= NU; k++) {
       const u = k * DU, au = Math.abs(u); if (au >= R) continue; const low = .3 * Math.sqrt(R * R - u * u);   // ground higher than the hub: mostly a wall, but it still lifts
       const px = X + sh * u, pz = Z + ch * u, ya = height(px + ch * ROW, pz - sh * ROW) - drop, yb = height(px - ch * ROW, pz + sh * ROW) - drop, sl = clampCabSuspension((ya - yb) / (2 * ROW), -1.4, 1.4);
       for (let s = 0; s < 2; s++) {
-        const y = s ? yb : ya, dy = Math.max(yc + (s ? -ROW : ROW) * tilt - y, low), d = Math.sqrt(u * u + dy * dy), pen = R - d; if (pen <= 0) continue;
+        const y = s ? yb : ya; if (y > most) { if (au < .11) under = Math.max(under, y - yc + R); else if (vl * u > 0) push -= Math.sign(u) * 7000; continue; }      // higher than a wheel can climb: a wall in its way. Over its hub: the ground has come up round it
+        const dy = Math.max(yc + (s ? -ROW : ROW) * tilt - y, low), d = Math.sqrt(u * u + dy * dy); let pen = R - d; if (pen <= 0) continue; if (pen > deep) deep = pen; if (pen > sec + .05) pen = sec + .05;
         const nu = u / d, ny = dy / d, close = vl * nu * .15 - vy * ny; let f = K * pen, fr = 0; if (pen > sec) { fr = T.rimK * (pen - sec) * (close > 0 ? 1 : .25); f += fr; }
-        f *= 1 + clampCabSuspension(.13 * close, -.55, .8); F += f * ny; push -= f * nu; wall -= f * ny * sl; rim += fr + f * .25; if (pen > deep) deep = pen; if (y > top) top = y;
+        f *= 1 + clampCabSuspension(.13 * close, -.55, .8); F += f * ny; push -= f * nu; wall -= f * ny * sl; rim += fr + f * .25; if (y > top) top = y;
       }
     }
-    const big = Math.hypot(F, push); if (big > 1.5e5) { const s = 1.5e5 / big; F *= s; push *= s; wall *= s; }
-    w.load = F; w.push = push; w.wall = clampCabSuspension(wall, -F, F); w.rim = rim; w.pen = deep; w.contact = F > 0; w.low = top > -1e8 ? top : yc - R;
+    const big = Math.hypot(F, push), most_ = deep > sec + .05 ? rest[i >> 1] * 2.6 : T.most; if (big > most_) { const s = most_ / big; F *= s; push *= s; wall *= s; }
+    w.load = F; w.push = push; w.wall = clampCabSuspension(wall, -F, F); w.rim = rim; w.pen = deep; w.bury = Math.max(0, deep - sec - .05); if (under) { F = w.load = Math.max(F, rest[i >> 1]); w.push = 0; w.bury = under; } w.contact = F > 0; w.low = top > -1e8 ? top : yc - R;
   }
 
   // ------------------------------------------------------------ engine
@@ -159,11 +168,20 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
       if (g === 1 && v > 6.6 * T.pace || g === 2 && v > 11.8 * T.pace) { S.gear++; gearWait = .45; } else if (g === 3 && v < 8 * T.pace || g === 2 && v < 3 * T.pace) { S.gear--; gearWait = .35; }
     }
     const ratio = (S.gear < 0 ? -T.reverse : T.gears[S.gear - 1]) * T.final, rpm = Math.abs(spin * ratio) * 9.549; S.rpm += (Math.max(rpm, 480 + 900 * Math.abs(gas) * (v < 2 ? 1 : 0)) - S.rpm) * Math.min(1, h * 9);
-    if (gearWait > 0) return 0;
+    if (gearWait > 0) { clutch = 0; return 0; } clutch = Math.min(1, clutch + h * 3.2);
     const q = rpm < 1400 ? 173 : rpm < 2200 ? 173 - (rpm - 1400) * .055 : rpm < 2800 ? 129 - (rpm - 2200) * .035 : Math.max(0, 108 - (rpm - 2800) * .18);
     if (!gas) return rpm > 650 ? -30 * Math.sqrt(T.power) * ratio * Math.sign(spin * ratio) : 0;
-    return q * T.power * Math.abs(gas) * ratio * .88 * (.35 + .65 * life);
+    return q * T.power * Math.abs(gas) * ratio * .88 * (.35 + .65 * life) * (.15 + .85 * clutch);
   }
+
+  // ------------------------------------------------------------ the tyre against the road
+  /** the most this wheel can hold now, as a share of its load. Mud under it takes some away, and a tyre pressed twice as hard holds less than twice as much */
+  const hold = (w, f) => T.gripMax * w.grip * (1 - .5 * w.soft) * (w.off ? .7 : w.flat ? .75 : 1) * clampCabSuspension(1.08 - .08 * w.load / rest[f], .72, 1.1);
+  /** share of that hold which a slip of k times the best one gives: it rises softly, is full at 1, then the tyre lets go and slides */
+  const curve = (k, sl) => k < 1 ? k * (1.5 - .5 * k * k) : sl + (1 - sl) * Math.exp(-(k - 1) * 1.1);
+  // the underside of the body: three points on each side. It rests on a street's edge or on the ridge between deep ruts instead of falling through
+  const BELLY = [.42, -.42].flatMap(x => [1.25, 0, -1.15].map(z => ({ x: x * TRACK / CAB.TRACK, z: z * BASE / CAB.BASE, y: -1e9 }))); let hung = 0;
+  function underside(sh, ch) { hung = 0; for (const b of BELLY) { const y = st.Y + T.belly + b.x * st.ph - b.z * st.th; reach = y + .16; const gy = height(st.X + ch * b.x + sh * b.z, st.Z - sh * b.x + ch * b.z); b.y = gy > y - .1 ? gy : -1e9; if (b.y > -1e8) hung++; } }
 
   // ------------------------------------------------------------ one fixed step
   const fs = [0, 0, 0, 0], HOLD = { gas: 0, brake: 1, steer: 0, hand: 1 }; let parked = false;
@@ -185,7 +203,7 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
       const top = T.lock / (1 + (u / 9.5) ** 2), want = clampCabSuspension(inp.steer || 0, -1, 1) * top, rate = T.steerRate * (Math.abs(u) < 1 ? .55 : 1) * h; st.steer += clampCabSuspension(want - st.steer, -rate, rate);
     }
     const turn = st.steer + st.pull + bend[0] * .4 - bend[1] * .4;
-    let gas = clampCabSuspension(inp.gas || 0, -1, 1), brake = clampCabSuspension(inp.brake || 0, 0, 1); if (driving && gas && gas * u < -.4 && Math.abs(u) > 1.2) { brake = Math.max(brake, Math.abs(gas)); gas = 0; }
+    let gas = clampCabSuspension(inp.gas || 0, -1, 1), brake = clampCabSuspension(inp.brake || 0, 0, 1); if (driving && gas && gas * u < -.4 && Math.abs(u) > 1.2) { brake = Math.max(brake, Math.abs(gas)); gas = 0; } pedal += clampCabSuspension(gas - pedal, -h * 7, h * 4.5); if (gas * pedal < 0 || !gas && Math.abs(pedal) < .02) pedal = 0; gas = pedal;
     const torque = driving ? drive(gas, (W[2].w + W[3].w) / 2) : 0;
 
     // springs, shocks, stops: from the axles to the body
@@ -209,29 +227,30 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
       touch(i, X, Z, st.h + de, w.hub, st.ti[f], st.vA[f] + x * st.vt[f], vl); w.lat = vs;
     }
     if (driving && torque) {                                         // open differential: neither side gets more than the weaker can take
-      const lim = i => { const w = W[i], m = T.gripMax * Math.min(w.grip, 1 - .55 * w.soft); return m * w.load * R0 + 160; }; t[0] = t[1] = Math.sign(torque) * Math.min(Math.abs(torque) / 2, lim(2), lim(3));
+      const lim = i => hold(W[i], 1) * W[i].load * R0 + 160; t[0] = t[1] = Math.sign(torque) * Math.min(Math.abs(torque) / 2, lim(2), lim(3));
     }
     for (let i = 0; i < 4; i++) {
       const f = i >> 1, w = W[i], x = WX[i], z = WZ[i] - CGZ, de = f ? 0 : turn, sd = Math.sin(de), cd = Math.cos(de), vl = w.v, vs = w.lat, Nn = w.load, av = Math.abs(vl);
-      let mu = T.gripMax * Math.min(w.grip, 1 - .55 * w.soft) * (w.off ? .7 : w.flat ? .75 : 1); if (w.water > .006 && av > 15) mu *= 1 - clampCabSuspension((av - 15) / 25, 0, .6) * clampCabSuspension(w.water / .02, 0, 1);
+      let mu = hold(w, f); if (w.water > .006 && av > 15) mu *= 1 - clampCabSuspension((av - 15) / 25, 0, .6) * clampCabSuspension(w.water / .02, 0, 1);
       const lim = mu * Nn, I = 2.4, Rr = RS * (w.off ? .16 : w.flat ? .3 : .365);
-      let Fy = -lim * Math.tanh(vs / (.11 * av + .1)), Fx = 0;
+      const sl = w.slide / Math.max(.05, w.grip), vd = (av + .9) * w.peak, ky = Math.abs(vs) / vd; let Fy = -lim * Math.sign(vs) * curve(ky, sl), Fx = 0, kk = ky, rub = Math.abs(vs) * clampCabSuspension((ky - .6) * 2.5, 0, 1); w.lock = false;
       if (driving && !w.off) {
         const Tb = h * (brake * T.brakeT[f] + (f ? (inp.hand || 0) * T.handT : 0)), w1 = w.w + (f ? t[i - 2] : 0) * h / I, mq = T.mass / 4, L = lim * h, den = Rr * Rr / I + 1 / mq;
         let J = clampCabSuspension(-vl * mq, -L, L), jb = J * Rr - w1 * I, done = false;
         if (Tb > 0 && Math.abs(jb) <= Tb) { w.w = 0; done = true; }                         // locked, or holding still
         else { jb = Tb > 0 ? -Math.sign(w1 || jb) * Tb : 0; J = clampCabSuspension(((w1 + jb / I) * Rr - vl) / den, -L, L); }
         const sx = done ? -vl : w1 * Rr - vl;
-        if (Math.abs(J) >= L * .999 && L > 0) { const m = Math.hypot(sx, vs) || 1; if (m > .25) { J = L * Math.abs(sx) / m * Math.sign(J); Fy = -lim * vs / m; } else Fy *= .3; } else { const r = Math.sqrt(Math.max(0, lim * lim - (J / h) ** 2)); Fy = clampCabSuspension(Fy, -r, r); }
+        if (Math.abs(J) >= L * .999 && L > 0) { const m = Math.hypot(sx, vs) || 1; if (m > .25) { kk = m / vd; const q = kk > 1 ? curve(kk, sl) : 1; J = L * q * Math.abs(sx) / m * Math.sign(J); Fy = -lim * q * vs / m; rub = m; w.lock = done && av > .5; } else Fy *= .3; } else if (lim > 0) { const e = Math.min(1, Math.abs(J / h / lim)); Fy *= Math.sqrt(1 - e * e); const kx = 1 - Math.sqrt(1 - e); kk = Math.hypot(ky, kx); rub = Math.hypot(vs, kx * vd) * clampCabSuspension((kk - .6) * 2.5, 0, 1); }      // what pulls or brakes can't hold sideways as well
         if (!done) w.w = clampCabSuspension(w1 + (jb - J * Rr) / I, -80, 200 / Rr); Fx = J / h; w.slip = w.w * Rr - vl;
       } else { w.w = vl / Rr; w.slip = 0; }
+      w.mu = mu; w.rub += (rub - w.rub) * h * 40; w.skid += (lim * rub - w.skid) * h * 40; w.use = kk;      // rub: how fast rubber slides over the road, m/s; skid: the power that goes into it, W
       w.spin = (w.spin + w.w * h) % 6283.18530718;
 
       // mud: sinks, drags, and spinning digs a pit that the cab can be rocked out of
       const soft = w.soft, press = clampCabSuspension(Nn / rest[f], 0, 1.7); w.sink += ((Nn > 0 ? T.mudSink * soft ** 1.3 * Math.sqrt(press) : 0) - w.sink) * h * (3 + av * 2);
       w.q += vl * h; if (Math.abs(w.q) > .45 || soft < .15) { w.q = 0; w.dig = 0; w.pack = 0; }
       if (soft > .15 && Nn > 0) { w.pack = Math.min(1, w.pack + av * h * 2); const sl = Math.abs(w.slip); if (sl > .6) w.dig = Math.min(T.digMax * soft, w.dig + .0035 * sl * soft * h); }
-      const roll = T.roll + (w.flat ? .11 : 0) + (w.off ? .55 : 0) + bend[i] * .5 + T.mudDrag * (w.sink / T.mudSink) * (1 - .68 * w.pack) + clampCabSuspension(w.rough, 0, .03) * .5;
+      const roll = T.roll + (w.flat ? .11 : 0) + (w.off ? .55 : 0) + bend[i] * .5 + T.mudDrag * (w.sink / T.mudSink) * (1 - .68 * w.pack) + w.roll;
       let loss = -(roll * Nn + 66 * (deep.depth ? 0 : clampCabSuspension(w.water, 0, .4)) * av * av) * sat(vl / .06);
       const pit = w.dig ? -Nn * 2 * w.dig * w.q / .2025 : 0;
       if (w.water > .012 && av > 2) { if (!w.inWater) { w.inWater = true; say('splash', i, w.water * av * .9); } } else if (w.water < .004) w.inWater = false;
@@ -247,6 +266,9 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
     }
     st.pull += (clampCabSuspension(kp / 2600, -.1, .1) - st.pull) * h * 14;
 
+    // resting on the underside
+    if (driving && !(tick++ & 7)) underside(sh, ch);
+    if (hung && driving) for (const b of BELLY) { if (b.y < -1e8) continue; const e = b.y - (st.Y + T.belly + b.x * st.ph - b.z * st.th); if (e <= 0) continue; const v = st.vY + b.x * st.vph - b.z * st.vth, F = Math.min(2.2e4, Math.max(0, 7e4 * Math.min(e, .25) - 3500 * v)), pz = u - st.r * b.x, px = s + st.r * b.z, m = Math.hypot(px, pz) || 1, q = -.42 * F * Math.min(1, m / .3) / m; By += F; Bth -= b.z * F; Bph += b.x * F; FX += q * px; FZ += q * pz; MZ += b.z * q * px - b.x * q * pz; }
     // the plane
     if (driving) {
       FZ -= T.drag * u * Math.abs(u); const ax = FX / T.mass, az = FZ / T.mass;
@@ -272,12 +294,14 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
     }
     st.Y += st.vY * h; st.th = clampCabSuspension(st.th + st.vth * h, -.6, .6); st.ph = clampCabSuspension(st.ph + st.vph * h, -.6, .6);
     for (let f = 0; f < 2; f++) { st.yA[f] += st.vA[f] * h; st.ti[f] = clampCabSuspension(st.ti[f] + st.vt[f] * h, -.5, .5); }
+    // a wheel that stands deep in something hard (a kerb taken at speed, a street that has just come in) is set on top of it, not shot off it
+    for (let i = 0; i < 4; i++) if (W[i].bury > 0) { const f = i >> 1, d = Math.min(W[i].bury, T.lift * h); st.yA[f] += d / 2; st.ti[f] = clampCabSuspension(st.ti[f] + SIDE[i] * d / (2 * TRACK), -.5, .5); const z = WZ[i] - CGZ, x = WX[i]; st.Y += d / 4; st.th -= z * d / (BASE * BASE); st.ph += x * d / (4 * TRACK * TRACK); if (W[i].bury > .12) { st.vA[f] = clampCabSuspension(st.vA[f], -.5, .8); st.vY = clampCabSuspension(st.vY, -1, .8); st.vt[f] *= .9; st.vth *= .97; st.vph *= .97; } else if (st.vA[f] < 0) st.vA[f] *= .9; }
   }
 
   // ------------------------------------------------------------ putting the cab down
-  function settle() {
-    S.inWater(null); readTyres(); left = 0; for (const w of W) Object.assign(w, { sink: 0, dig: 0, q: 0, pack: 0, blow: null, w: 0, slip: 0 });
-    const sh = Math.sin(st.h), ch = Math.cos(st.h), y = [], dig = W.map((w, i) => { const x = WX[i], z = WZ[i] - CGZ, f = i >> 1, X = st.X + ch * x + sh * z, Z = st.Z - sh * x + ch * z; fresh = 0; const soft = grid.soft[cell(Math.round(X / grid.c), Math.round(Z / grid.c))]; w.sink = T.mudSink * soft ** 1.3; let a = height(X, Z) - 1.5, b = a + 3; for (let k = 0; k < 26; k++) { const m = (a + b) / 2; touch(i, X, Z, st.h, m, 0, 0, 0); if (w.load > rest[f]) a = m; else b = m; } y[i] = a; return a; });
+  function settle(top = st.Y + T.climb) {      // top: which street, where several lie over each other, m over base
+    S.inWater(null); hung = 0; pedal = 0; clutch = 1; readTyres(); left = 0; for (const w of W) Object.assign(w, { sink: 0, dig: 0, q: 0, pack: 0, blow: null, w: 0, slip: 0 });
+    const sh = Math.sin(st.h), ch = Math.cos(st.h), y = [], dig = W.map((w, i) => { const x = WX[i], z = WZ[i] - CGZ, f = i >> 1, X = st.X + ch * x + sh * z, Z = st.Z - sh * x + ch * z; fresh = 0; pin = reach = top; const soft = grid.soft[cell(Math.round(X / grid.c), Math.round(Z / grid.c))]; w.sink = T.mudSink * soft ** 1.3; let a = height(X, Z) - 1.5, b = a + 3; for (let k = 0; k < 26; k++) { const m = (a + b) / 2; touch(i, X, Z, st.h, m, 0, 0, 0); if (w.load > rest[f]) a = m; else b = m; } pin = null; y[i] = a; return a; });
     for (let f = 0; f < 2; f++) { st.yA[f] = (dig[2 * f] + dig[2 * f + 1]) / 2; st.ti[f] = (dig[2 * f] - dig[2 * f + 1]) / (2 * TRACK); st.vA[f] = st.vt[f] = 0; }
     st.th = (st.yA[1] - st.yA[0]) / BASE; st.ph = (st.ti[0] + st.ti[1]) / 2; st.Y = st.yA[0] - HUB + (0 - CGZ) * st.th; st.vY = st.vth = st.vph = 0; st.vx = st.vz = st.r = 0; st.pull = 0;
     const dmg = T.damage, q = queue; parked = true; T.damage = 0; const { X, Z } = st;
@@ -287,8 +311,8 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
   // where root's origin lies in the cab's own plan (root may be a group around the cab)
   const off = new V3(); { root.updateWorldMatrix(true, true); const inv = new THREE.Matrix4().copy(cab.root.matrixWorld).invert(); off.setFromMatrixPosition(root.matrixWorld).applyMatrix4(inv); }
   const toCG = (x, z, a) => { const dx = -off.x, dz = CGZ - off.z; st.X = x / unit + Math.cos(a) * dx + Math.sin(a) * dz; st.Z = z / unit - Math.sin(a) * dx + Math.cos(a) * dz; st.h = a; };
-  function rebase() { const y = sample(st.X * unit, st.Z * unit, out).y / unit, b = Math.round(y); if (b !== base) { const d = base - b; base = b; forget(); st.Y += d; st.yA[0] += d; st.yA[1] += d; } }
-  S.place = (X, Z, heading = 0) => { grid = grids[0]; from = null; fresh = 0; toCG(X, Z, heading); rebase(); settle(); host = null; aside = false; pose(); return S; };
+  function rebase(at) { const y = sample(st.X * unit, st.Z * unit, out, at === undefined ? (st.Y + base + T.climb) * unit : at).y / unit, b = Math.round(y); if (b !== base) { const d = base - b; base = b; forget(); st.Y += d; st.yA[0] += d; st.yA[1] += d; } }
+  S.place = (X, Z, heading = 0, level) => { grid = grids[0]; from = null; fresh = 0; toCG(X, Z, heading); rebase(level === undefined ? 1e9 : level + T.climb * unit); settle(level === undefined ? 1e9 : level / unit - base + T.climb); host = null; aside = false; pose(); return S; };
 
   // ------------------------------------------------------------ showing it
   const q1 = new Quat(), q2 = new Quat(), qr = new Quat(), qri = new Quat(), qa = new Quat(), v1 = new V3(), v2 = new V3(), e1 = new THREE.Euler(), YAX = new V3(0, 1, 0), ZAX = new V3(0, 0, 1), XAX = new V3(1, 0, 0), pq = new Quat(), pm = new THREE.Matrix4();
@@ -365,7 +389,7 @@ function createSuspension({ THREE, cab, root = cab.root, unit = 1, sample, onEve
   S.follow = ({ x, z, heading, speed = 0, steer = 0 }, dt) => {
     dt = clampCabSuspension(dt || 0, 0, .1); speed /= unit; if (cab.roll) { waiting(dt); return Object.assign(ret, { speedFactor: 0, dv: 0, pull: 0 }); }
     const px = st.X, pz = st.Z, ph = st.h; toCG(x, z, heading); let dh = Math.atan2(Math.sin(heading - ph), Math.cos(heading - ph)); const far = Math.hypot(st.X - px, st.Z - pz);
-    if (!host || aside || far > 2.5 + Math.abs(speed) * dt * 3) { aside = false; grid = grids[0]; from = null; fresh = 0; rebase(); settle(); host = { v: speed, acc: 0, sum: 0, bank: 0 }; }
+    if (!host || aside || far > 2.5 + Math.abs(speed) * dt * 3) { aside = false; grid = grids[0]; from = null; fresh = 0; rebase(1e9); settle(1e9); host = { v: speed, acc: 0, sum: 0, bank: 0 }; }
     else if (dt > 0) {
       S.speed = speed; before(dt); left += dt; const n = Math.floor(left / h + 1e-6); left -= n * h; if (left < 0) left = 0;
       const X = st.X, Z = st.Z; host.acc += (clampCabSuspension((speed - host.v) / dt, -9, 9) - host.acc) * Math.min(1, dt * 14); host.v = speed; host.sum = 0;
@@ -411,7 +435,7 @@ function createRide(THREE, { root, model, ground, tracks, onEvent }) {
   const hand = rig.getObjectByName('steering_wheel'), hand0 = hand?.quaternion.clone(); let steer = 0;
   const cab = { root: model, rig, parts, spinV: 0, repair() {}, hurtPart() {}, drive(d) { steer = d.steer; },
     update() { for (const k in parts) { const p = parts[k]; if (p.kind === 'wheel') p.node.quaternion.copy(p.home.quat).multiply(q.setFromAxisAngle(X, p.spinA)); else if (p.kind === 'steer') p.node.quaternion.copy(p.home.quat).multiply(q.setFromAxisAngle(Y, steer)); } if (hand) hand.quaternion.copy(hand0).multiply(q.setFromAxisAngle(Z, -steer * 5)); } };
-  const S = createSuspension({ THREE, cab, root, unit: URide, ground: false, tune: { damage: 0 }, tracks, onEvent, sample: (x, z, out) => ground(x, -z, out) });
+  const S = createSuspension({ THREE, cab, root, unit: URide, ground: false, tune: { damage: 0 }, tracks, onEvent, sample: (x, z, out, lim) => ground(x, -z, out, lim) });
   const eye = V(), up = V(), turn = new THREE.Quaternion();
   return { S, cab,
     follow(car, dt) { return S.follow({ x: car.x, z: -car.y, heading: car.heading + Math.PI / 2, speed: car.v, steer: car.steer }, dt); },
@@ -484,7 +508,7 @@ function borrow(THREE, o, info, at0, { ground, tracks, onEvent }) {      // at0:
   // the body's zero is the front axle on the ground; the root is the middle of the vehicle
   const root = new THREE.Group(), body = new THREE.Group(), rig = new THREE.Group(), mid = (hi[2] + lo[2]) / 2, parts = {}, away = { parent: 1 }; body.scale.setScalar(U); body.position.z = -mid * U; body.add(rig); root.add(body); root.position.set(at0.x, 0, -at0.y); root.rotation.y = at0.heading + Math.PI / 2;
   for (const w of NAMES) { parts['wheel_' + w] = { kind: 'wheel', state: 'ok', hp: 1, hp0: 1, node: { parent: null }, home: away, spinA: 0 }; parts['tyre_' + w] = { kind: 'tyre', state: 'ok', hp: 1, hp0: 1, flat: false }; }
-  const S = createSuspension({ THREE, cab: { root: body, rig, parts, spinV: 0, update() {}, repair() {}, hurtPart() {} }, root, unit: U, ground: false, tracks, onEvent, tune, sample: (x, z, out) => ground(x, -z, out),
+  const S = createSuspension({ THREE, cab: { root: body, rig, parts, spinV: 0, update() {}, repair() {}, hurtPart() {} }, root, unit: U, ground: false, tracks, onEvent, tune, sample: (x, z, out, lim) => ground(x, -z, out, lim),
     size: { R0: wheel + .0055, HUB: wheel, TRACK: track, BASE: base, CGZ: -base * (heavy ? .58 : .53), length: (hi[2] - lo[2]) * U, width: (hi[0] - lo[0]) * U } });
   const at = new THREE.Vector3();
   return { S, root, item: o, half: Math.max(-lo[0], hi[0]) * U, length: (hi[2] - lo[2]) * U, height: hi[1] * U,
@@ -526,15 +550,21 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
   const car = { x: 0, y: 0, z: 0, heading: 0, v: 0, steer: 0, pitch: 0, roll: 0 }, spot = {}, road = {};
 
   /* ---- what a wheel stands on ---- */
-  const FLOAT = 2.3;      // in deep water the cab hangs this far below the surface, feet
-  const laid = (x, y) => { const N = walls(); return Math.max(trails.top(x, y), water?.top?.(x, y) ?? -1e9, N?.ready ? N.top(x, y, car.z, 1.1) : -1e9); }, paving = evenPaving(laid, () => car.z);      // boards, bridges, stones, paving, kerbs: as they are drawn
-  /** x, y in feet; fills y (feet), water (metres over it), soft 0..1, grip, rough */
-  function feel(x, y, o) {
-    const s = land.sample(x, y, 0, spot), D = land.roads; let level = -1e9; o.water = 0; o.grip = .6; o.rough = .01; o.soft = .25 * clamp((s.wet - .6) * 3, 0, 1); o.y = s.h;
+  const FLOAT = 2.3, STEP = 1.2;      // in deep water the cab hangs this far below the surface, feet; STEP: what lies higher than this over a wheel's foot is another street, a wall or a roof
+  const lim0 = () => car.z + STEP; let rung = -1e9, stony = .01;      // stony: grain of the floor found last
+  /** the highest floor at a point that is not above lim: boards, bridges, stones, paving, kerbs, as they are drawn */
+  const laid = (x, y, lim = lim0()) => { const N = walls(); let t = trails.under(x, y, lim); stony = trails.stony(); const w = water?.top?.(x, y) ?? -1e9; if (w > t && w <= lim) { t = w; stony = .01; } rung = t; const n = N?.ready ? N.top(x, y, lim, 0) : -1e9; return n > t ? n : t; }, paving = evenPaving(laid, () => car.z);
+  /** a rail, a tie, a kerb stone set on edge: something narrow that stands up from the ground on both sides of it. A tall tyre rolls over it as over planks laid at a crossing: a bump of an inch, no wall */
+  const narrow = (x, y, t, lim, floor) => { const at = (a, b) => Math.max(floor, laid(a, b, lim)), W = .42, a = Math.max(at(x - W, y), at(x + W, y)), b = Math.max(at(x, y - W), at(x, y + W)), low = Math.min(a, b); return t - low > .07 ? low + Math.min(.09, (t - low) * .25) : t; };
+  const mixed = (o, A, B, k) => { for (const q of ['grip', 'slide', 'peak', 'rough', 'roll']) o[q] = A[q] + (B[q] - A[q]) * k; o.kind = k > .5 ? B.kind : A.kind; };
+  /** x, y in feet; fills y (feet), water (metres over it), soft 0..1 and the ground's grip (SURFACES). lim: nothing higher is ground, feet */
+  function feel(x, y, o, lim = lim0()) {
+    const s = land.sample(x, y, 0, spot), D = land.roads; let level = -1e9; o.water = 0; mixed(o, SURFACES.grass, SURFACES.mud, clamp((s.wet - .62) * 4, 0, 1)); o.soft = .25 * clamp((s.wet - .6) * 3, 0, 1); o.y = s.h;
     if (D?.any(x, y)) { const h = D.height(x, y), d = D.at(x, y, road, h);      // the same sum as the ground's close-up picture (cover2/roads/window.js), so a wheel sits in the rut you see
-      if (d.edge > 0) { const e = Math.min(1, d.edge * 3), z = h + d.dz; o.y += (z - o.y) * e; if (d.water > 0) level = z + d.water; o.soft = mud(d); o.grip = .66 - .24 * d.wet; o.rough = .012 * d.edge; } }
-    if (s.d < 0) { level = Math.max(level, s.level); o.y = Math.max(o.y, s.level - FLOAT); o.grip = .4; }
-    const k = trails.grain?.(x, y) ?? .01, t = k < .008 ? paving(x, y) : laid(x, y); if (t > o.y + .04) { o.y = t; o.soft = 0; o.grip = .55; o.rough = k; }      // asphalt and concrete hardly tremble, stone blocks a little; ruts and holes of a dirt road stay as they are
+      if (d.edge > 0) { const e = Math.min(1, d.edge * 3), z = h + d.dz; o.y += (z - o.y) * e; if (d.water > 0) level = z + d.water; o.soft = mud(d); mixed(o, SURFACES.grass, SURFACES.dirt, clamp(d.wear * 1.7 - .15, 0, 1) * e); const w = clamp(d.wet * 1.5 - .25, 0, 1) * .8; if (w > 0) { const A = SURFACES.mud; for (const q of ['grip', 'slide', 'peak', 'roll']) o[q] += (A[q] - o[q]) * w; } if (o.soft > .2) o.kind = 5; } }
+    if (s.d < 0) { level = Math.max(level, s.level); o.y = Math.max(o.y, s.level - FLOAT); mixed(o, SURFACES.water, SURFACES.water, 0); }
+    let t = laid(x, y, lim); const k = stony, sure = rung; if (t > o.y + .04 || t > -1e8 && o.y > lim && t > lim - 7) { const base = o.y <= lim ? o.y : -1e9; if (t > Math.max(sure, base) + .05 && (sure > -1e8 || base > -1e8)) t = narrow(x, y, t, lim, base); else if (k < .008) { const q = paving(x, y); if (Math.abs(q - t) < .3) t = q; }
+      if (t > base + .02) { o.y = t; o.soft = 0; const A = k < .002 ? SURFACES.paving : k < .008 ? SURFACES.setts : SURFACES.dirt; mixed(o, A, A, 0); } }      // asphalt and concrete hardly tremble, stone blocks a little; ruts and holes of a dirt road stay as they are
     if (level > o.y) o.water = (level - o.y) / U; return o;
   }
   /** how deep a wheel works into the road: damp ruts give a little, a mud hole a lot */
@@ -543,12 +573,12 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
   const note = createNote(), spray = createSpray(THREE, scene, { many: phone ? 380 : 900 }), pressed = { at: (x, z) => land.tracks ? land.tracks.at(x, -z) : 0, firm: (x, z, soft) => land.tracks ? land.tracks.firm(x, -z, soft) : 1 };
   const heard = e => { if (!S) return; if (e.type === 'splash') spray.slam(S.wheels[e.wheel], car, e.force); else if (e.type === 'stuck' && api.on) note('Stuck in the mud. Rock it free: forward, back, forward.'); };
   /** how much the ground takes a print: loose or damp road soil far more than turf */
-  const mark = {}, give = (x, y, raw) => { const D = land.roads, top = Math.max(trails.top(x, y), water?.top?.(x, y) ?? -1e9); let z = land.height(x, y), v = clamp(raw, .05, .85); if (D?.any(x, y)) { const h = D.height(x, y), d = D.at(x, y, mark, h); if (d.edge > .2) { z = h + d.dz; v = clamp(raw, .10 + .30 * d.loose + .55 * Math.max(0, d.wet - .3), .85); } } return top > z + .04 ? 0 : v; };
+  const mark = {}, give = (x, y, raw) => { const D = land.roads, top = Math.max(trails.under(x, y, lim0()), water?.top?.(x, y) ?? -1e9); let z = land.height(x, y), v = clamp(raw, .05, .85); if (D?.any(x, y)) { const h = D.height(x, y), d = D.at(x, y, mark, h); if (d.edge > .2) { z = h + d.dz; v = clamp(raw, .10 + .30 * d.loose + .55 * Math.max(0, d.wet - .3), .85); } } return top > z + .04 ? 0 : v; };
   /** every wheel leaves its track in soft ground, and the next wheel rolls in it. Boards, bridges and paving take none */
   function print() { const T = land.tracks; if (!T) return; const back = S.speed < 0 ? Math.PI : 0; S.wheels.forEach((w, i) => { const x = w.X, y = -w.Z; if (!w.contact || Math.abs(S.speed) < .05 && Math.abs(w.slip) < .8) { T.lift(i); return; } const soft = give(x, y, w.raw); if (!soft) { T.lift(i); return; }
     T.roll(i, x, y, car.heading + (i < 2 ? car.steer : 0) + back, { soft, load: w.load / 4200, slip: w.slip }); }); }
   const read = () => { const p = now.root.position, o = S.origin, q = S.state; car.x = p.x + o.x; car.y = -(p.z + o.z); car.z = p.y + o.y; car.heading = q.h - Math.PI / 2; car.v = S.speed * U; car.steer = q.steer; car.pitch = -q.th; car.roll = q.ph; now.show(); };
-  const put = (x, y, heading) => { S.place(x, -y, heading + Math.PI / 2); for (let i = 0; i < 4; i++) land.tracks?.lift(i); read(); };
+  const put = (x, y, heading) => { S.place(x, -y, heading + Math.PI / 2, car.z); for (let i = 0; i < 4; i++) land.tracks?.lift(i); read(); };
 
   /* ---- getting in and out ---- */
   /** the road within reach, so the cab stands in its ruts and not beside them */
@@ -564,10 +594,10 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
   /** the eye glides from where it was into its place behind the car */
   const glide = me => { cam.from = [me.x, me.y, me.z, me.yaw, me.pitch]; cam.t = 0; };
   const api = { car, ride: null, root, spray, feel, fetch, on: false, rolling: 0, /** 0 to 1: how deep in tall corn, set by js/corn.js */ inCrop: 0, /** the body shivers under blows */ rattle(k) { cam.shake = Math.max(cam.shake, k); }, /** what is driven or was left last, when it is not the yellow cab */ get mine() { return mine?.item || null; }, get now() { return now; },
-    enter(me, again = null) { const h = (90 - me.yaw) / deg, x = me.x + Math.cos(h) * 12, y = me.y + Math.sin(h) * 12, at = onStreet(x, y, h) || onRoad(x, y, h) || dry(x, y, h); if (!again) drop(); use(again || yellow); if (mine = again) again.item = traffic().take(again.item); if (at.z > -1e3) car.z = at.z; put(at.x, at.y, wrap(at.heading)); seat(); if (!again) root.visible = true; },
+    enter(me, again = null) { const h = (90 - me.yaw) / deg, x = me.x + Math.cos(h) * 12, y = me.y + Math.sin(h) * 12, at = onStreet(x, y, h) || onRoad(x, y, h) || dry(x, y, h); if (!again) drop(); use(again || yellow); if (mine = again) again.item = traffic().take(again.item); car.z = at.z > -1e3 ? at.z : Math.max(me.z - 5.5, land.height(at.x, at.y)); put(at.x, at.y, wrap(at.heading)); seat(); if (!again) root.visible = true; },
     /** into the yellow cab where it stands */ back(me) { glide(me); drop(); use(yellow); read(); seat(); }, /** is the yellow cab within reach of someone on foot? */ beside: (x, y, z) => root.visible && !api.on && Math.hypot(root.position.x - x, -root.position.z - y) < 8 && Math.abs(root.position.y - z) < 5,
     /** set down exactly here, looking along heading (0 = east, a quarter turn = north) */ stand(x, y, heading, z = land.height(x, y)) { car.z = z; /* z: which of two streets, one above the other */ put(x, y, heading); seat(); },
-    take(c, me) { const T = traffic(); glide(me); drop(); const speed = c.u || 0, o = T.take(c), v = o.v, m = (o.T.front - o.T.back) / 2; car.z = v.z; use(mine = borrow(THREE, o, T.info(o), { x: v.x + Math.sin(v.yaw) * m, y: v.y + Math.cos(v.yaw) * m, heading: Math.PI / 2 - v.yaw }, { ground: feel, tracks: pressed, onEvent: heard })); for (let i = 0; i < 4; i++) land.tracks?.lift(i); read(); if (speed > 1) S.push(speed / U); seat(); },
+    take(c, me) { const T = traffic(); glide(me); drop(); const speed = c.u || 0, o = T.take(c), v = o.v, m = (o.T.front - o.T.back) / 2; car.z = v.z; use(mine = borrow(THREE, o, T.info(o), { x: v.x + Math.sin(v.yaw) * m, y: v.y + Math.cos(v.yaw) * m, heading: Math.PI / 2 - v.yaw }, { ground: feel, tracks: pressed, onEvent: heard })); put(v.x + Math.sin(v.yaw) * m, v.y + Math.cos(v.yaw) * m, Math.PI / 2 - v.yaw); for (let i = 0; i < 4; i++) land.tracks?.lift(i); read(); if (speed > 1) S.push(speed / U); seat(); },
     leave(me) { const gone = now; api.on = false; api.rolling = Math.abs(S.speed) > .3 ? 6 : 0; const out = gone.half + 2.4, right = [Math.sin(car.heading), -Math.cos(car.heading)], z = feel(car.x, car.y, {}).y; let side = 1; for (const k of [1, -1]) if (!blocked(car.x + right[0] * out * k, car.y + right[1] * out * k, z + 5.5)) { side = k; break; }
       me.x = car.x + right[0] * out * side; me.y = car.y + right[1] * out * side; me.z = feel(me.x, me.y, {}).y + 5.5; me.pitch = 0; cover()?.car?.(0); note(''); if (mine && !api.rolling) traffic()?.leave(mine.item); return mine; },
     /** nobody at the wheel */ roll(dt) { if (api.on || !(api.rolling > 0)) return; api.rolling -= dt; Object.assign(S.input, { steer: 0, gas: 0, brake: .25, hand: 1 }); bump(dt); S.step(dt); read(); if (Math.abs(S.speed) < .15 || api.rolling <= 0) { api.rolling = 0; if (mine) traffic()?.leave(mine.item); } },
@@ -582,7 +612,7 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
     const W = wrecks(), pounds = 5.8 * now.length * now.half * 2 * now.height;      // the cab: about 2,500; a Mack truck: 7,000 and more
     for (const w of W) { const j = w.ram({ x: car.x, y: car.y, z, heading: car.heading, vx: st.vx * U, vy: -st.vz * U, half: now.half, length: now.length, height: now.height, weight: pounds }, dt); if (!j) continue; st.vx += j.vx / U; st.vz -= j.vy / U; st.vY += j.vz / U; st.r = clamp(st.r + j.spin, -2.5, 2.5); const u = st.vx * Math.sin(st.h) + st.vz * Math.cos(st.h); for (const q of S.wheels) q.w = u / S.rolling; cam.shake = Math.min(1, Math.max(cam.shake, j.jolt)); }
     for (let k = 0; k < 3; k++) {
-      const x = car.x + fx * reach * (1 - k) + mx, y = car.y + fy * reach * (1 - k) + my, was = last[k]; let q = null;
+      const x = car.x + fx * reach * (1 - k) + mx, y = car.y + fy * reach * (1 - k) + my, z = car.z - reach * (1 - k) * st.th, was = last[k]; let q = null;      // z: a nose that hangs over the edge of a bridge is lower than the tail
       const v = T?.push?.(x, y, z, r, mine?.item); if (v) q = v;
       if (!q && near?.ready) { const p = near.push(x, y, z + 1.7, z + 4.6, r); if (p.hit) q = p; }
       if (!q) q = house(k, x, y, z, r, fresh);
@@ -603,7 +633,8 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
     input.steer += (side - input.steer) * Math.min(1, dt * (side ? 4.2 : 7));
     Object.assign(S.input, { steer: input.steer, gas: up || (back ? -.7 * down : 0), brake: up ? (S.speed < -.6 ? .8 : 0) : back ? 0 : down, hand: k.Space ? 1 : 0 });
     if (water?.car) { const w = water.car(S.forWater(), dt); w.lift = Math.min(w.lift, .45); S.inWater(w); }      // the wheels keep over half the weight, so the cab can always wade out
-    bump(dt); S.step(dt); read(); print();
+    for (let n = Math.max(1, Math.ceil(dt / .036)), k = n; k--;) { bump(dt / n); S.step(dt / n); read(); print(); }      // a slow picture must not carry the car through a wall
+    if (car.z < land.height(car.x, car.y) - 12 && trails.under(car.x, car.y, lim0()) < -1e8) { car.z = land.height(car.x, car.y); put(car.x, car.y, car.heading); }      // under the world: back up
   }
 
   /* ---- the eye: 24 ft behind the car and 9.5 ft up, looking at a point 5 ft over it. Dragging walks round the cab, down to the wheels; it swings back once you drive on ---- */

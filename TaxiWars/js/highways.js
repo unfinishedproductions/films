@@ -64,6 +64,7 @@ function createBeds(land, runs) {
   return { R, bins, verges: V, strips, find,
     core: (x, y) => { const q = find(x, y); return q ? 1 - ss(q.strip.dim.half + q.strip.dim.sh * .5, q.strip.dim.half + q.strip.dim.sh + 2, q.d) : 0; },
     near: (x, y, extra = 0) => { const q = find(x, y); return !!q && q.d < q.strip.dim.half + 13 + extra; },
+    /** for a tyre: concrete or gravel */ grain: (x, y) => { const q = find(x, y); return q?.strip.kind === 'slab' && q.d < q.strip.dim.half ? .0012 : .01; },
     top: (x, y) => { const q = find(x, y); if (!q) return -Infinity; const D = q.strip.dim; if (q.strip.kind === 'rail') return on(q) && q.d < D.half ? q.z + .15 : q.d < D.half ? q.z : -Infinity; return q.d < D.half + (on(q) ? 1 : D.sh) ? on(q) ? q.z - D.crown * Math.min(1, q.d / D.half) ** 2 : surf(q) : -Infinity; } };
 }
 
@@ -91,6 +92,6 @@ async function loadHighways(land) {
 }
 
 /** the highways and what the older roads left beside them (js/roads.js, era 1928) as one */
-const together = (H, O) => !H?.strips ? O?.mount ? O : null : !O?.mount ? H : { ...H, mount(...a) { H.mount(...a); O.mount(...a); }, update(all) { H.update(all); O.update(all); }, top: (x, y) => Math.max(H.top(x, y), O.top(x, y)), near: (x, y, m = 0) => H.near(x, y, m) || O.near(x, y, m), highways: H, old: O };
+const together = (H, O) => !H?.strips ? O?.mount ? O : null : !O?.mount ? H : { ...H, mount(...a) { H.mount(...a); O.mount(...a); }, update(all) { H.update(all); O.update(all); }, top: (x, y) => Math.max(H.top(x, y), O.top(x, y)), grain: (x, y) => H.grain?.(x, y) ?? .01, near: (x, y, m = 0) => H.near(x, y, m) || O.near(x, y, m), highways: H, old: O };
 
 export { loadHighways, roadsOut, together };
