@@ -764,7 +764,7 @@ bool road0(vec2 p, out vec4 A, out vec4 B){ A=vec4(0,0,0,.5); B=vec4(0,0,-.6,1);
   B.z=B.z*1.6-.6; return B.x>.004||abs(A.x)>.002; }
 ${TRACK_GLSL}
 // with the tracks of wheels and feet pressed into it: gTK.x feet up or down, gTK.y how trodden. They run on beside the road
-bool road(vec2 p, out vec4 A, out vec4 B){ bool r=road0(p,A,B); if(uTW.w<.5) return r; gTK=tkAt(p); if(abs(gTK.x)+gTK.y<.004) return r; if(!r||B.x<.05) B.z=-.6; A.x+=gTK.x; A.w=clamp(A.w+gTK.x*1.1,0.,1.); B.z-=min(gTK.x,0.)*smoothstep(-.56,-.38,B.z); return true; }
+bool road(vec2 p, out vec4 A, out vec4 B){ bool r=road0(p,A,B); if(uTW.w<.5) return r; gTK=tkAt(p); if(abs(gTK.x)+gTK.y<.004) return r; if(!r||B.x<.05) B.z=-.6; A.x+=gTK.x; A.w=clamp(A.w+gTK.x*1.1,0.,1.); B.z-=gTK.x*smoothstep(-.56,-.38,B.z); return true; }
 `;
 /** the same for places without dirt roads */
 const ROAD_OFF = 'const vec4 uRW=vec4(1,1,1,0), uTW=vec4(1,1,1,0); vec4 gTK=vec4(0); float gRK=1.; vec4 tkAt(vec2 p){ return vec4(0); } bool road(vec2 p, out vec4 A, out vec4 B){ A=vec4(0,0,0,.5); B=vec4(0,0,-.6,1); return false; }\n';
