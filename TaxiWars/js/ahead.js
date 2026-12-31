@@ -16,7 +16,7 @@ const FILES = {
   'map-data/city/railroad': 'ground.json rail.json',
   'map-data/city/south-branch': 'ground.json leave-out.json rail.json',
   'map-data/city/buildings': 'replaced.json',
-  'map-data/neighborhoods': 'road-ends.dat index.json rails.json far-trees.dat far-houses.dat',
+  'map-data/neighborhoods': 'road-ends.dat index.json rails.json far-trees.dat far-houses.dat far-windows.dat',
   'map-data/farmland': 'farmland.json',
   'map-data/neighborhoods/houses': 'lines.dat houses_0_0.dat houses_-1_0.dat houses_-1_-1.dat houses_0_-1.dat',
   'models/downtown': 'lamp.mesh 2_0.mesh 2_-999.mesh 2_1.mesh 1_0.mesh 1_-998.mesh 1_1.mesh 1_2.mesh 1_1002.mesh 2_-1000.mesh 1_-1000.mesh 1_-1998.mesh 1_-999.mesh 2_1001.mesh 2_-1.mesh 2_-1001.mesh 2_-1999.mesh 1_1000.mesh 1_1001.mesh 1_2002.mesh 2_1000.mesh 1_-1.mesh 1_-1001.mesh 2_999.mesh 2_-998.mesh 2_2.mesh 1_-997.mesh 1_3.mesh 1_1003.mesh 2_1002.mesh 2_-2000.mesh 1_-1997.mesh 1_999.mesh 2_-1998.mesh 2_-2001.mesh 1_-2000.mesh 1_-2998.mesh 1_-1999.mesh 1_2003.mesh 2_2001.mesh 2_-2.mesh 2_-1002.mesh 2_-2999.mesh 2_998.mesh 2_2000.mesh 2_-2002.mesh 2_-2998.mesh 2_-997.mesh 2_3.mesh 2_1003.mesh 2_-3000.mesh 2_-3001.mesh 2_-3.mesh 2_-1003.mesh 2_-3002.mesh 2_997.mesh 2_-2003.mesh 2_-3003.mesh 2_-4.mesh 2_-1004.mesh 2_996.mesh 2_-2004.mesh 2_-3004.mesh 2_-5.mesh 2_-1005.mesh 2_995.mesh 2_-2005.mesh 2_-3005.mesh',
