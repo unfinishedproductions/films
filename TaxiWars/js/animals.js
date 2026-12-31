@@ -379,7 +379,7 @@ function createTrails(file, { land = null, seed = 0 } = {}) {
   let last = -1, lt = null, graph = null;
 
   /** the walked line of a path: [[x,y],...] every ~7 ft */
-  T.points = p => p.fine || (p.fine = refine(p.pts.length < 4 && p.class === 1 ? { ...p, short: 1 } : p));
+  T.points = p => { let q = p.fine?.deref ? p.fine.deref() : p.fine; if (!q) { q = refine(p.pts.length < 4 && p.class === 1 ? { ...p, short: 1 } : p); p.fine = typeof WeakRef === 'function' ? new WeakRef(q) : q; } return q; };
 
   // one 1000 ft tile: segments sorted by path, listed per 25 ft cell
   function build(k, tx, ty) {
