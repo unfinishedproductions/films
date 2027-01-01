@@ -317,7 +317,7 @@ async function createWater({ renderer, env, land, quality = 1, flow = null, cell
     // rivers and ponds too narrow for this window's cells are left to their ribbon
     if (w.cell > 6 && me.ribbons?.(x, y) && S.lake < .5 && (w.cell > 100 || (S.riv > .3 ? S.half < w.cell * 2 : S.man <= .3))) { S.d = Math.max(S.d, 60); S.h = Math.max(S.h, S.level); }
     else if (w.cell > 100 && S.d > -60 && S.d < 110) { S.d -= 70; if (S.d < 0) S.h = Math.min(S.h, S.level - 4); }     // the far window's cells are wider than narrow water; the land hides what is too much
-    if (S.calm > 0 && S.d > 3 && S.h < S.level + 4) S.h = S.level + 4; /* low ground behind a dock wall is dry */
+    if (S.calm > 0 && S.man > .5 && S.d > (w.cell > 6 ? -14 : .5)) S.h = Math.max(S.h, S.level + 1.5 * S.d); /* low ground behind a dock wall is dry, and wide cells end their water at the wall */
     const lv = S.level + Fl.up, hi = Math.floor(lv); A[k] = half(Math.max(-3000, Math.min(3000, S.d))); A[k + 1] = half(hi); A[k + 2] = half(lv - hi); A[k + 3] = half(Math.max(-60, Math.min(200, lv - S.h + S.lake * Math.max(0, -S.d - 150) * .06))); B[k] = half(Fl.vx); B[k + 1] = half(Fl.vy); B[k + 2] = half(Fl.foam); B[k + 3] = half(S.lake); };
   // Each window is refilled a few milliseconds a frame and shown only when it is whole. The widest goes first: it is due least often, and when it waited for the near ones it never got its turn in fast flight and old water lay over new land.
   const now = () => performance.now(), where = (w, cx, cy) => U.uWin.value[win.indexOf(w)].set(cx * w.cell, cy * w.cell, w.cell, MN / 2 * w.cell), hide = w => { U.uWin.value[win.indexOf(w)].set(1e9, 1e9, w.cell, MN / 2 * w.cell); w.off = true; };
