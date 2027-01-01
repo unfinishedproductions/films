@@ -189,17 +189,16 @@ function makeLand({ world, town, streams = [], patches = [], falls = null }, com
   const sheetLift = (p, x, y) => { const u = Math.min(p.w - 1.001, Math.max(0, (x - p.x0) / p.cell - .5)), v = Math.min(p.h - 1.001, Math.max(0, (p.y1 - y) / p.cell - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * p.w + i, U = p.U; return (U[k] * (1 - a) + U[k + 1] * a) * (1 - b) + (U[k + p.w] * (1 - a) + U[k + p.w + 1] * a) * b; };
   function inside(x, y, o) {
     grids(x, y, o); o.calm = 0; o.lift = 0; for (const p of patches) { if (x < p.x0 || y < p.y0 || x > p.x1 || y > p.y1) continue; read(p, x, y, T); const w = T.sand; if (w <= 0) continue; const m = T.man; if (p.lift) o.lift += p.U ? sheetLift(p, x, y) : (T.h - o.h) * w;
-      for (const f of ['h', 'gx', 'gy', 'd', 'level', 'still']) o[f] += (T[f] - o[f]) * w; o.wet += (T.wet - o.wet) * w; o.sand *= 1 - m; o.deep *= 1 - w; o.man = Math.max(o.man, m); if (T.level > 1) o.calm = w; }
+      o.h += (T.h - o.h) * w; o.gx += (T.gx - o.gx) * w; o.gy += (T.gy - o.gy) * w; o.d += (T.d - o.d) * w; o.level += (T.level - o.level) * w; o.still += (T.still - o.still) * w; o.wet += (T.wet - o.wet) * w; o.sand *= 1 - m; o.deep *= 1 - w; o.man = Math.max(o.man, m); if (T.level > 1) o.calm = w; }
     if (falls) { const d = falls.drop(x, y); if (d > .02) o.h = Math.min(o.h, falls.street(x, y) - 2.6 * Math.min(1, d / 2)); }      // the ground lies under the streets that fall
   }
   // both grids, town over world
   function grids(x, y, o) {
-    read(world, x, y, o); o.fine = 0;
-    if (!town) return stream(x, y, o);
-    const e = Math.min(x - town.x0, town.x1 - x, y - town.y0, town.y1 - y); if (e <= 0) return stream(x, y, o);
+    const e = town ? Math.min(x - town.x0, town.x1 - x, y - town.y0, town.y1 - y) : 0; if (e >= TOWN_FADE) { read(town, x, y, o); o.fine = 1; return stream(x, y, o); }
+    read(world, x, y, o); o.fine = 0; if (e <= 0) return stream(x, y, o);
     const t = Math.min(1, e / TOWN_FADE), w = t * t * (3 - 2 * t); read(town, x, y, T);
     let wx = 0, wy = 0; if (t < 1) { const s = 6 * t * (1 - t) / TOWN_FADE; if (e === x - town.x0) wx = s; else if (e === town.x1 - x) wx = -s; else if (e === y - town.y0) wy = s; else wy = -s; }
-    const dh = T.h - o.h; o.gx += (T.gx - o.gx) * w + dh * wx; o.gy += (T.gy - o.gy) * w + dh * wy; o.h += dh * w; for (const f of FIELDS) o[f] += (T[f] - o[f]) * w; o.fine = w; stream(x, y, o);
+    const dh = T.h - o.h; o.gx += (T.gx - o.gx) * w + dh * wx; o.gy += (T.gy - o.gy) * w + dh * wy; o.h += dh * w; o.man += (T.man - o.man) * w; o.wet += (T.wet - o.wet) * w; o.sand += (T.sand - o.sand) * w; o.shelter += (T.shelter - o.shelter) * w; o.flow += (T.flow - o.flow) * w; o.d += (T.d - o.d) * w; o.level += (T.level - o.level) * w; o.roll += (T.roll - o.roll) * w; o.deep += (T.deep - o.deep) * w; o.still += (T.still - o.still) * w; o.fine = w; stream(x, y, o);
   }
   function stream(x, y, o) {
     o.half = 60; o.bend = 0; o.riv = 0; o.mud = 0; o.cut = 0; const s = near(x, y); if (s.d >= REACH) return;
@@ -216,11 +215,11 @@ function makeLand({ world, town, streams = [], patches = [], falls = null }, com
     for (const f of FIELDS) o[f] /= n; o.h /= n; o.gx /= n; o.gy /= n;
   }
   // relief and the water's edge
-  function finish(x, y, o, cell) {
+  function finish(x, y, o, cell, early) {
     const city = land.city; if (city) city.settle(x, y, o); o.own = 0; if (land.shape) land.shape(x, y, o); const own = o.own;      // own: 1 where a measured sheet (relief.js) already holds the shape of the bank
     o.base = o.h; o.lake = lakeAt(x, y) * (1 - o.riv) * (1 - (o.calm || 0)); let d = o.d; const size = Math.min(1, o.half / 40);
     if (Math.abs(d) < 90) { const k = (1 - ss(50, 90, Math.abs(d))) * (1 - 0.6 * o.sand) * size * (1 - (o.man || 0)) * (1 - own); d += (noise(x, y, 58, 61) * 5 + noise(x, y, 17, 62) * 2.6 + (cell < 3 ? noise(x, y, 5, 63) * 0.8 : 0)) * k; }
-    o.d = d; const under = d < 0, out = o.bend > 0 ? o.bend : 0, inn = o.bend < 0 ? -o.bend : 0;
+    o.d = d; if (early) return o; const under = d < 0, out = o.bend > 0 ? o.bend : 0, inn = o.bend < 0 ? -o.bend : 0;
     if (inn > 0 && d > 0 && own < 1) { const bar = inn * (1 - ss(0.25, 0.8, d / o.half)); o.sand = Math.max(o.sand, 0.75 * bar * (1 - own)); }                       // point bar inside the bend
     o.rel = reliefLand(x, y, o.gx, o.gy, o.wet, o.sand, cell) * (1 - (o.road || 0)); let z = o.h + o.rel * (under ? 0.35 : 1);
     if (d < 70) {                                     // the shore line is exactly d = 0, whatever the cells say
@@ -237,17 +236,17 @@ function makeLand({ world, town, streams = [], patches = [], falls = null }, com
   const land = {
     __proto__: common || Object.prototype, world, town, edge, lake: lakeAt, twin: make,
     /** everything at once; `cell` is the spacing you sample at. Fields: h, base, gx, gy (gradient of base), rel, d, level, wet, sand, shelter, flow, lake */
-    sample(x, y, cell = 0, o = raw()) {
+    sample(x, y, cell = 0, o = raw(), early = false /* only d, man, wet and sand are wanted: no heights, ruts, streets */) {
       const e = edge(x, y);
-      o.road = 0; if (e >= STRIP) { inside(x, y, o); return finish(x, y, o, cell); }
+      o.road = 0; if (e >= STRIP) { inside(x, y, o); return finish(x, y, o, cell, early); }
       const w = 1 - ss(0, STRIP, e), by = land.beyond;
       if (by === fallback) outside(x, y, P);
       else {                                          // smooth ground from the endless country; relief goes on afterwards, the same on both sides
         const h = by.height(x, y), k = cell > 24 && x % 256 === 0 && y % 256 === 0 ? 256 : 24 /* far land answers for these points without working out a whole tile */, a = by.water(x, y), dw = a.d, lv = a.level; P.h = h; P.gx = (by.height(x + k, y) - h) / k; P.gy = (by.height(x, y + k) - h) / k; P.d = P.still = dw; P.level = lv;
         const g = by.ground(x, y); P.wet = g.wet; P.sand = g.sand; P.shelter = g.shelter; P.flow = g.flow; P.roll = g.roll ?? 0.4; P.deep = g.deep ?? 0; P.half = 60; P.bend = P.riv = P.mud = P.cut = 0;
       }
-      if (e <= 0) { o.road = by.road ? by.road(x, y) : 0; o.gx = P.gx; o.gy = P.gy; o.h = P.h; o.half = P.half; o.bend = 0; o.riv = P.riv; o.fine = 0; for (const f of FIELDS) o[f] = P[f]; return finish(x, y, o, cell); }
-      inside(x, y, o); o.gx += (P.gx - o.gx) * w; o.gy += (P.gy - o.gy) * w; o.h += (P.h - o.h) * w; o.half += (P.half - o.half) * w; o.bend *= 1 - w; o.riv += (P.riv - o.riv) * w; o.fine *= 1 - w; for (const f of FIELDS) o[f] += (P[f] - o[f]) * w; return finish(x, y, o, cell);
+      if (e <= 0) { o.road = by.road ? by.road(x, y) : 0; o.gx = P.gx; o.gy = P.gy; o.h = P.h; o.half = P.half; o.bend = 0; o.riv = P.riv; o.fine = 0; for (const f of FIELDS) o[f] = P[f]; return finish(x, y, o, cell, early); }
+      inside(x, y, o); o.gx += (P.gx - o.gx) * w; o.gy += (P.gy - o.gy) * w; o.h += (P.h - o.h) * w; o.half += (P.half - o.half) * w; o.bend *= 1 - w; o.riv += (P.riv - o.riv) * w; o.fine *= 1 - w; o.man += (P.man - o.man) * w; o.wet += (P.wet - o.wet) * w; o.sand += (P.sand - o.sand) * w; o.shelter += (P.shelter - o.shelter) * w; o.flow += (P.flow - o.flow) * w; o.d += (P.d - o.d) * w; o.level += (P.level - o.level) * w; o.roll += (P.roll - o.roll) * w; o.deep += (P.deep - o.deep) * w; o.still += (P.still - o.still) * w; return finish(x, y, o, cell, early);
     },
     height: (x, y) => land.sample(x, y, 0, A).h,
     /** upward unit vector of the finished ground */
