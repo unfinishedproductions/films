@@ -1,6 +1,7 @@
 // The game: loads the parts in order, walking and flying, places and years, and the loop that draws every frame.
 import { mapFile, textureFile } from './files.js';
 import * as THREE from 'three';
+import { opening } from './keep.js';
 import { loadLand } from './land.js';
 import { installHaze, createSky, HAZE_PARS } from './sky.js';
 import { joinWater } from './water.js';
@@ -106,7 +107,7 @@ async function start() {
     try { const [m, { feedGrass }] = await Promise.all([import('./ground.js').then(n => n.cover), import('./ground.js').then(n => n.grass)]); feedGrass(sky.env, m.env); const c = await m.mountGroundCover(scene, land, camera, { renderer, sky: null, cloudShadow: sky.env.cloudShadow, quality: level, budget: 8, memory: level || !matchMedia('(pointer:coarse)').matches ? 'normal' : 'low', season: SEASON, onProgress: f => say(`Growing the plants… ${Math.round(f * 100)}%`) }); const G = m.env, up = sky.uniforms.ambUp.value, down = sky.uniforms.ambDown.value; c.feed = () => { feedGrass(sky.env, G); const k = sky.env.keyColor, own = G.skTex ? 1 : 0, t = (own ? 1 : 0.3 + 0.7 * sky.env.keyShade) * 1.15 / Math.PI; if (own) G.uClouds.value = 1; G.uSunCol.value.setRGB(k.r * t, k.g * t, k.b * t, THREE.LinearSRGBColorSpace); G.uSkyCol.value.setRGB(up.x * 1.5, up.y * 1.5, up.z * 1.5, THREE.LinearSRGBColorSpace); G.uBounceCol.value.setRGB(down.x * 1.6, down.y * 1.6, down.z * 1.6, THREE.LinearSRGBColorSpace); { const h = sky.env.horizonColor; G.uFogCol.value.setRGB(h.r, h.g, h.b, THREE.LinearSRGBColorSpace); } /* what far ponds mirror: it stayed as bright as day all night */ G.uSeason.value = SEASON; }; c.nodes = c.parts.filter(p => p.partName !== 'surface').flatMap(p => p.nodes); c.car = (x, y, h) => x ? G.uCar.value.set(x - c.private.x, y - c.private.y, Math.cos(h), Math.sin(h)) : G.uCar.value.set(0, 0, 0, 0); return c; }
     catch (e) { console.warn('The ground could not start:', e); if (!sessionStorage.getItem('again')) { sessionStorage.setItem('again', 1); location.reload(); await new Promise(() => {}); } throw new Error(`the ground and its plants could not start on this device: ${String(e?.message || e).slice(0, 90)}`); } };      // no second, plainer ground: the page says so and stops
   const mods = { cover: null, trees: null, wildlife: null, corn: null };
-  say('Growing the plants…'); await breathe();
+  opening([year, level, light ? 1 : 0, matchMedia('(pointer:coarse)').matches ? 1 : 0, location.search].join(' ')); say('Growing the plants…'); await breathe();
   const Far = (await import('./ground.js')).far, farShared = Far.farLand(THREE);
   canals.bare();
   // trees first: the ground cover asks them for shade, and would have to work out everything twice if they came later

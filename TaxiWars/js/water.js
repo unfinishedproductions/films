@@ -2,6 +2,7 @@
 // Sections (search for the name): Waves | Surf | Creeks and rivers | Water | Stone shapes | River stones | Splashes | Car in the water | Rivers from afar | Water, joined to the land
 
 import * as THREE from 'three';
+import { kept } from './keep.js';
 
 /* ============ Waves ========================================================================================================= */
 // Wind waves. One wind, one real wave spectrum (JONSWAP: wind speed + how much open water it has blown over),
@@ -626,8 +627,9 @@ function createFarRivers({ land, rivers, water, quality = 0 }) {
       const vert = o => { const key = o.x + ',' + o.y; let k = id.get(key); if (k === undefined) { const far = clamp(-900, 40, o.d); id.set(key, k = put(P, [o.x, o.y, o.level], [-far, -far, o.man > .3 ? -60 : -40, 0], [0, 0, 0, 0], [Math.max(f.kind[0], ss(.1, .4, o.man)), 0, 0, 0], [f.speed, o.fade >= 0 ? o.fade : o.lake > .5 ? thin(o.x, o.y) : 0, f.marsh, 0], [0, 0])); } return k; };
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, ring = [G[a], G[a + 1], G[a + N + 2], G[a + N + 1]]; if (ring.every(o => o.d > 0)) continue; const cut = []; ring.forEach((o, k) => { const q = ring[(k + 1) & 3]; if (o.d <= 0) cut.push(o); if ((o.d <= 0) !== (q.d <= 0)) { const t = o.d / (o.d - q.d), z = {}; for (const n in o) z[n] = o[n] + (q[n] - o[n]) * t; z.d = 0; cut.push(z); } }); const V = cut.map(vert); for (let k = 2; k < V.length; k++) P.I.push(V[0], V[k - 1], V[k]); } } } }
   let job = null; const me = { group, uniforms, triangles: 0, ready: false,
-    *lay() { parts.clear(); for (const s of land.streams) { yield; yield* ribbon(rounded(s.p), mouths(s)); } yield* outline(); const made = []; me.triangles = 0;
-      for (const P of parts.values()) { if (!P.I.length) continue; const g = new THREE.BufferGeometry(); NAMES.forEach((n, i) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(P.A[i]), SIZE[i]))); g.setIndex(P.I); g.computeBoundingSphere(); const s = g.boundingSphere, c = s.center; s.center = new THREE.Vector3(c.x, c.z, -c.y); s.radius += 200; const m = new THREE.Mesh(g, mat); m.userData.true_ = false; m.matrixAutoUpdate = false; m.renderOrder = 5; m.name = 'river from afar'; made.push(m); me.triangles += P.I.length / 3; yield; }
+    *shapes() { parts.clear(); for (const s of land.streams) { yield; yield* ribbon(rounded(s.p), mouths(s)); } yield* outline(); me.shaped = []; for (const P of parts.values()) if (P.I.length) { let top = 0; for (const i of P.I) if (i > top) top = i; me.shaped.push({ A: P.A.map(a => new Float32Array(a)), I: new (top > 65534 ? Uint32Array : Uint16Array)(P.I) }); P.A = P.I = null; yield; } parts.clear(); },
+    *lay() { if (!me.shaped) yield* me.shapes(); const made = [], all = me.shaped; me.shaped = null; me.triangles = 0;
+      for (const P of all) { const g = new THREE.BufferGeometry(); NAMES.forEach((n, i) => g.setAttribute(n, new THREE.BufferAttribute(P.A[i], SIZE[i]))); g.setIndex(new THREE.BufferAttribute(P.I, 1)); g.computeBoundingSphere(); const s = g.boundingSphere, c = s.center; s.center = new THREE.Vector3(c.x, c.z, -c.y); s.radius += 200; const m = new THREE.Mesh(g, mat); m.userData.true_ = false; m.matrixAutoUpdate = false; m.renderOrder = 5; m.name = 'river from afar'; made.push(m); me.triangles += P.I.length / 3; yield; }
       for (const m of [...group.children]) { group.remove(m); m.geometry.dispose(); } made.forEach(m => group.add(m)); parts.clear(); job = null; me.ready = true; },
     /** the far ground this water lies on: { uFarH, uFarBox } and the ground cover's windows uFc */
     ground(shared, uFc) { uniforms.uFarH = mat.uniforms.uFarH = shared.uFarH; uniforms.uFarBox = mat.uniforms.uFarBox = shared.uFarBox; me.fc = uFc; },
@@ -694,7 +696,7 @@ async function joinWater({ renderer, scene, land, env, quality = 0, stretches = 
   const W = land.world; if (afar) land.ribbons = water.ribbons = (x, y) => x > W.x0 && x < W.x1 && y > W.y0 && y < W.y1;
   return { water, rivers: R, afar, group: water.group,
     /** once the woods stand: lays all rivers as they look from afar. shared = farLand(), uFc = the ground cover's windows. Call it again when a year has changed the land */
-    async layRivers(shared, uFc, pause) { if (!afar) return; if (shared) afar.ground(shared, uFc); let t = performance.now(); for (const _ of afar.lay()) if (performance.now() - t > 30) { await pause?.(); t = performance.now(); } }, stones: rocks, splash, at: water.at.bind(water), drop: water.drop.bind(water),
+    async layRivers(shared, uFc, pause) { if (!afar) return; if (shared) afar.ground(shared, uFc); let t = performance.now(); const go = async g => { for (const _ of g) if (performance.now() - t > 30) { await pause?.(); t = performance.now(); } }; if (shared) afar.shaped = await kept('rivers', `${quality}`, async () => { await go(afar.shapes()); return afar.shaped; }); await go(afar.lay()); }, stones: rocks, splash, at: water.at.bind(water), drop: water.drop.bind(water),
     /** a car in the water: see car.js for what goes in and what comes back */ car: (c, dt) => car.drive(c, dt), thrown: () => car.thrown,
     /** walkable top of a river stone here, or -Infinity */ top: (x, y) => rocks ? rocks.top(x, y) : -Infinity,
     update(dt, cam) { if ((t += dt) > .5) { t = 0; const x = cam.position.x, y = -cam.position.z, s = R?.near(x, y); if (s) goal = KINDS[LOOK[s.kind] || 'green']; land.sample(x, y, 0, S); mix(now, goal, first ? 1 : .25); // the mirror is a second drawing of the scene, so it is used only near rivers and never high up
