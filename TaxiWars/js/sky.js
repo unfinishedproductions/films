@@ -1008,8 +1008,11 @@ function createSkyCoreSky({ THREE, renderer, quality = 'medium', assets, pano = 
     night.uniforms.nsMoonScale.value = sky.params.moonSize; U.uSpace.value.set(.0055 * mixCoreSky(.25, 1.5, 1 - Math.min(1, phase) * ssCoreSky(-.10, .12, my)) * dark * sky.params.stars, 7 * mixCoreSky(.045, 1, ssCoreSky(.10, -.12, sy)), 2600, 0);
   };
 
+  // the finished picture and the scene's depth as one target without extra samples: for small lights by day, the signals at the crossings
+  let level__ = null, overlay_ = null; const level_ = scene_ => { if (level__?.depthTexture !== scene_.depthTexture || level__.texture !== S.hdr.texture) { const keep = S.hdr; if (level__) { level__.depthTexture = null; level__.texture = new THREE.Texture(); level__.dispose(); } level__ = new THREE.WebGLRenderTarget(scene_.width, scene_.height, { type: HF, depthTexture: scene_.depthTexture }); level__.texture = keep.texture; renderer.setRenderTarget(level__); /* making it empties the picture it shares */ pass(mats.comp, keep); overlay_.light(keep); } return level__; };
+
   // reads sceneTarget (linear HDR colour + depthTexture), writes the finished picture to outTarget (null = screen).
-  // overlay(target): draw rain, snow and bolts, called with the scene's depth bound.
+  // overlay.light(target): beams of light, laid flat on the picture; overlay.stands(): is there anything to be drawn with the scene's depth? overlay.draw(target): draw it, rain, snow and bolts, with the scene's depth bound.
   const aim = (camera, h) => { camera.updateMatrixWorld(); const cp = camera.position, cy = Math.max(cp.y * KM, .002); U.uCam.value.set(cp.x * KM, cy, cp.z * KM); U.uCamR.value.setFromMatrix4(camera.matrixWorld); U.uInvP.value.copy(camera.projectionMatrixInverse); U.uPix.value = 2 / camera.projectionMatrix.elements[5] / h; U.uFwd.value.set(0, 0, -1).applyMatrix3(U.uCamR.value); U.uAlt.value = cy; U.uCamH.value = cy; U.uDip.value = Math.acos(RGCoreSky / (RGCoreSky + cy)); return cy; };
   sky.render = (sceneTarget, camera, outTarget = null, overlay = null) => {
     const w = sceneTarget.width, h = sceneTarget.height, auto = renderer.autoClear, xr = renderer.xr.enabled; renderer.autoClear = false; renderer.xr.enabled = false; if (!built) build(); if (size.x !== w || size.y !== h) resize(w, h);
@@ -1028,7 +1031,7 @@ function createSkyCoreSky({ THREE, renderer, quality = 'medium', assets, pano = 
     const far = prev && pos.distanceTo(prev.pos) > 1.5; U.uKeep.value = cut || !prev || far ? 0 : .935; if (prev) { U.uPrevVP.value.copy(prev.vp); U.uMove.value.subVectors(pos, prev.pos); }
     U.tNew.value = tex(S.march, 0); U.tNewZ.value = tex(S.march, 1); U.tOld.value = tex(o, 0); U.tOldZ.value = tex(o, 1); pass(mats.taa, n); prev = { vp, pos }; U.tCloud.value = tex(n, 0); U.tCloudZ.value = tex(n, 1);
     pass(mats.comp, S.hdr); let src = S.hdr;
-    if (overlay) { U.tSrc.value = tex(S.hdr); pass(mats.copy, sceneTarget); overlay(sceneTarget); src = sceneTarget; }
+    if (overlay) { const late = overlay.lamps() && overlay.stands(); /* the discs of far lamps look at the picture without beams while they are laid on it */ if (!late) overlay.light(S.hdr); if (overlay.stands()) { U.tSrc.value = tex(S.hdr); pass(mats.copy, sceneTarget); if (late) overlay.light(sceneTarget); overlay.draw(sceneTarget); src = sceneTarget; } else if (overlay.small()) { overlay_ = overlay; overlay.draw(level_(sceneTarget)); } }
     let t = src; U.uFirst.value = 1; U.uCeil.value = 26 / U.uExp.value; for (const b of S.bloom) { U.tSrc.value = tex(t); { const k = t === src ? (Q.bloom || 1) * .75 + .25 : 1; U.uTex.value.set(k / t.width, k / t.height); } pass(mats.down, b); U.uFirst.value = 0; t = b; }
     let u = S.bloom[5]; for (let i = 4; i >= 0; i--) { U.tSrc.value = tex(u); U.tAdd.value = tex(S.bloom[i]); U.uTex.value.set(1 / u.width, 1 / u.height); U.uMix.value = .70; pass(mats.up, S.up[i]); u = S.up[i]; }
     U.tBloom.value = tex(u); U.tWide.value = tex(S.up[Q.bloom ? 2 : 3]); U.tSrc.value = tex(src); pass(mats.tone, outTarget); eye.look(t => { U.uMeter.value = env.exposure; U.tSrc.value = tex(S.bloom[5]); pass(mats.eye, t); }); renderer.setRenderTarget(null); renderer.autoClear = auto; renderer.xr.enabled = xr; frame++; cut = false; };
@@ -2785,6 +2788,9 @@ async function createSky(renderer, scene, { level = 1, height = () => 0 } = {}) 
   let target = null, wx = 'fair-cumulus', hurry = 0; const samples = level ? 4 : 2, bufferSize = new THREE.Vector2();
   // drawn last in the scene, before its samples are smoothed: alpha 1 wherever something stands, nothing at all where the sky is. So the sky can be put behind every edge exactly (COMP_FRAG)
   const cover = new THREE.Group(); for (const there of [true, false]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthFunc: there ? THREE.GreaterDepth : THREE.EqualDepth, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: there ? THREE.OneFactor : THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor, vertexShader: 'void main(){ gl_Position=vec4(position.xy,1.,1.); }', fragmentShader: `void main(){ gl_FragColor=vec4(0.,0.,0.,${there ? '1.' : '0.'}); }` })); m.frustumCulled = false; m.renderOrder = 1e9; m.raycast = () => {}; cover.add(m); }
+  // the samples are smoothed as soon as the scene is drawn. After that nobody needs them: a phone's graphics card then never has to write them out to memory
+  const forget = () => { const f = renderer.properties.get(target).__webglMultisampledFramebuffer, gl = renderer.getContext(), st = renderer.state; if (!f) return; st.bindFramebuffer(gl.READ_FRAMEBUFFER, f); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); st.bindFramebuffer(gl.READ_FRAMEBUFFER, null); };
+  const veil = { camera: null, light(t) { beams.render(t, this.camera); }, lamps: () => !!beams.lamps?.(), stands: () => !(P.stats && !P.stats.drawCalls && !over.children.some(c => c !== P.group && c.visible && !c.userData.small)), small: () => over.children.some(c => c.visible && c.userData.small), draw(t) { renderer.setRenderTarget(t); renderer.autoClear = false; renderer.render(over, this.camera); if (t === target) forget(); } };
   const beams = createBeams({ renderer, dome, shade: { glsl: SHADE, uniforms: shadeUniforms, on: () => shadeUniforms.shSun.value.w > .5 }, level });
   const sky = { eye: dome.eye, beams, over, pixels: QUALITYCoreSky[LV[level]].pixels || Infinity, uniforms, sun, probe, env, date, weather: W, dome, precip: P, rate: 1, shade: 0, exposure: 1.45,
     times: { dawn: 6.1, morning: 8, noon: 12.2, late: 16.4, sunset: 18, night: 22.5, moon: 22.5 },
@@ -2823,7 +2829,7 @@ async function createSky(renderer, scene, { level = 1, height = () => 0 } = {}) 
       for (const o of L) { n++; if (!shapes.has(o.geometry) && !o.geometry._listeners?.dispose?.length /* not there yet */) { shapes.add(o.geometry); for (const k in o.geometry.attributes) sum += card(o.geometry.attributes[k]); sum += card(o.geometry.index); } lot.push(Object.create(o, { children: { value: [] }, material: { value: plain } })); if (sum > most || lot.length > 60) await go(); } await go(); tiny.dispose(); plain.dispose(); },
     render(camera) {
       sky.fit(); renderer.setRenderTarget(target); renderer.setClearColor(0, 0); renderer.clear(); scene.add(cover); renderer.render(scene, camera); scene.remove(cover); sky.after?.(target, camera);
-      dome.render(target, camera, null, t => { beams.render(t, camera); if (P.stats && !P.stats.drawCalls && !over.children.some(c => c !== P.group && c.visible)) return; renderer.setRenderTarget(t); renderer.autoClear = false; renderer.render(over, camera); });
+      if (!veil.stands()) forget(); dome.render(target, camera, null, Object.assign(veil, { camera }));
     },
   };
   sky.setWeather(wx, true); return sky;
