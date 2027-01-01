@@ -6,6 +6,7 @@
 //   H.mount(THREE, scene, camera, noise, level); H.update(all); H.top(x, y); H.near(x, y, extra) cleared of trees; H.sheet: the same lines for the picture of the city from afar
 
 import { mapFile } from './files.js';
+import { moment } from './moment.js';
 import { createVerges, vergeMaterial, vergeMesh } from './roads.js';
 import { buildRoadChunk, dispose } from './endless-country.js';
 import { countryTracks } from './city-railroads.js';
@@ -15,10 +16,11 @@ const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
 
 /* ============ Beds and grades =============================================================================================== */
 /** runs: [{ line, kind, pts, s, half (rail: half the distance between two tracks at the start and the end), tracks, meets: [[s, half width]] streets crossed on the level, start, end: true where it ends in town, over: true where it runs over the edge of the land }] */
-function createBeds(land, runs) {
+async function createBeds(land, runs) {
   let mute = 0; const o = land.sample(0, 0, 0), sample = (x, y, c) => { mute++; land.sample(x, y, c, o); mute--; return o; }, strips = [], tiles = new Map();
   const V = createVerges({ level: (x, y) => land.raw.height(x, y) });
   for (const r of runs.slice().sort((a, b) => DIMS[b.kind].rank - DIMS[a.kind].rank)) {
+    await moment();
     const rail = r.kind === 'rail', L = r.s[r.s.length - 1], n = Math.max(2, Math.round(L / ST)), F = () => new Float64Array(n + 1), D = rail ? { ...DIMS.rail, half: 6 + (r.tracks > 1 ? Math.max(...r.half) : 0) } : DIMS[r.kind], s = { road: r.line, gid: r.line, hw: {}, kind: r.kind, dim: D, run: r, n, X: F(), Y: F(), Z: F(), S: F(), T: F(), br: [], hits: [] }, H = F(), wet = [], level = [];
     for (let i = 0, k = 0; i <= n; i++) { const v = L * i / n; while (k < r.s.length - 2 && r.s[k + 1] < v) k++; const u = Math.min(1, (v - r.s[k]) / Math.max(1e-6, r.s[k + 1] - r.s[k])); s.X[i] = mix(r.pts[k][0], r.pts[k + 1][0], u); s.Y[i] = mix(r.pts[k][1], r.pts[k + 1][1], u); s.S[i] = v; const q = sample(s.X[i], s.Y[i], 16); wet[i] = q.d < 0; level[i] = q.level; H[i] = wet[i] ? q.level + 2 : q.h; }
     // T: 1 in the country, where the ground is shaped for the line; 0 among streets, where the line takes the ground as it is
@@ -76,7 +78,7 @@ const edgeZ = (land, x, y) => { const q = land.sample(x, y, 16, {}); return (q.d
 async function roadsOut(land) { const w = land.world, o = []; for (const l of (await read()).lines) { if (l.k === 'rail') continue; const p = l.p, n = p.length; for (const [i, j] of [[0, 1], [n / 2 - 1, -1]]) { let k = i + j; const x = p[i * 2], y = p[i * 2 + 1]; if (Math.min(Math.abs(x - w.x0), Math.abs(x - w.x1), Math.abs(y - w.y0), Math.abs(y - w.y1)) > 60) continue; while (k > 0 && k < n / 2 - 1 && Math.hypot(p[k * 2] - x, p[k * 2 + 1] - y) < 60) k += j; const d = Math.hypot(x - p[k * 2], y - p[k * 2 + 1]) || 1; o.push({ name: l.n, x, y, z: edgeZ(land, x, y), dx: (x - p[k * 2]) / d, dy: (y - p[k * 2 + 1]) / d, kind: l.k, width: DIMS[l.k].half * 2 }); } } return o; }
 async function loadHighways(land) {
   const file = await read(), runs = file.lines.map((l, i) => { const pts = [], s = []; for (let k = 0; k < l.p.length; k += 2) { const a = [l.p[k], l.p[k + 1]], b = pts[pts.length - 1], d = b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0; if (b && d < .5) continue; pts.push(a); s.push(b ? s[s.length - 1] + d : 0); }
-    const town = e => e !== 'edge' && e !== 'line' && e !== 'end'; return { line: l.n + ' ' + i, name: l.n, kind: l.k, tracks: l.t || 0, half: l.h || [0, 0], width: l.w, meets: l.x || [], start: town(l.e[0]), end: town(l.e[1]), over: l.e.map(e => e === 'edge'), pts, s }; }).filter(r => r.pts.length > 1 && r.s[r.s.length - 1] > 40), B = createBeds(land, runs);
+    const town = e => e !== 'edge' && e !== 'line' && e !== 'end'; return { line: l.n + ' ' + i, name: l.n, kind: l.k, tracks: l.t || 0, half: l.h || [0, 0], width: l.w, meets: l.x || [], start: town(l.e[0]), end: town(l.e[1]), over: l.e.map(e => e === 'edge'), pts, s }; }).filter(r => r.pts.length > 1 && r.s[r.s.length - 1] > 40), B = await createBeds(land, runs);
   // the same lines in the picture that lies on the land where they are too far off to be built: half width with its edge, half width, 2 = earth or cinders
   const sheet = B.strips.map(s => { const p = []; for (let i = 0; i <= s.n; i += 4) p.push(s.X[i], s.Y[i]); if (s.n % 4) p.push(s.X[s.n], s.Y[s.n]); return [s.run.name, s.dim.half + 1, s.dim.half, s.kind === 'slab' ? 0 : 2, p]; });
   const H = { ...B, sheet, update() {},

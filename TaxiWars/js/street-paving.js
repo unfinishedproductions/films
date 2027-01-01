@@ -2,6 +2,7 @@
 // The shapes and heights lie in map-data/downtown/paving.dat (made by work/tools/streets/paving.py, places.py); the stone, asphalt and curbs are those of
 // js/riverfront.js, so that one street runs into the next. js/riverfront.js calls streetPaving() while it lays its own stonework.
 import { mapFile } from './files.js';
+import { moment } from './moment.js';
 
 /** Sheet asphalt of the 1920s, for the shader of js/riverfront.js: grey stone chips in tar, two tracks polished by wheels in every lane with a band of oil between them, long cracks that wander,
     some of them run full of tar, and squares cut out for a gas or water pipe and laid again. p: feet along and across the street */
@@ -40,6 +41,7 @@ export async function streetPaving(B, R, M) {
   let F = new Float32Array(1 << 16), n = 0; const bins = new Map(), key = (i, j) => i * 100003 + j;
   let at = 4 + size;
   for (const [kind, dir, i, j, corners, indices] of parts) {
+    await moment();
     const V = new DataView(raw, at, corners * 12), I = new Uint16Array(raw, at + corners * 12, indices), c = Math.cos(dir), s = Math.sin(dir), X = i * SQUARE, Y = j * SQUARE, P = new Float32Array(corners * 4); at += corners * 12 + indices * 2; at += -at & 3;
     const L = chunk(X + 1, Y + 1).L[kind === CURB || kind === RAIL ? M.MID : M.ALWAYS], first = L.P.length / 3;
     B.with({ ...LOOK[kind], dir }, () => { for (let k = 0; k < corners; k++) { const o = k * 12, x = X + V.getInt16(o, true) / 32, y = Y + V.getInt16(o + 2, true) / 32, z = V.getInt16(o + 4, true) / 256, nx = V.getInt8(o + 8) / 100, ny = V.getInt8(o + 9) / 100, up = !nx && !ny, under = nx > 1.2;
@@ -54,7 +56,7 @@ export async function streetPaving(B, R, M) {
   for (const [outline, above, below, clip] of cuts) { R.cuts.push({ outline, only: '', clip, above, below }); R.own.push({ poly: outline, above, below }); }
   if (gone) R.cuts.push({ outline: area, only: 'C', surface: gone, sink: .45 });      // the old walks and roadways go: see surface in js/downtown.js
   // stone handrails where a street stands high over the yards: bays of balusters between plain blocks, as on Wacker Drive
-  for (const path of rails || []) { let l = 0; for (let k = 1; k < path.length; k++) l += Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]); if (l < 6) continue; const end = l > 14 ? 1.3 : .8; M.handrail(path, [[0, end, 0], ...M.spread(end, l - end, Math.max(1, Math.round(l / 10.5)), 2.05), [l - end, l, 0]], { seed: 77 }); }
+  for (const path of rails || []) { await moment(); let l = 0; for (let k = 1; k < path.length; k++) l += Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]); if (l < 6) continue; const end = l > 14 ? 1.3 : .8; M.handrail(path, [[0, end, 0], ...M.spread(end, l - end, Math.max(1, Math.round(l / 10.5)), 2.05), [l - end, l, 0]], { seed: 77 }); }
   const top = (x, y, z) => { let t = -1e9; const o = bins.get(key(Math.floor(x / BIN), Math.floor(y / BIN))); if (o === undefined) return t; for (let q = o + 1, e = q + list[o]; q < e; q++) { const k = list[q], px = x - F[k], py = y - F[k + 1], a = (px * F[k + 7] - py * F[k + 6]) * F[k + 9], b = (py * F[k + 3] - px * F[k + 4]) * F[k + 9]; if (a < -1e-3 || b < -1e-3 || a + b > 1.001) continue; const h = F[k + 2] + a * F[k + 5] + b * F[k + 8]; if (h > t && h <= z + 3) t = h; } return t; };
   /** where a signal stands at the corner nearest to x, y: behind the rounded curb. On a wide drive, whose corners lie far from the crossing at a, b, it must be the one on the same side of both streets */
   const corner = (x, y, a, b, r = 45) => { let best = null; const find = ok => { for (const c of corners || []) { const d = Math.hypot(c[0] - x, c[1] - y); if (d < r && ok(c)) { r = d; best = c; } } }; find(() => true); if (!best && a !== undefined) { r = 130; find(c => (c[0] - a) * (x - a) > 0 && (c[1] - b) * (y - b) > 0); } return best; };
