@@ -57,7 +57,7 @@ export const climbs = (() => { const all = new Map(), grid = new Map(), CELL = 4
     get size() { return any; } }; })();
 
 /** top(x, y, z): height of ground, water, streets and houses; solid(x, y, z): something stands there; me: { x, y, z (his eyes), yaw, pitch, fly }; keys, stick: what is pressed */
-export async function createPlayer({ scene, camera, canvas, top, solid = () => false, solids = () => [], collisions = null, me, keys, stick, land, sky, renderer, year = 1928, phone = false, hud = () => null, foes = () => [] }) {
+export async function createPlayer({ scene, camera, canvas, top, solid = () => false, /* the same without cars */ stands = solid, solids = () => [], collisions = null, me, keys, stick, land, sky, renderer, year = 1928, phone = false, hud = () => null, foes = () => [] }) {
   await loadPeople(); const root = new THREE.Group(); root.scale.setScalar(FEET); root.name = 'player'; scene.add(root);
   const near = createNear(solids);
   // what he stands on: the drawn floor where there is one, else the height the land and the parts of the city give
@@ -194,7 +194,7 @@ export async function createPlayer({ scene, camera, canvas, top, solid = () => f
     { const on = P.thumb ? step(P.speed, .6, 4) : 0; c.aside += (on - c.aside) * (1 - exp(-dt * (on > c.aside ? 1.5 : .5))); ease(c.side, P.aim ? 1.75 : mix(P.thumb === undefined ? .85 : 0, (P.side || 0) * 1.3 * min(1.3, camera.aspect * 1.45), c.aside), .45, dt); }
     const a = me.yaw * rad, p = clamp(me.pitch, -62, 55) * rad, fx = sin(a) * cos(p), fy = cos(a) * cos(p), fz = sin(p), px = c.x.x + cos(a) * c.side.x, py = c.y.x - sin(a) * c.side.x, pz = c.z.x;
     // walls, slopes and ceilings push the camera in at once and let it out slowly
-    let free = want; { const q = near.ray(px, py, pz, -fx, -fy, -fz, want + .6); if (q) free = min(free, max(1.2, q.t - .45)); } if (collisions?.size) { const q = collisions.ray(px, py, pz, -fx, -fy, -fz, want + .6); if (q) free = min(free, max(1.2, q.t - .5)); } for (let d = 1.4; d < free; d += .7) { const x = px - fx * d, y = py - fy * d, z = pz - fz * d; if (blocked(x, y, z - EYE) || z < top(x, y, z) + .7) { free = max(1.2, d - .8); break; } }
+    let free = want; { const q = near.ray(px, py, pz, -fx, -fy, -fz, want + .6); if (q) free = min(free, max(1.2, q.t - .45)); } if (collisions?.size) { const q = collisions.ray(px, py, pz, -fx, -fy, -fz, want + .6); if (q) free = min(free, max(1.2, q.t - .5)); } for (let d = 1.4; d < free; d += .7) { const x = px - fx * d, y = py - fy * d, z = pz - fz * d; if ((P.state === 'script' ? stands(x, y, z) : blocked(x, y, z - EYE)) || z < top(x, y, z) + .7) { free = max(1.2, d - .8); break; } }
     if (free < c.far.x) { c.far.x = mix(c.far.x, free, 1 - exp(-dt * 24)); c.far.v = 0; } else ease(c.far, free, .22, dt); const d = c.far.x; camera.position.set(px - fx * d, pz - fz * d, -(py - fy * d)); if (c.shake > .01) { camera.position.y += (Math.random() - .5) * c.shake * .16; camera.position.x += (Math.random() - .5) * c.shake * .16; c.shake *= exp(-dt * 11); } camera.rotation.set(p, -a, 0, 'YXZ'); man.group.visible = d > 1.6; c.d = d; shadow.update(renderer);
     // down from the air, out of the cab: the eye glides to its place behind him instead of jumping
     if (glide.t < glide.T) { const k = step((glide.t += dt) / glide.T, 0, 1); camera.position.lerpVectors(glide.from, camera.position, k); if (hypot(camera.position.x - c.x.x, camera.position.z + c.y.x, camera.position.y - c.z.x) < 1.8) man.group.visible = false; /* never from inside his own head */ } }
