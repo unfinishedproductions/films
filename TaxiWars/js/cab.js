@@ -427,7 +427,7 @@ function splitCab(THREE, scene) {
   const by = {}; scene.traverse(o => { by[o.name] ||= o; });
   for (const n of ['axle_front', 'axle_rear', 'spring_front', 'spring_rear']) { const m = by[n]; if (!m) continue; const g = new THREE.Group(); g.position.copy(m.position); g.quaternion.copy(m.quaternion); g.scale.copy(m.scale); m.parent.add(g); g.add(m); m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); m.name = n + '_metal'; g.name = n; }
   scene.updateMatrixWorld(true); for (const n of ['backing_RL', 'backing_RR']) if (by[n] && by.axle_rear) scene.getObjectByName('axle_rear').attach(by[n]);
-  return o => MOVING.test(o.name) && !/_metal$/.test(o.name) || o.name === 'steering_wheel';
+  return o => MOVING.test(o.name) && !/_metal$/.test(o.name) || o.name === 'steering_wheel' || o.name === 'door_L';
 }
 /** ground(x, y, out) fills out.y (feet), water (metres), soft, grip, rough; x east, y north in feet. onEvent: thud, bottom, splash, stuck (cab-suspension.js) */
 function createRide(THREE, { root, model, ground, tracks, onEvent }) {

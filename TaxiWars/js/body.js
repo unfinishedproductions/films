@@ -27,10 +27,13 @@ export class Body {
   constructor(man) { this.man = man; man.shape = (S, pose, dt) => this.shape(S, pose, dt); this.t = {}; for (const k of KEYS) this.t[k] = { x: 0, v: 0 };
     this.low = { x: 0, v: 0 }; this.lowGoal = 0; this.guard = { x: 0, v: 0 }; this.ready = 0; this.crawl = 0; this.beat = 0; this.speed = 0; this.turn = 0;
     this.arm = {}; this.leg = {}; for (const k of SIDES) { this.arm[k] = { p: new Spring3(), w: { x: 0, v: 0 }, grip: { x: 0, v: 0 }, hit: null, hold: null }; this.leg[k] = { p: new Spring3(), w: { x: 0, v: 0 }, flex: { x: 0, v: 0 }, hit: null, hold: null, pole: V(out(k) * .2, .3, 1), spot: { x: 0, z: 0, yaw: 0, t: 1, on: false, fx: 0, fz: 0, fyaw: 0, lift: 0 } }; }
+    /* on a seat, on the way in or out of a car, or dragged along: js/car-doors.js says where hips and feet are. w: how much of it, hip: V, pitch and bend of back, nod, feet: { L, R: V }, toes: how far they point up */ this.seat = null;
     this.butt = null; this.kickback = []; this.last = 'R'; this.onHit = null; this.sees = V(0, 1.45, .9); this.busy = false; }
 
   /** he stays ready for a fight for a while */ rouse(s = 3) { this.ready = max(this.ready, s); }
+  /** a point of his own axes in the metres of the world */ world(p, o = V()) { return o.copy(p).applyAxisAngle(UP, this.man.heading).add(this.man.x); }
   get fighting() { return this.ready > 0; }
+  /** out of the hold of a seat, little by little */ unseat(s = .3) { if (this.seat) this.seatOut = { s, t: 0, w: this.seat.w, seat: this.seat }; for (const k of SIDES) this.arm[k].hold = null; }
 
   /** A punch. k: which arm; aim: where the fist goes (his axes, metres); kind: straight, hook, upper, body; power 0..1 */
   punch(k, { aim = null, kind = 'straight', power = .6, loose = false } = {}) { const a = this.arm[k], o = out(k), quick = 1.18 - .42 * power; this.rouse(); this.last = k;
@@ -53,13 +56,13 @@ export class Body {
 
 /* ============ Every frame =================================================================================================== */
   /** speed in metres a second, over ground; turn: how fast he turns */
-  update(dt, { speed = 0, turn = 0, air = false } = {}) { this.speed = speed; this.air = air; this.beat += dt; this.ready = max(0, this.ready - dt);
+  update(dt, { speed = 0, turn = 0, air = false } = {}) { this.speed = speed; this.air = air; this.beat += dt; this.ready = max(0, this.ready - dt); { const o = this.seatOut; if (o) { if (this.seat !== o.seat || (o.t += dt) >= o.s) { if (this.seat === o.seat) this.seat = null; this.seatOut = null; } else o.seat.w = o.w * (1 - soft(o.t / o.s)); } }
     // down is a little slower than up would fall, and the last bit to hands and knees takes its time
     const g = clamp(this.lowGoal, 0, 2), d = g - this.low.x; ease(this.low, this.low.x + clamp(d, -.62, this.low.x > .9 ? .34 : .5), .055, dt);
     const low = this.low.x, fight = this.ready > 0 && !air && low < 1.2 ? 1 : 0; ease(this.guard, fight * (speed > 3.4 ? .25 : 1), fight ? .07 : .22, dt);
     if (low > 1.05) this.crawl = (this.crawl + dt * speed / .84) % 1;
     for (const k of SIDES) { const a = this.arm[k], l = this.leg[k]; if (a.hit && (a.hit.t += dt) > a.hit.T[3]) a.hit = null; if (l.hit && (l.hit.t += dt) > l.hit.T[4]) l.hit = null; } if (this.butt && (this.butt.t += dt) > .62) this.butt = null; for (const q of this.kickback) q.t += dt; this.kickback = this.kickback.filter(q => q.t < .6);
-    this.busy = !!(this.butt || this.arm.L.hit || this.arm.R.hit || this.leg.L.hit || this.leg.R.hit || this.leg.L.hold || this.leg.R.hold); this.idle = !this.busy && this.guard.x < .002 && low < .002 && this.lowGoal === 0 && !this.kickback.length && !this.arm.L.hold && !this.arm.R.hold && this.arm.L.w.x < .002 && this.arm.R.w.x < .002 && this.leg.L.w.x < .002 && this.leg.R.w.x < .002; }
+    this.busy = !!(this.butt || this.arm.L.hit || this.arm.R.hit || this.leg.L.hit || this.leg.R.hit || this.leg.L.hold || this.leg.R.hold); this.idle = !this.busy && !this.seat && this.guard.x < .002 && low < .002 && this.lowGoal === 0 && !this.kickback.length && !this.arm.L.hold && !this.arm.R.hold && this.arm.L.w.x < .002 && this.arm.R.w.x < .002 && this.leg.L.w.x < .002 && this.leg.R.w.x < .002; }
 
 /* ============ Strikes ======================================================================================================= */
   /** how far a strike is: wind-up below 0, 1 at the blow, back to 0 */
@@ -77,7 +80,7 @@ export class Body {
 
 /* ============ Shape ========================================================================================================= */
   /** called by the figure between its recorded motion and the planting of its feet */
-  shape(S, pose, dt) { if (this.idle) { for (const k of SIDES) this.leg[k].spot.on = false; return; } const { t, arm, leg, man } = this, low = clamp(this.low.x, 0, 2), c1 = min(1, low), c2 = clamp(low - 1, 0, 1), g = this.guard.x * (1 - c2), want = {}; for (const k of KEYS) want[k] = 0; const add = (o, f) => { for (const k in o) want[k] += o[k] * f; };
+  shape(S, pose, dt) { if (this.idle) { for (const k of SIDES) this.leg[k].spot.on = false; return; } const { t, arm, leg, man, seat } = this, low = clamp(this.low.x, 0, 2), c1 = min(1, low), c2 = clamp(low - 1, 0, 1), g = this.guard.x * (1 - c2), want = {}; for (const k of KEYS) want[k] = 0; const add = (o, f) => { for (const k in o) want[k] += o[k] * f; };
     // standing ready: knees soft, left side ahead, chin down, never quite still
     if (g > .001) { const b = this.beat * 5.2; add({ yaw: -.42, twist: -.10, pitch: .05, bend: .16, hy: -.055, nod: .10 }, g); add({ hy: .011 * sin(b), hx: .012 * sin(b * .5), bend: .02 * sin(b + 1) }, g * (1 - min(1, this.speed))); }
     // down: first the knees and the back, then the hands come to the ground
@@ -102,11 +105,13 @@ export class Body {
     pose.p.x += T.hx; pose.p.y += T.hy; pose.p.z += T.hz; pose.q[0].premultiply(_e.setFromEuler(_u.set(T.pitch, T.yaw, T.roll, 'YXZ')));
     lay('Spine', T.bend * .30, T.twist * .25, -T.tip * .3); lay('Spine1', T.bend * .35, T.twist * .35, -T.tip * .35); lay('Spine2', T.bend * .35, T.twist * .40, -T.tip * .35);
     // his eyes stay on what is ahead, as far as a neck goes
-    const nod = clamp(-(T.pitch + T.bend) * .80, -1.05 - .2 * c2, .5) + T.nod, face = clamp(-(T.yaw + T.twist) * .85, -1.1, 1.1) + T.face, level = clamp(-T.roll * .6 + T.tip * .5, -.4, .4); lay('Neck', nod * .45, face * .4, level * .4); lay('Head', nod * .55, face * .6, level * .6); S.lay(pose);
+    const nod = clamp(-(T.pitch + T.bend) * .80, -1.05 - .2 * c2, .5) + T.nod, face = clamp(-(T.yaw + T.twist) * .85, -1.1, 1.1) + T.face, level = clamp(-T.roll * .6 + T.tip * .5, -.4, .4); lay('Neck', nod * .45, face * .4, level * .4); lay('Head', nod * .55, face * .6, level * .6); if (seat) { const w = seat.w; pose.p.lerp(seat.hip, w); near(pose.q[0], _e.setFromEuler(_u.set(seat.pitch + T.pitch, T.yaw + (seat.turn || 0), T.roll + (seat.roll || 0), 'YXZ')), w); for (const [n, b, t] of [['Spine', .3, .25], ['Spine1', .35, .35], ['Spine2', .35, .4]]) near(pose.q[INDEX[n]], _e.setFromEuler(_u.set((seat.bend + T.bend) * b, T.twist * t + (seat.twist || 0) * t, 0, 'YXZ')), w); const up = -(seat.pitch + seat.bend) * .85 + (seat.nod || 0) + T.nod, l = man.turnHead.x; near(pose.q[INDEX.Neck], _e.setFromEuler(_u.set(up * .45, T.face * .4 + l * .35, 0, 'YXZ')), w); near(pose.q[INDEX.Head], _e.setFromEuler(_u.set(up * .55, T.face * .6 + l * .6, 0, 'YXZ')), w); }
+    S.lay(pose);
 
     // legs
     for (const k of SIDES) { const o = out(k), l = leg[k], f = F[k], i = INDEX[k + '_Foot'], hip = S.P[INDEX[k + '_Thigh']], goal = V().copy(f.p); let turn = f.q, pole = null;
       if (c2 > .001) { const u = (this.crawl + (k === 'L' ? .5 : 0)) % 1, go = this.stride(u), kz = hip.z + .02 + go.z * .21, lift = go.lift * .07, w = step(c2, .15, .9), p = V(o * .13, .085 + lift + this.up(o * .13, kz - .38), kz - .385); goal.lerp(p, w); goal.y += sin(PI * clamp(w, 0, 1)) * .06; turn = f.q.clone(); near(turn, CRAWLFOOT, w); pole = V(o * .25, mix(.2, -1, w), 1); }
+      if (seat) { const w = seat.w; goal.lerp(seat.feet[k], w); turn = turn === f.q ? f.q.clone() : turn; near(turn, _q.setFromAxisAngle(LEFT, -(seat.toes || 0)), w); pole = V(o * (seat.wide ?? .3), .75, 1); }
       const busy = l.hit || l.hold; ease(l.w, busy ? 1 : 0, busy ? .02 : l.p.at.y > .3 ? .09 : .055, dt); if (l.w.x < .01 && !busy) { l.p.set(goal); l.w.x = l.w.v = 0; l.flex.x = 0; }
       else { const h = l.hit, rest = _a.copy(goal), to = h ? this.foot(k, l.hold || rest, _b) : l.hold ? _b.copy(l.hold) : _b.copy(rest); this.within(k, hip, to); l.p.to(to, h ? (h.t < h.T[2] ? .020 : .035) : l.hold ? .030 : .050, dt); if (h && !h.struck && h.t >= h.T[1] - .012) { h.struck = true; this.onHit?.('foot', k, l.p.at, h); }
         const kind = h?.kind, d = h ? max(0, this.drive({ t: h.t, T: h.T.slice(0, 4) })) : 0, side = clamp((l.p.at.x - hip.x) * o * 1.6, 0, 1), high = clamp((l.p.at.y - .3) / .7, 0, 1);
@@ -114,7 +119,7 @@ export class Body {
         const w = clamp(l.w.x, 0, 1), on = step(l.p.at.y, .13, .34); if (busy || l.p.at.y > .16) { goal.copy(l.p.at); pole = l.pole; } else goal.lerp(l.p.at, w);
         // in the air the foot hangs on the shin, near the ground it comes down flat
         this.bent(S, pose, k, goal, pole, l.flex.x, turn, on); continue; }
-      const moved = goal.distanceToSquared(S.P[i]) > 1e-7 || c1 > 0 || g > 0; if (moved) { if (!pole && (c1 > .05 || g > .05)) pole = V(o * (.22 + .30 * c1 + .18 * g), .1, 1); reach(S, pose, INDEX[k + '_Thigh'], INDEX[k + '_Calf'], i, goal, { pole, turn }); } }
+      const moved = seat || goal.distanceToSquared(S.P[i]) > 1e-7 || c1 > 0 || g > 0; if (moved) { if (!pole && (c1 > .05 || g > .05)) pole = V(o * (.22 + .30 * c1 + .18 * g), .1, 1); reach(S, pose, INDEX[k + '_Thigh'], INDEX[k + '_Calf'], i, goal, { pole, turn }); } }
 
     // arms
     for (const k of SIDES) { const o = out(k), a = arm[k], i = INDEX[k + '_Hand'], sh = S.P[INDEX[k + '_UpperArm']], kick = max(leg.L.w.x, leg.R.w.x) * clamp((max(leg.L.p.at.y, leg.R.p.at.y) - .2) / .7, 0, 1), own = leg[k].w.x > .3;

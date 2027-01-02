@@ -36,6 +36,7 @@ Move the mouse to look around. W A S D to move or drive, Shift to run, F to fly,
 | `main.js` | loads the parts in order, walking and flying, years and places, the loop that draws every frame |
 | `controls.js`, `touch.js` | mouse look and menu; fingers: the stick under the thumb, swipes on his body and on the car |
 | `player.js`, `figures.js`, `body.js` | the man: where he goes and the camera; his skeleton and recorded motion; blows, kicks, crouching and crawling made on the spot |
+| `car-doors.js`, `people.js`, `soft-sounds.js` | getting into a car and out of it, doors, sitting at the wheel; the drivers who are pulled out; the sound of doors and blows |
 | `land.js`, `ground.js`, `plants.js`, `trees.js`, `roads.js` | heights and rivers; soil, ruts, stones and dunes; grass, flowers and reeds; trees; dirt roads and trails |
 | `endless-country.js` | the land past the edge of the map |
 | `farmland.js`, `corn.js` | where fields and farms lie; the corn and vegetables that stand in them, the lanes a car leaves, their sound |
