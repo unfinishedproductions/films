@@ -686,7 +686,7 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
     Object.assign(S.input, { steer: turn === null ? input.steer : clamp(turn + side * .35, -1, 1), gas: go || (back ? -.7 * down : 0), brake: up ? (S.speed < -.6 ? .8 : 0) : back ? 0 : down, hand: k.Space ? 1 : 0 });
     if (water?.car) { const w = water.car(S.forWater(), dt); w.lift = Math.min(w.lift, .45); S.inWater(w); }      // the wheels keep over half the weight, so the cab can always wade out
     for (let n = Math.max(1, Math.ceil(dt / .036)), k = n; k--;) { bump(dt / n); S.step(dt / n); read(); print(); }      // a slow picture must not carry the car through a wall
-    if ((under += dt) > .35) { under = 0; const z = raised(car.x, car.y, car.heading, car.z); if (z > car.z + 1.1) { const v = S.speed; car.z = z; put(car.x, car.y, car.heading); S.push(v); } }      // it has slipped under the paving: up onto it, without losing way
+    if ((under += dt) > .35) { under = 0; const z = raised(car.x, car.y, car.heading, car.z); if (z > car.z + 1.1) { const v = S.speed; car.z = z; put(car.x, car.y, car.heading); S.push(v); read(); } }      // it has slipped under the paving: up onto it, without losing way
     if (car.z < land.height(car.x, car.y) - 12 && trails.under(car.x, car.y, lim0()) < -1e8) { car.z = land.height(car.x, car.y); put(car.x, car.y, car.heading); }      // under the world: back up
   }
 
