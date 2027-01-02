@@ -1,4 +1,4 @@
-// Mouse look, the menu and the thumb stick on phones.
+// Mouse look and the menu. Fingers are in js/touch.js.
 // Sections (search for the name): Menu and thumb stick | Mouse look
 
 /* ============ Menu and thumb stick ========================================================================================== */
@@ -63,7 +63,7 @@ function createLook({ canvas, me, select, dot, hint, onEscape }) {
 
   // dragging: a finger, or the setting
   const kind = e => { const f = e.pointerType === 'touch'; if (f !== finger) { finger = f; show(); } }; addEventListener('pointerdown', kind, true); addEventListener('pointermove', kind, true);
-  canvas.addEventListener('pointerdown', e => { document.activeElement?.blur(); if (wanted() || drag) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch { /* gone already */ } });
+  canvas.addEventListener('pointerdown', e => { document.activeElement?.blur(); if (wanted() || drag || e.pointerType === 'touch') return; /* fingers: js/touch.js */ drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch { /* gone already */ } });
   canvas.addEventListener('pointermove', e => { if (drag?.id !== e.pointerId || held()) return; turn((drag.x - e.clientX) * DRAG, (e.clientY - drag.y) * DRAG); drag.x = e.clientX; drag.y = e.clientY; });
   for (const k of ['pointerup', 'pointercancel']) canvas.addEventListener(k, e => { if (drag?.id === e.pointerId) drag = null; });
 

@@ -501,6 +501,7 @@ async function mount({ THREE, renderer, land, sky, quality = 0, phone = false, y
     /** what other parts of the city drive themselves (js/service-wagons.js): { name, T: { front, back, wide }, v: { x, y, z, yaw }, u, state }. Cars brake for them, nobody walks or drives through them */ others: [],
     /** the vehicle someone on foot at x, y, z (his soles) can get into: { name, T, v, u, title } or null */
     near(x, y, z, far = 4.5) { let best = null, bd = far; for (const c of close) { if (c.T.horse || c.driven || c.u > 10 || Math.abs(c.v.z - z) > 5) continue; const d = reach(c, x, y); if (d < bd) { bd = d; best = c; } } return best; },
+    /** the vehicles close by that somebody could touch or take */ around: () => close.filter(c => !c.driven && !c.T.horse).map(c => (c.T.tall ||= tall(c), c)), reachable: (c, x, y, z, far = 5) => !c.driven && !c.T.horse && c.u < 10 && Math.abs(c.v.z - z) < 5 && reach(c, x, y) < far,
     title: c => fleet.types[c.name].info.title.replace(/,.*/, '').replace(/^Your y|^Y(?=ellow c)/, 'y').replace(/^D(?=ouble)/, 'd').replace(/^P(?=olice)/, 'p'),
     /** size and weight for js/cab.js */ info: c => fleet.types[c.name].info,
     /** out of the traffic with it: from now on its driver writes c.v, and the streets see only this one */

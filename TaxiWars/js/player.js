@@ -3,9 +3,10 @@
 // Everything here is in feet, x east, y north, z up, like the rest of the game. His body (figures.js) is in metres and faces `heading`, 0 = south.
 import * as THREE from 'three';
 import { loadPeople, Figure, MOVES, FEET, V, Q, clamp, mix, step, swing, ease } from './figures.js';
+import { Body } from './body.js';
 
 const PI = Math.PI, rad = PI / 180, { min, max, abs, sin, cos, hypot, exp, atan2, sqrt, floor, sign } = Math, G = 32.17;
-const WALK = 4.9, RUN = 15.2, EYE = 5.5, WIDE = .95;      // feet a second, height of his eyes, half his width
+const WALK = 4.9, RUN = 15.2, FLAT_OUT = 21.5, EYE = 5.5, WIDE = .95;      // feet a second, height of his eyes, half his width
 
 /* ============ What stands round him ========================================================================================= */
 // The real triangles of streets, curbs, stairs, walls and rails within some 45 feet, copied out of the pictures' own meshes a few at a time while he walks.
@@ -56,7 +57,7 @@ export const climbs = (() => { const all = new Map(), grid = new Map(), CELL = 4
     get size() { return any; } }; })();
 
 /** top(x, y, z): height of ground, water, streets and houses; solid(x, y, z): something stands there; me: { x, y, z (his eyes), yaw, pitch, fly }; keys, stick: what is pressed */
-export async function createPlayer({ scene, camera, canvas, top, solid = () => false, solids = () => [], collisions = null, me, keys, stick, land, sky, renderer, year = 1928, phone = false, hud = () => null }) {
+export async function createPlayer({ scene, camera, canvas, top, solid = () => false, solids = () => [], collisions = null, me, keys, stick, land, sky, renderer, year = 1928, phone = false, hud = () => null, foes = () => [] }) {
   await loadPeople(); const root = new THREE.Group(); root.scale.setScalar(FEET); root.name = 'player'; scene.add(root);
   const near = createNear(solids);
   // what he stands on: the drawn floor where there is one, else the height the land and the parts of the city give
@@ -68,14 +69,14 @@ export async function createPlayer({ scene, camera, canvas, top, solid = () => f
     if (h < z - .45) { let best = h, n = 0; for (const [i, j] of ROUND) { const q = under(x + i, y + j, z - .85); if (q > z - .9) { n++; best = max(best, q); } } if (n) h = best; }
     return h; };
   const man = new Figure({ ground: (x, z) => under(x * FEET, -z * FEET, P.z + .1) / FEET, shade: true }); root.add(man.group); man.wear(year >= 1850 ? 'fedora' : 'slouch'); if (year < 1850) man.dress('homespun');
-  const P = { x: me.x, y: me.y, z: me.z - EYE, vx: 0, vy: 0, vz: 0, speed: 0, heading: 0, state: 'ground', t: 0, idle: 0, crouch: false, on: false, first: false };
-  man.group.visible = false;
+  const P = { x: me.x, y: me.y, z: me.z - EYE, vx: 0, vy: 0, vz: 0, speed: 0, heading: 0, state: 'ground', t: 0, idle: 0, on: false, first: false, boost: 0, hold: false, low: 0, side: 0 };
+  man.group.visible = false; const body = new Body(man);
 
   /* ============ Moving ====================================================================================================== */
-  const blocked = (x, y, z) => solid(x, y, z + EYE);
+  const blocked = (x, y, z) => solid(x, y, z + EYE), tall = () => mix(5.8, mix(3.9, 2.3, clamp(body.low.x - 1, 0, 1)), min(1, body.low.x));
   /** a step from where he is; slides along what is in the way */
-  function carry(dx, dy) { let nx = P.x + dx, ny = P.y + dy; if (collisions?.size) { const s = collisions.slide(P.x, P.y, nx, ny, { z: P.z, radius: WIDE, height: P.crouch ? 3.6 : 5.8, step: 1.6, speed: P.speed }); nx = s.x; ny = s.y; }
-    if (near.ready) { const q = near.push(nx, ny, P.z + 1.65, P.z + (P.crouch ? 3.6 : 5.7), WIDE); nx = q.x; ny = q.y; }
+  function carry(dx, dy) { let nx = P.x + dx, ny = P.y + dy; if (collisions?.size) { const s = collisions.slide(P.x, P.y, nx, ny, { z: P.z, radius: WIDE, height: tall(), step: 1.6, speed: P.speed }); nx = s.x; ny = s.y; }
+    if (near.ready) { const q = near.push(nx, ny, P.z + 1.65, P.z + tall() - .1, WIDE); nx = q.x; ny = q.y; }
     const free = !blocked(P.x, P.y, P.z), r = WIDE * .7, hit = (x, y, ax, ay) => blocked(x + ax * r, y + ay * r, P.z); let stuck = 0; if (free && hit(nx, P.y, sign(nx - P.x), 0)) { nx = P.x; stuck |= 1; } if (free && hit(nx, ny, 0, sign(ny - P.y))) { ny = P.y; stuck |= 2; } P.x = nx; P.y = ny; return stuck; }
   const say = (name, o) => { man.go(name, o); P.t = 0; };
   const change = s => { P.state = s; P.t = 0; };
@@ -83,26 +84,34 @@ export async function createPlayer({ scene, camera, canvas, top, solid = () => f
   function walk(dt, wish, want) {      // wish: heading he wants, want: feet a second
     const off = wish === null ? 0 : swing(P.heading, wish), slow = P.speed < 2.5; let goal = want;
     if (wish !== null) { const sharp = abs(off) > 1.9; if (sharp && P.speed > 7) goal = 1.5; else if (sharp && !slow) goal = min(goal, 3); const rate = slow ? 11 : mix(9.5, 5.2, clamp((P.speed - 4) / 11, 0, 1)), turn = clamp(off * 9, -rate, rate); P.spin = mix(P.spin || 0, turn, 1 - exp(-dt * 16)); } else P.spin = (P.spin || 0) * exp(-dt * 14);
-    P.heading += P.spin * dt; const was = P.speed, quick = goal > P.speed ? (goal > 7 ? 17 : 14) : goal > .5 ? 26 : was > 9 ? 17 : 20; P.speed += clamp(goal - P.speed, -quick * dt, quick * dt); const gain = (P.speed - was) / max(dt, 1e-4);
+    P.heading += P.spin * dt; const was = P.speed, going = P.going = goal > was + .2 ? min(1, (P.going || 0) + dt / .22) : 0, quick = goal > P.speed ? (5 + 12 * going * (1 - .62 * clamp(was / max(goal, 1), 0, 1))) : goal > .5 ? 22 : mix(19, 13.5, clamp((was - 4) / 14, 0, 1)); P.speed += clamp(goal - P.speed, -quick * dt, quick * dt); const gain = (P.speed - was) / max(dt, 1e-4);
     // a hill takes the pace off
     const a = 1.2, hx = sin(P.heading), hy = -cos(P.heading), rise = clamp((under(P.x + hx * a, P.y + hy * a, P.z + 1) - under(P.x, P.y, P.z + .5)) / a, -1.2, 1.2), pace = P.speed / (1 + max(0, rise) * .75 + max(0, -rise) * .2);
     P.vx = hx * pace; P.vy = hy * pace; const x0 = P.x, y0 = P.y; carry(P.vx * dt, P.vy * dt); const real = hypot(P.x - x0, P.y - y0) / max(dt, 1e-4); if (real < pace * .5) P.speed = max(min(P.speed, real * 1.6), want > 1 ? .9 : 0);
-    man.wants.lean = clamp(gain / G * .55 + (P.speed > 9 ? .03 : 0) + rise * .16, -.22, .30); man.wants.side = clamp(-P.speed * P.spin / G * .75, -.30, .30);
+    man.wants.lean = clamp(gain / G * .55 + (P.speed > 9 ? .03 : 0) + rise * .16, -.24, .30) * (1 - .75 * min(1, body.low.x)); man.wants.side = clamp(-P.speed * P.spin / G * .75, -.30, .30);
     if (P.speed > .35) land.tracks?.walk?.('me', P.x, P.y, atan2(P.vy, P.vx), P.z); }
 
   const IDLE = ['look1', 'look2', 'look3', 'dust', 'hat', 'scratch', 'stretch'];
   function onGround(dt, wish, want) {
+    // the knees give before he leaves the ground
+    if (P.coil) { P.coil.t -= dt; if (P.coil.t <= 0) { const c = P.coil; P.coil = null; body.lowGoal = P.low; return liftOff(c); } if (P.speed < 4) want = min(want, P.speed); }
+    // in a fight he turns to whom he strikes, and comes near enough
+    if (P.face) { const q = P.face; if ((q.t -= dt) <= 0 || P.speed > 8 && !q.who) P.face = null; else { if (q.who) { const f = q.who.P; q.to = atan2(f.x - P.x, -(f.y - P.y)); const d = hypot(f.x - P.x, f.y - P.y); if (d > q.far && d < 9 && P.speed < 9) { const k = min(1, dt * 11) * (d - q.far); carry((f.x - P.x) / d * k, (f.y - P.y) / d * k); } } if (wish === null || q.who) { const a = swing(P.heading, q.to); P.heading += clamp(a * min(1, dt * 15), -12 * dt, 12 * dt); if (q.who && P.speed < 6) wish = null; } } }
+    if (body.leg.L.w.x > .3 || body.leg.R.w.x > .3) want = min(want, P.speed > 6 ? want : 1.2);
     if (P.busy) { P.busy -= dt; if (P.busy > 0 && !(want > 1 && P.busy < .25)) { wish = P.steer ? wish : null; want = P.steer ? min(want, P.steer) : 0; } else P.busy = 0; }
     walk(dt, wish, want); const g = floorAt(P.x, P.y, P.z), more = P.speed > 1 ? floorAt(P.x + sin(P.heading) * .9, P.y - cos(P.heading) * .9, P.z) : g, dz = g - P.z > -2.2 && more > g ? (g + min(more, g + 1)) / 2 - P.z : g - P.z;
     if (dz < -2.2) { P.vz = 0; change('air'); say(P.speed > 8 ? 'leap' : 'fall', { from: P.speed > 8 ? .2 : 0, half: .1 }); return; }
     P.z += dz * (1 - exp(-dt * (abs(dz) > .2 ? 13 : 22)));      // steps are taken by the legs, the body glides over them
     const moving = P.speed > .5, now = man.play.name; man.speed = P.speed / FEET;
-    if (P.crouch) { if (!['crouch', 'crouchIn'].includes(now) && !moving) say('crouchIn', { from: .5, rate: 2.2, half: .1, then: () => say('crouch') }); man.squat = 1; } else man.squat = 0;
     if (!P.busy) { if (moving && now !== 'gait') { man.speed = max(man.speed, .5); say('gait', { half: P.speed > 6 ? .07 : .1 }); P.idle = 0; } else if (!moving && now === 'gait') { say('stand', { from: 'match', half: .13 }); P.idle = 0; }
-      if (!moving && !P.crouch) { P.idle += dt; if (P.idle > 9 && now.startsWith('stand')) { P.idle = 0; say(IDLE[Math.random() * IDLE.length | 0], { half: .18, then: () => say(Math.random() < .5 ? 'stand' : 'stand2', { half: .2 }) }); } } } }
+      if (!moving && !body.idle) { P.idle = 0; if (!now.startsWith('stand')) say('stand', { half: .16 }); } else if (!moving) { P.idle += dt; if (P.idle > 9 && now.startsWith('stand')) { P.idle = 0; say(IDLE[Math.random() * IDLE.length | 0], { half: .18, then: () => say(Math.random() < .5 ? 'stand' : 'stand2', { half: .2 }) }); } } } }
 
-  function jump() { if (P.state !== 'ground' || P.jumpWait > 0) return; const run = P.speed > 8, L = ladderAhead(); if (L) return grab(L); const e = edgeAhead(); if (e) return e.high > 4 || e.deep ? pullUp(e, e.high < 3 ? .42 : 0) : over(e); P.vz = run ? 13.2 : P.speed > 2 ? 13.6 : 15; change('air'); man.floating = true; say(run || P.speed > 3 ? 'leap' : 'hop', { from: run ? 0 : .06, half: .045 }); P.z += .05; }
-  function inAir(dt, wish, want) { man.floating = true; P.vz -= G * dt; const z0 = P.z; P.z += P.vz * dt; if (wish !== null) { const k = 6 * dt; P.vx += sin(wish) * k * min(1, want / 8); P.vy -= cos(wish) * k * min(1, want / 8); P.heading += clamp(swing(P.heading, wish), -1, 1) * dt * 2.2; } carry(P.vx * dt, P.vy * dt); man.wants.lean = 0; man.wants.side = 0;
+  /** up: on or over what is in front, else a jump. power 0..1: how hard the finger flicked; far: he was held for a sprint */
+  function jump({ power = .6, far = false } = {}) { if (P.state !== 'ground' || P.jumpWait > 0 || P.coil) return; const L = ladderAhead(); if (L) return grab(L); const e = edgeAhead(); if (e) { rise(); return e.high > 4 || e.deep ? pullUp(e, e.high < 3 ? .42 : 0) : over(e); }
+    const slow = P.speed < 3.5; P.coil = { t: slow ? .11 : P.speed < 9 ? .05 : .02, power, far }; if (slow) body.lowGoal = max(P.low, .62); }
+  const rise = () => { P.low = 0; body.lowGoal = 0; };
+  function liftOff({ power, far }) { const v = P.speed, run = v > 8; rise(); const a = clamp((v - 8) / (FLAT_OUT - 8), 0, 1); P.vz = (run ? 12.6 + 2.2 * a + (far ? 1.3 : 0) : v > 2 ? 13 : 13.4) + 2.4 * (power - .5); if (run) { const k = 1 + (far ? .10 : .04); P.vx *= k; P.vy *= k; } P.off = hypot(P.vx, P.vy); change('air'); man.floating = true; say(run || v > 3 ? 'leap' : 'hop', { from: run ? 0 : .06, half: .045 }); P.z += .05; }
+  function inAir(dt, wish, want) { man.floating = true; P.vz -= G * dt; const z0 = P.z; P.z += P.vz * dt; if (wish !== null) { const k = 6 * dt; P.vx += sin(wish) * k * min(1, want / 8); P.vy -= cos(wish) * k * min(1, want / 8); const v = hypot(P.vx, P.vy), top = max(P.off || 0, 7); if (v > top) { P.vx *= top / v; P.vy *= top / v; } P.heading += clamp(swing(P.heading, wish), -1, 1) * dt * 2.2; } carry(P.vx * dt, P.vy * dt); man.wants.lean = 0; man.wants.side = 0;
     if (P.vz < -16 && man.play.name !== 'fall' && P.t > .3) say('fall', { half: .16 });
     const g = under(P.x, P.y, max(z0, P.z) + (P.vz < 0 ? .3 : -1)); if (P.vz < 0 && P.z <= g) { const hard = -P.vz; P.z = g; man.floating = false; man.base = undefined; P.speed = hypot(P.vx, P.vy); P.jumpWait = .12; change('ground');
       if (hard > 27) { P.speed = max(P.speed, 8); P.busy = .92; P.steer = 13; say('roll', { half: .05, rate: 1.08, then: () => say(P.speed > 1 ? 'gait' : 'stand') }); P.speed = min(P.speed, 13); }
@@ -120,8 +129,8 @@ export async function createPlayer({ scene, camera, canvas, top, solid = () => f
   function grab(L) { const dx = L.b[0] - L.a[0], dy = L.b[1] - L.a[1], dz = L.b[2] - L.a[2], len = hypot(dx, dy, dz), n = L.face ? [...L.face] : [sin(P.heading) * -1, cos(P.heading)], nl = hypot(...n); n[0] /= nl; n[1] /= nl; const rung = L.rung || 1; P.L = { L, len, up: [dx / len, dy / len, dz / len], n, rung, s: clamp((P.z - L.a[2]) / dz * len, 0, len), v: 0 };
     if (P.z > L.b[2] - 2) P.L.s = len - 3.2; P.speed = 0; P.vx = P.vy = P.vz = 0; man.floating = true; man.wants.lean = man.wants.side = 0; change('ladder'); P.from = [P.x, P.y, P.z, P.heading]; say('stand', { half: .12 }); }
   /** hands and feet take the rungs in turn: left hand with right foot, two rungs at a time */
-  function onLadder(dt, f, run) { const l = P.L, { L, up, n, rung, len } = l, stand = 1.30; const v = f > .2 ? (run ? 5.2 : 3.1) : f < -.2 ? (run ? -6.5 : -3.3) : 0; l.v += clamp(v - l.v, -14 * dt, 14 * dt); l.s = clamp(l.s + l.v * dt, 0, len); const s = l.s, k = min(1, P.t / .28), on = k * k * (3 - 2 * k);
-    const at = (h, out, side = 0) => [L.a[0] + up[0] * h + n[0] * out - n[1] * side, L.a[1] + up[1] * h + n[1] * out + n[0] * side, L.a[2] + up[2] * h], b = at(s, stand), face = atan2(-n[0], n[1]);
+  function onLadder(dt, f, run) { const l = P.L, { L, up, n, rung, len } = l; if (P.pull > 0) { P.pull -= dt; f = 1; } if (L.wall) { const w = wallAt(L.a[0], L.a[1], n[0], n[1], P.z + 4.2); l.out = mix(l.out || 0, w ?? l.out ?? 0, 1 - exp(-dt * 9)); }  const v = f > .2 ? (run ? 5.2 : 3.1) : f < -.2 ? (run ? -6.5 : -3.3) : 0; l.v += clamp(v - l.v, -14 * dt, 14 * dt); l.s = clamp(l.s + l.v * dt, 0, len); const s = l.s, k = min(1, P.t / .28), on = k * k * (3 - 2 * k);
+    const at = (h, far, side = 0, out = far + (l.out || 0)) => [L.a[0] + up[0] * h + n[0] * out - n[1] * side, L.a[1] + up[1] * h + n[1] * out + n[0] * side, L.a[2] + up[2] * h], b = at(s, 1.30), face = atan2(-n[0], n[1]);
     P.x = mix(P.from[0], b[0], on); P.y = mix(P.from[1], b[1], on); P.z = mix(P.from[2], b[2], on); P.heading = P.from[3] + swing(P.from[3], face) * on;
     // one arm and the other leg move together; each holds a rung for two thirds of the cycle
     const cyc = s / (2 * rung), limb = (shift, base) => { const c = cyc + shift, i = floor(c), u = c - i, w = step(u, .0, .42); return { h: (i + w) * 2 * rung + base, lift: sin(PI * clamp(u / .42, 0, 1)) }; };
@@ -131,6 +140,15 @@ export async function createPlayer({ scene, camera, canvas, top, solid = () => f
     man.rungs = { L: foot('L', .5), R: foot('R', 0), w: on }; man.hang = { hip: V(0, .86 + .01 * sin(cyc * 4 * PI), .04), sway: sin(cyc * 2 * PI) * .035 };
     if (l.s >= len - 3 && f > .2 && L.over !== false && P.t > .3) return offTop(L); if (l.s <= .05 && f < -.2) return letGo(false); if (keys.Space && P.t > .4) return letGo(true); }
   const handOnRung = { L: Q().setFromEuler(new THREE.Euler(-1.35, .25, .75, 'YXZ')), R: Q().setFromEuler(new THREE.Euler(-1.35, -.25, -.75, 'YXZ')) };
+  /** a plain wall: he goes up it hand over hand, with the same hold as on a ladder. Returns false where there is none */
+  function face(z, far = 4.6) { const hx = sin(P.heading), hy = -cos(P.heading), q = near.ray(P.x, P.y, z, hx, hy, 0, far), c = collisions?.size ? collisions.ray(P.x, P.y, z, hx, hy, 0, far) : null, r = q && c ? (q.t < c.t ? q : c) : q || c; let t = r ? r.t : far, n = r ? [r.nx, r.ny] : null;
+    for (let d = .4; d < t; d += .3) if (blocked(P.x + hx * d, P.y + hy * d, z - 1.5)) { let a = d - .3, b = d; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; blocked(P.x + hx * m, P.y + hy * m, z - 1.5) ? b = m : a = m; } t = b; let ax = 0, ay = 0; for (let i = 0; i < 16; i++) { const g = i * PI / 8, X = cos(g), Y = sin(g); if (!blocked(P.x + hx * b + X * .8, P.y + hy * b + Y * .8, z - 1.5)) { ax += X; ay += Y; } } const l = hypot(ax, ay); if (l > .5) n = [ax / l, ay / l]; break; }
+    if (!n) return null; const l = hypot(...n); if (l < .6) return null; n = [n[0] / l, n[1] / l]; return n[0] * hx + n[1] * hy < -.5 ? { x: P.x + hx * t, y: P.y + hy * t, nx: n[0], ny: n[1], t } : null; }
+  const wallAt = (x, y, nx, ny, z) => { const q = near.ray(x + nx * 2.2, y + ny * 2.2, z, -nx, -ny, 0, 4.4); if (q) return 2.2 - q.t; if (collisions?.size) { const c = collisions.ray(x + nx * 2.2, y + ny * 2.2, z, -nx, -ny, 0, 4.4); if (c) return 2.2 - c.t; } for (let d = 2.2; d > -2.2; d -= .4) if (blocked(x + nx * d, y + ny * d, z - 1.5)) return d; return null; };
+  function climb() { if (P.state === 'ladder') { P.pull = min(1.3, (P.pull || 0) + .75); return true; } if (P.state !== 'ground') return false; const e = edgeAhead(), w = e ? null : face(P.z + 3.4) || face(P.z + 5.2); if (e) { rise(); e.high > 4 || e.deep ? pullUp(e, e.high < 3 ? .42 : 0) : over(e); return true; } if (!w) return false;
+    // how high it goes: the first height at which there is nothing to hold any more
+    const holds = h => blocked(w.x - w.nx * .8, w.y - w.ny * .8, P.z + h - 1.5) || wallAt(w.x, w.y, w.nx, w.ny, P.z + h) !== null; let top = null, was = 5; for (let h = 7; h < 700; h += h < 14 ? 1.2 : 3) { if (!holds(h)) { let lo = was, hi = h; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; holds(m) ? lo = m : hi = m; } top = P.z + hi; break; } was = h; } const high = (top ?? P.z + 700), floor = top === null ? -1e9 : under(w.x - w.nx * 1.3, w.y - w.ny * 1.3, top + 1.5);
+    rise(); P.face = null; grab({ kind: 'ladder', wall: true, a: [w.x, w.y, P.z], b: [w.x, w.y, floor > top - 4 ? floor : high], face: [w.nx, w.ny], width: 2.3, rung: 1.2, over: floor > top - 4 }); P.pull = 1.1; return true; }
   function clearHands() { man.hands.L = man.hands.R = null; man.rungs = man.hang = null; }
   function letGo(push) { clearHands(); const n = P.L.n; P.L = null; if (push) { P.vx = n[0] * 6; P.vy = n[1] * 6; P.vz = 5; change('air'); say('fall', { half: .1 }); } else { man.floating = false; change('ground'); say('stand', { half: .12 }); } }
   function offTop(L) { const n = P.L.n; clearHands(); P.L = null; pullUp({ x: L.b[0], y: L.b[1], z: L.b[2], nx: n[0], ny: n[1], high: 3.4 }, .28); }
@@ -145,15 +163,39 @@ export async function createPlayer({ scene, camera, canvas, top, solid = () => f
   function vaulting() { const h = P.hop, u = clamp(P.t / h.time, 0, 1), peak = h.z + .15 - 2.6; P.x = mix(h.from[0], h.to[0], u); P.y = mix(h.from[1], h.to[1], u); const arc = min(1, 1.6 * sin(PI * min(1, u * 1.08)) ** 1.1); P.z = max(mix(h.from[2], h.to[2], step(u, .2, 1)), mix(h.from[2], peak, arc)); P.heading = h.from[3] + swing(h.from[3], h.face) * step(P.t, 0, .2); if (u > .22 && u < .66) { const c = cos(-P.heading), s = sin(-P.heading), X = (h.x - h.nx * h.thick * .5 + h.ny * 1.1 - P.x) / FEET, Z = -(h.y - h.ny * h.thick * .5 - h.nx * 1.1 - P.y) / FEET; man.hands.L = { at: V(X * c + Z * s, (h.z - P.z) / FEET + .04, -X * s + Z * c), turn: flat.L, grip: .1, half: .03 }; } else man.hands.L = null;
     if (u >= 1) { man.hands.L = null; P.speed = max(P.speed, 7); P.vx = -h.nx * P.speed; P.vy = -h.ny * P.speed; const g = under(P.x, P.y, P.z + .5); if (P.z - g > 1) { P.vz = -4; change('air'); say('fall', { half: .1 }); } else { man.floating = false; man.base = undefined; change('ground'); man.speed = P.speed / FEET; say('gait', { half: .07 }); } } }
 
+  /* ============ Fists and feet ============================================================================================== */
+  // What a finger asks for, put into his own axes: left and right are those of the picture, so a swipe to the left is always the limb on that side.
+  const _w = V(), local = (x, y, z, o) => { const c = cos(P.heading), n = sin(P.heading), X = (x - P.x) / FEET, Z = -(y - P.y) / FEET; return o.set(X * c - Z * n, (z - P.z) / FEET, X * n + Z * c); };
+  /** the hand or foot on that side of the picture: -1 left, 1 right */
+  const limb = side => { const a = swing(P.heading, PI - me.yaw * rad); return (side < 0) === (abs(a) < PI / 2) ? 'L' : 'R'; };
+  /** whoever he could be fighting: the nearest one standing in reach of a step */
+  const foe = (far = 9) => { let b = null, bd = far; for (const f of foes()) { if (!f.up || abs(f.P.z - P.z) > 4) continue; const d = hypot(f.P.x - P.x, f.P.y - P.y); if (d < bd) { bd = d; b = f; } } return b; };
+  const inFight = () => { const f = foe(14); return !!f && (f.angry || body.fighting); };
+  const _j = V(), toward = (f, joint, reachTo) => { P.face = { who: f, to: 0, t: .45, far: reachTo }; f.man.where(joint, _j).multiplyScalar(FEET); const d = hypot(f.P.x - P.x, f.P.y - P.y); return V(0, (_j.y - P.z) / FEET, min(d, reachTo) / FEET - .10); };
+  const ready = () => P.on && ['ground', 'air'].includes(P.state) && body.low.x < 1.3;
+  /** side -1 left, 1 right; kind: straight, hook, upper, body; up -1..1: toward the belt or the chin; wide 0..1 how far the finger went */
+  function punch(side, { kind = 'straight', up = .2, wide = .5, power = .6 } = {}) { if (!ready()) return null; const k = limb(side), o = k === 'L' ? 1 : -1, f = foe(7.5); if (f) { const head = up > -.15 || kind === 'upper', a = toward(f, head ? 'Head' : 'Spine1', 2.75); a.x = o * .03; if (kind === 'upper') a.y -= .06; return { k, hit: body.punch(k, { kind, aim: a, power }) }; }
+    const y = kind === 'upper' ? 1.66 : 1.45 + .22 * up, a = kind === 'upper' ? V(o * .10, y, .46) : kind === 'hook' ? V(o * .16, y, .55) : V(o * mix(.18, .52, wide), y, .58); return { k, hit: body.punch(k, { kind, aim: a, power, loose: true }) }; }
+  const bendPunch = (k, kind, up) => { const o = k === 'L' ? 1 : -1, f = foe(7.5), a = f ? toward(f, 'Head', 2.75) : kind === 'upper' ? V(o * .10, 1.66, .46) : V(o * .16, 1.45 + .2 * up, .55); return body.bend(k, kind, a); };
+  /** kind: front, side, round, sweep, back; high: height of the foot in metres */
+  function kick(side, { kind = 'round', high = 1, power = .6, k = limb(side) } = {}) { if (!ready()) return null; const f = foe(8.5), o = k === 'L' ? 1 : -1; let aim = null; if (f) { aim = toward(f, high > 1.25 ? 'Head' : high > .6 ? 'Spine1' : 'L_Calf', kind === 'sweep' ? 2.9 : 3.5); aim.x = o * .04; if (high <= .6) aim.y = .3; }
+    if (P.state === 'ground' && P.speed > 8) { liftOff({ power: .3, far: false }); kind = 'side'; high = .95; aim = null; } return body.kick(k, { kind, high, power, aim }); }
+  function headbutt() { if (!ready()) return; const f = foe(7.5); if (f) toward(f, 'Head', 1.9); body.headbutt({ power: .8 }); }
+  /** a flick up from his chest: a headbutt in a fight, a climb before a wall, a jump anywhere else */
+  function upward(o) { if (P.state === 'ladder') return climb(); if (P.state !== 'ground') return; if (foe(6) && inFight()) return headbutt(); if (P.speed < 9 && climb()) return; jump(o); }
+  body.onHit = (what, k, at, h) => { const joint = what === 'head' ? 'Head' : what === 'fist' ? k + '_Hand' : k + '_Foot', p = man.where(joint, _w).multiplyScalar(FEET); if (what === 'head') { p.x += sin(P.heading) * .5; p.z += cos(P.heading) * .5; } for (const f of foes()) if (f.P && f !== api.self && f.struck?.(p.x, -p.z, p.y, { what, kind: h.kind, power: h.power, dx: sin(P.heading), dy: -cos(P.heading), by: P })) { eye.shake = .25 + .35 * h.power; return; } };
+
   /* ============ Camera ====================================================================================================== */
-  const eye = { x: { x: 0, v: 0 }, y: { x: 0, v: 0 }, z: { x: 0, v: 0 }, far: { x: 9.5, v: 0 }, side: { x: .8, v: 0 }, fresh: true };
-  function look(dt) { const c = eye, h = P.state === 'ladder' ? 5.2 : P.crouch ? 4.3 : 6.0; if (c.fresh || hypot(c.x.x - P.x, c.y.x - P.y) > 40) { c.x.x = P.x; c.y.x = P.y; c.z.x = P.z + h; c.x.v = c.y.v = c.z.v = 0; c.fresh = false; }
+  const eye = { x: { x: 0, v: 0 }, y: { x: 0, v: 0 }, z: { x: 0, v: 0 }, far: { x: 9.5, v: 0 }, side: { x: .8, v: 0 }, fresh: true, aside: 0, run: 0, shake: 0 };
+  function look(dt) { const c = eye, h = P.state === 'ladder' ? 5.2 : mix(6.0, mix(4.5, 3.1, clamp(body.low.x - 1, 0, 1)), min(1, body.low.x)); if (c.fresh || hypot(c.x.x - P.x, c.y.x - P.y) > 40) { c.x.x = P.x; c.y.x = P.y; c.z.x = P.z + h; c.x.v = c.y.v = c.z.v = 0; c.fresh = false; }
     ease(c.x, P.x + P.vx * .02, .055, dt); ease(c.y, P.y + P.vy * .02, .055, dt); ease(c.z, P.z + h, P.state === 'air' ? .16 : .085, dt);
-    const tall = camera.aspect < .8 ? 1.18 : 1, want = (P.aim ? 5.6 : P.speed > 9 ? 13 : 11.4) * tall; ease(c.side, P.aim ? 1.75 : .85, .14, dt);
+    const tall = camera.aspect < .8 ? 1.18 : 1, want = (P.aim ? 5.6 : 11.4 + 1.9 * step(P.speed, 7, 14) + 1.2 * step(P.speed, 15, 21)) * tall;
+    // a thumb steers: while he walks the eye drifts a little to that thumb's side, so he stands nearer to the free one; and it comes round behind him when nobody turns it
+    { const on = P.thumb ? step(P.speed, .6, 4) : 0; c.aside += (on - c.aside) * (1 - exp(-dt * (on > c.aside ? 1.5 : .5))); ease(c.side, P.aim ? 1.75 : mix(P.thumb === undefined ? .85 : 0, (P.side || 0) * 1.3 * min(1.3, camera.aspect * 1.45), c.aside), .45, dt); }
     const a = me.yaw * rad, p = clamp(me.pitch, -62, 55) * rad, fx = sin(a) * cos(p), fy = cos(a) * cos(p), fz = sin(p), px = c.x.x + cos(a) * c.side.x, py = c.y.x - sin(a) * c.side.x, pz = c.z.x;
     // walls, slopes and ceilings push the camera in at once and let it out slowly
     let free = want; { const q = near.ray(px, py, pz, -fx, -fy, -fz, want + .6); if (q) free = min(free, max(1.2, q.t - .45)); } if (collisions?.size) { const q = collisions.ray(px, py, pz, -fx, -fy, -fz, want + .6); if (q) free = min(free, max(1.2, q.t - .5)); } for (let d = 1.4; d < free; d += .7) { const x = px - fx * d, y = py - fy * d, z = pz - fz * d; if (blocked(x, y, z - EYE) || z < top(x, y, z) + .7) { free = max(1.2, d - .8); break; } }
-    if (free < c.far.x) { c.far.x = mix(c.far.x, free, 1 - exp(-dt * 24)); c.far.v = 0; } else ease(c.far, free, .22, dt); const d = c.far.x; camera.position.set(px - fx * d, pz - fz * d, -(py - fy * d)); camera.rotation.set(p, -a, 0, 'YXZ'); man.group.visible = d > 1.6; c.d = d; shadow.update(renderer);
+    if (free < c.far.x) { c.far.x = mix(c.far.x, free, 1 - exp(-dt * 24)); c.far.v = 0; } else ease(c.far, free, .22, dt); const d = c.far.x; camera.position.set(px - fx * d, pz - fz * d, -(py - fy * d)); if (c.shake > .01) { camera.position.y += (Math.random() - .5) * c.shake * .16; camera.position.x += (Math.random() - .5) * c.shake * .16; c.shake *= exp(-dt * 11); } camera.rotation.set(p, -a, 0, 'YXZ'); man.group.visible = d > 1.6; c.d = d; shadow.update(renderer);
     // down from the air, out of the cab: the eye glides to its place behind him instead of jumping
     if (glide.t < glide.T) { const k = step((glide.t += dt) / glide.T, 0, 1); camera.position.lerpVectors(glide.from, camera.position, k); if (hypot(camera.position.x - c.x.x, camera.position.z + c.y.x, camera.position.y - c.z.x) < 1.8) man.group.visible = false; /* never from inside his own head */ } }
   const glide = { from: V(), t: 1, T: 0 }, glideFrom = () => { const d = hypot(camera.position.x - P.x, camera.position.z + P.y), up = camera.position.y - P.z; if (d < 60 && up > 0 && up < 2500) { glide.from.copy(camera.position); glide.t = 0; glide.T = clamp(.45 + up / 130, .5, 2.8); } };
@@ -183,17 +225,20 @@ export async function createPlayer({ scene, camera, canvas, top, solid = () => f
   /* ============ Every frame ================================================================================================= */
   /** f, s: forward and to the right, -1..1; run: Shift. The game calls this while he walks */
   function update(dt, f, s, run) { if (!P.on) enter(); if (hypot(me.x - P.x, me.y - P.y) > 30) enter();      // somebody put him elsewhere
-    const thumb = stick.x || stick.y, m = min(1, hypot(f, s)), wish = m > .08 ? PI - (me.yaw * rad + atan2(s, f)) : null, want = wish === null ? 0 : thumb ? (m < .78 ? m / .78 * 5.6 : mix(8, RUN, (m - .78) / .22)) : run ? RUN : WALK; P.t += dt; near.update(P.x, P.y, dt); P.jumpWait = max(0, (P.jumpWait || 0) - dt);
-    for (let left = dt; left > 1e-5;) { const d = min(left, 1 / 40); left -= d; if (P.state === 'ground') onGround(d, wish, P.crouch ? min(want, 3.2) : want); else if (P.state === 'air') inAir(d, wish, want); else if (P.state === 'ladder') onLadder(d, f, run); else if (P.state === 'edge') onEdge(d); else if (P.state === 'vault') vaulting(d); }
+    const thumb = P.thumb = !!(stick.x || stick.y), m = min(1, hypot(f, s)), wish = m > .08 ? PI - (me.yaw * rad + atan2(s, f)) : null, want = wish === null ? 0 : thumb ? (m < .78 ? m / .78 * 5.6 : mix(8, RUN, (m - .78) / .22)) : run ? RUN : WALK; P.t += dt; near.update(P.x, P.y, dt); P.jumpWait = max(0, (P.jumpWait || 0) - dt);
+    // held while he runs he goes faster and faster, up to a flat-out sprint; let go he falls back into his stride
+    P.boost = clamp(P.boost + (P.hold && wish !== null && body.low.x < .3 ? dt / (P.speed > 11 ? 1.1 : .7) : -dt / .8), 0, 1); const going = wish === null ? 0 : mix(want, max(want, P.hold || P.boost > 0 ? FLAT_OUT : 0), P.boost * P.boost * (3 - 2 * P.boost)), low = body.low.x, most = low < .15 ? 99 : mix(mix(9, 4.4, min(1, low)), 2.5, clamp(low - 1, 0, 1)); if (!P.coil) body.lowGoal = P.low;
+    if (thumb && wish !== null && P.state === 'ground' && P.speed > 1.5 && performance.now() - (P.looked || 0) > 900) { const a = swing(PI - me.yaw * rad, P.heading); me.yaw = (me.yaw - sin(a) / rad * dt * min(1, P.speed / 9) * (abs(a) > 2.3 ? .25 : .85) + 360) % 360; }
+    for (let left = dt; left > 1e-5;) { const d = min(left, 1 / 40); left -= d; if (P.state === 'ground') onGround(d, wish, min(going, most)); else if (P.state === 'air') inAir(d, wish, want); else if (P.state === 'ladder') onLadder(d, f, run); else if (P.state === 'edge') onEdge(d); else if (P.state === 'vault') vaulting(d); }
     if (P.state === 'ground' && wish !== null && m > .5 && climbs.size) { const L = ladderAhead(); if (L && abs(swing(P.heading, atan2(-(L.face?.[0] ?? 0), L.face?.[1] ?? 0))) < .8 && P.z < L.b[2] - 2) grab(L); }
     man.x.set(P.x / FEET, P.z / FEET, -P.y / FEET); man.heading = P.heading;
     // his head follows where you look
-    const see = swing(P.heading, PI - me.yaw * rad), calm = P.state === 'ground' && !P.busy; man.wants.head = calm && abs(see) < 2.0 ? clamp(see, -1.15, 1.15) : 0; man.wants.nod = calm ? clamp(-me.pitch * rad * .5, -.35, .35) : 0;
-    P.t0 = (P.t0 || 0) + dt; man.update(dt); me.x = P.x; me.y = P.y; me.z = P.z + EYE; me.vx = P.vx; me.vy = P.vy; }
-  function enter() { P.x = me.x; P.y = me.y; near.update(P.x, P.y, 9); P.z = under(me.x, me.y, me.z - EYE + 1); if (!isFinite(P.z)) P.z = me.z - EYE; P.speed = P.vx = P.vy = P.vz = 0; P.heading = PI - me.yaw * rad; change('ground'); clearHands(); P.busy = 0; man.floating = false; man.base = undefined; man.feet.L.on = man.feet.R.on = false; say('stand'); man.first = true; P.on = true; eye.fresh = true; glideFrom(); }
+    const see = swing(P.heading, PI - me.yaw * rad), calm = P.state === 'ground' && !P.busy && !body.fighting && low < .5; man.wants.head = calm && abs(see) < 2.0 ? clamp(see, -1.15, 1.15) : 0; man.wants.nod = calm ? clamp(-me.pitch * rad * .5, -.35, .35) : 0;
+    P.t0 = (P.t0 || 0) + dt; body.update(dt, { speed: P.speed / FEET, turn: P.spin, air: P.state !== 'ground' }); man.update(dt); me.x = P.x; me.y = P.y; me.z = P.z + EYE; me.vx = P.vx; me.vy = P.vy; }
+  function enter() { P.x = me.x; P.y = me.y; near.update(P.x, P.y, 9); P.z = under(me.x, me.y, me.z - EYE + 1); if (!isFinite(P.z)) P.z = me.z - EYE; P.speed = P.vx = P.vy = P.vz = 0; P.heading = PI - me.yaw * rad; change('ground'); clearHands(); P.busy = 0; rise(); P.coil = P.face = null; P.hold = false; P.boost = 0; man.floating = false; man.base = undefined; man.feet.L.on = man.feet.R.on = false; say('stand'); man.first = true; P.on = true; eye.fresh = true; glideFrom(); }
   function leave() { if (P.on && me.fly) { me.x = camera.position.x; me.y = -camera.position.z; me.z = max(me.z, camera.position.y); } P.on = false; man.group.visible = false; if (shadow.mesh) shadow.mesh.visible = false; }
 
-  addEventListener('keydown', e => { if (!P.on || e.repeat || e.target.tagName === 'SELECT') return; if (e.code === 'Space') jump(); else if (e.code === 'KeyZ' || e.code === 'KeyC') { P.crouch = !P.crouch; if (!P.crouch && man.play.name.startsWith('crouch')) say('crouchOut', { from: 2.2, rate: 2, half: .1, then: () => say('stand') }); } else if (e.code === 'KeyV') P.first = !P.first; });
+  addEventListener('keydown', e => { if (!P.on || e.repeat || e.target.tagName === 'SELECT') return; if (e.code === 'Space') jump(); else if (e.code === 'KeyZ' || e.code === 'KeyC') { P.low = P.low === 1 ? 0 : 1; } else if (e.code === 'KeyX') { P.low = P.low === 2 ? 0 : 2; } else if (e.code === 'KeyQ') upward(); else if (e.code === 'KeyV') P.first = !P.first; });
 
-  return { P, man, near, climbs, root, update, look, leave, jump, get on() { return P.on; }, get seen() { return P.on && !P.first; } };
+  const api = { P, man, body, near, climbs, root, update, look, leave, jump, punch, bendPunch, kick, headbutt, climb, upward, limb, foe, inFight, tall, under, enter, say: (n, o) => say(n, o), get on() { return P.on; }, get seen() { return P.on && !P.first; } }; return api;
 }

@@ -34,7 +34,8 @@ Move the mouse to look around. W A S D to move or drive, Shift to run, F to fly,
 | File in `js` | What is in it |
 |---|---|
 | `main.js` | loads the parts in order, walking and flying, years and places, the loop that draws every frame |
-| `controls.js` | mouse look, menu, thumb stick |
+| `controls.js`, `touch.js` | mouse look and menu; fingers: the stick under the thumb, swipes on his body and on the car |
+| `player.js`, `figures.js`, `body.js` | the man: where he goes and the camera; his skeleton and recorded motion; blows, kicks, crouching and crawling made on the spot |
 | `land.js`, `ground.js`, `plants.js`, `trees.js`, `roads.js` | heights and rivers; soil, ruts, stones and dunes; grass, flowers and reeds; trees; dirt roads and trails |
 | `endless-country.js` | the land past the edge of the map |
 | `farmland.js`, `corn.js` | where fields and farms lie; the corn and vegetables that stand in them, the lanes a car leaves, their sound |

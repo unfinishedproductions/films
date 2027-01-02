@@ -203,7 +203,7 @@ export class Figure {
     if (abs(lx) + abs(lz) > .001) { _q.setFromEuler(new THREE.Euler(lx, 0, lz)); pose.q[0].premultiply(_q); pose.p.applyQuaternion(_q); }
     const add = (n, x, y) => { if (abs(x) + abs(y) < .0005) return; const i = INDEX[n]; S.W[i].premultiply(_q.setFromAxisAngle(UP, y)); _a.copy(LEFT).applyQuaternion(_r.setFromAxisAngle(UP, this.facing || 0)); S.W[i].premultiply(_q.setFromAxisAngle(_a, x)); S.keep(i, pose); S.follow(i, pose); };
     S.lay(pose); this.facing = 0; for (const [n, k] of [['Spine', .3], ['Spine1', .35], ['Spine2', .35]]) add(n, nod * k * .6, tw * k); this.facing = tw; add('Neck', nod * .15, hd * .35); add('Head', nod * .25, hd * .65);
-    before.copy(shown); shown.copy(pose);
+    before.copy(shown); shown.copy(pose); this.shape?.(S, pose, dt);      // js/body.js bends him from here
     this.plant(dt); this.hold(dt); this.write(); }
 
   /** feet: a foot that carries the body stays where it stands, and both rest on the real ground */
