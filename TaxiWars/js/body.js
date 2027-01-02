@@ -3,9 +3,9 @@
 // It lies over the recorded walk of figures.js. Everything here is a goal that a spring runs after, so a new wish never makes him jump or start over: it only bends the way he is already moving.
 // Metres, in the figure's own axes: x to his left, y up, z the way he faces. Turns in radians: pitch forward, yaw to his left, roll lifts his left side.
 import * as THREE from 'three';
-import { V, Q, UP, LEFT, AHEAD, clamp, mix, step, swing, ease, near, reach, INDEX } from './figures.js';
+import { V, Q, UP, LEFT, AHEAD, clamp, mix, step, swing, ease, near, reach, palmOf, handTurn, INDEX } from './figures.js';
 
-const { PI, sin, cos, abs, min, max, hypot, exp, sign } = Math, SIDES = ['L', 'R'], other = k => k === 'L' ? 'R' : 'L', out = k => k === 'L' ? 1 : -1;
+const { PI, sin, cos, abs, min, max, hypot, exp, sign, atan2 } = Math, SIDES = ['L', 'R'], other = k => k === 'L' ? 'R' : 'L', out = k => k === 'L' ? 1 : -1;
 const turned = (x, y, z) => Q().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
 
 /* ============ Springs ======================================================================================================= */
@@ -18,15 +18,15 @@ const curve = (a, b, c, t, o) => { const k = 1 - t; return o.set(a.x * k * k + 2
 /* ============ What he does ================================================================================================== */
 // Where things rest. Guard: fists up before the chin, elbows in, left side a little ahead.
 const GUARD = { L: V(.135, 1.40, .37), R: V(-.13, 1.37, .27) }, STAND = { L: { x: .13, z: .17, yaw: .12 }, R: { x: -.15, z: -.19, yaw: -.62 } };
-const FLAT = { L: turned(-1.45, 0, .75), R: turned(-1.45, 0, -.75) }, ELBOW = { L: V(.45, -1, -.1), R: V(-.45, -1, -.1) };
+const flatHand = k => FLAT[k] ||= handTurn(k, V(out(k) * .12, .06, 1), V(0, -1, 0)), FLAT = {}, ELBOW = { L: V(.45, -1, -.1), R: V(-.45, -1, -.1) };
 // how the trunk works along with each thing: [yaw and pitch of the hips, twist and bend of the back, tip to the side, hips to the left, up, ahead], all multiplied by how far the move is
 const KEYS = ['yaw', 'pitch', 'roll', 'twist', 'bend', 'tip', 'hx', 'hy', 'hz', 'nod', 'face'];
 const REACH = .548, LEG = .795;
 
 export class Body {
-  constructor(man) { this.man = man; man.shape = (S, pose, dt) => this.shape(S, pose, dt); this.t = {}; for (const k of KEYS) this.t[k] = { x: 0, v: 0 };
+  constructor(man) { this.man = man; this.hinge = {}; man.shape = (S, pose, dt) => this.shape(S, pose, dt); this.t = {}; for (const k of KEYS) this.t[k] = { x: 0, v: 0 };
     this.low = { x: 0, v: 0 }; this.lowGoal = 0; this.guard = { x: 0, v: 0 }; this.ready = 0; this.crawl = 0; this.beat = 0; this.speed = 0; this.turn = 0;
-    this.arm = {}; this.leg = {}; for (const k of SIDES) { this.arm[k] = { p: new Spring3(), w: { x: 0, v: 0 }, grip: { x: 0, v: 0 }, hit: null, hold: null }; this.leg[k] = { p: new Spring3(), w: { x: 0, v: 0 }, flex: { x: 0, v: 0 }, hit: null, hold: null, pole: V(out(k) * .2, .3, 1), spot: { x: 0, z: 0, yaw: 0, t: 1, on: false, fx: 0, fz: 0, fyaw: 0, lift: 0 } }; }
+    this.arm = {}; this.leg = {}; for (const k of SIDES) { this.arm[k] = { p: new Spring3(), w: { x: 0, v: 0 }, grip: { x: 0, v: 0 }, roll: { x: 0, v: 0 }, hit: null, hold: null }; this.leg[k] = { p: new Spring3(), w: { x: 0, v: 0 }, flex: { x: 0, v: 0 }, hit: null, hold: null, pole: V(out(k) * .2, .3, 1), spot: { x: 0, z: 0, yaw: 0, t: 1, on: false, fx: 0, fz: 0, fyaw: 0, lift: 0 } }; }
     /* on a seat, on the way in or out of a car, or dragged along: js/car-doors.js says where hips and feet are. w: how much of it, hip: V, pitch and bend of back, nod, feet: { L, R: V }, toes: how far they point up */ this.seat = null;
     this.butt = null; this.kickback = []; this.last = 'R'; this.onHit = null; this.sees = V(0, 1.45, .9); this.busy = false; }
 
@@ -80,7 +80,7 @@ export class Body {
 
 /* ============ Shape ========================================================================================================= */
   /** called by the figure between its recorded motion and the planting of its feet */
-  shape(S, pose, dt) { if (this.idle) { for (const k of SIDES) this.leg[k].spot.on = false; return; } const { t, arm, leg, man, seat } = this, low = clamp(this.low.x, 0, 2), c1 = min(1, low), c2 = clamp(low - 1, 0, 1), g = this.guard.x * (1 - c2), want = {}; for (const k of KEYS) want[k] = 0; const add = (o, f) => { for (const k in o) want[k] += o[k] * f; };
+  shape(S, pose, dt) { if (this.idle) { this.hinges(S, pose, 0); for (const k of SIDES) this.leg[k].spot.on = false; return; } const { t, arm, leg, man, seat } = this, low = clamp(this.low.x, 0, 2), c1 = min(1, low), c2 = clamp(low - 1, 0, 1), g = this.guard.x * (1 - c2), want = {}; for (const k of KEYS) want[k] = 0; const add = (o, f) => { for (const k in o) want[k] += o[k] * f; };
     // standing ready: knees soft, left side ahead, chin down, never quite still
     if (g > .001) { const b = this.beat * 5.2; add({ yaw: -.42, twist: -.10, pitch: .05, bend: .16, hy: -.055, nod: .10 }, g); add({ hy: .011 * sin(b), hx: .012 * sin(b * .5), bend: .02 * sin(b + 1) }, g * (1 - min(1, this.speed))); }
     // down: first the knees and the back, then the hands come to the ground
@@ -127,11 +127,23 @@ export class Body {
       let w = max(g, kick); if (c1 > 0) { rest.lerp(_c.set(o * .24, sh.y - .37, sh.z + .16), step(c1, .1, 1) * (1 - g * .7)); w = max(w, c1 * .85); }
       if (c2 > .001) { const u = (this.crawl + (k === 'R' ? .5 : 0)) % 1, go = this.stride(u), e = step(c2, .05, .62), hz = .33 + go.z * .21; rest.lerp(_c.set(o * .19, .062 + go.lift * .085 + this.up(o * .19, hz), hz), e); w = 1; }
       if (a.hold) { rest.copy(a.hold); w = 1; } if (this.butt) { const u = this.butt.t, e = step(u, 0, .12) * (1 - step(u, .30, .6)); rest.lerp(V(o * .18, mix(1.36, 1.12, step(u, .13, .26)), mix(.50, .66, step(u, .13, .26))), e); w = max(w, e); }
-      const h = a.hit; if (h) w = 1; ease(a.w, w, h ? .018 : .05, dt); if (a.w.x < .01 && !h) { a.p.set(S.P[i]); a.w.x = max(0, a.w.x); if (w < .01) continue; } if (h && h.t <= dt * 1.5) h.from.copy(a.w.x < .05 ? S.P[i] : a.p.at);
+      const h = a.hit; if (h) { w = 1; if (a.w.x < .01) a.p.set(S.P[i]); } ease(a.w, w, h ? .018 : .05, dt); if (a.w.x < .01 && !h) { a.p.set(S.P[i]); a.w.x = max(0, a.w.x); if (w < .01) { a.roll.x = a.roll.v = 0; continue; } } if (h && h.t <= dt * 1.5) h.from.copy(a.w.x < .05 ? S.P[i] : a.p.at);
       const to = h ? this.fist(k, rest, _b) : _b.copy(rest); if (h?.free && h.kind !== 'upper' && h.t > h.T[0]) { const d = _c.subVectors(h.goal, sh), e = h.t < h.T[1] ? soft((h.t - h.T[0]) / (h.T[1] - h.T[0])) ** 3 : h.t < h.T[2] ? 1 : 1 - soft(clamp((h.t - h.T[2]) / .12, 0, 1)); d.setLength(h.kind === 'hook' ? .44 : .535); to.lerp(d.add(sh), e); } a.p.to(to, h ? (h.t < h.T[2] ? .016 : .035) : a.hold ? .03 : c2 > .5 ? .018 : .05, dt); if (h && !h.struck && h.t >= h.T[1] - .010) { h.struck = true; this.onHit?.('fist', k, a.p.at, h); }
       const pole = _d.copy(ELBOW[k]); if (h && h.kind === 'hook') pole.lerp(_c.set(o * 1, .05, -.35), clamp(this.drive(h), 0, 1)); else if (h) pole.lerp(_c.set(o * .7, -.7, -.5), .5); if (c2 > .2) pole.set(o * .9, -.2, -.9); else if (c1 > .2) pole.set(o * .8, -.8, -.5);
-      const flat = c2 > 0 ? step(c2, .2, .6) : 0; reach(S, pose, INDEX[k + '_UpperArm'], INDEX[k + '_Forearm'], i, a.p.at, { pole, weight: clamp(a.w.x, 0, 1), loose: true, stretch: .995 }); if (flat > 0) { near(S.W[i], FLAT[k], flat); S.keep(i, pose); S.follow(i, pose); }
-      const fist = a.hold ? a.want : (h ? 1 : max(g * .92, this.butt ? .7 : 0)) * (1 - flat) + c1 * .25 * (1 - flat); ease(a.grip, fist, .04, dt); if (a.grip.x > .02) man.curl(k, a.grip.x, min(1, max(a.w.x, flat))); else if (flat > .2) man.curl(k, .04, flat); } }
+      const flat = c2 > 0 ? step(c2, .2, .6) : 0; reach(S, pose, INDEX[k + '_UpperArm'], INDEX[k + '_Forearm'], i, a.p.at, { pole, weight: clamp(a.w.x, 0, 1), loose: true, stretch: .995 }); this.palm(S, pose, k, a, h, flat, dt); if (flat > 0) { near(S.W[i], flatHand(k), flat); S.keep(i, pose); S.follow(i, pose); }
+      const fist = a.hold ? a.want : (h ? 1 : max(g * .92, this.butt ? .7 : 0)) * (1 - flat) + c1 * .25 * (1 - flat); ease(a.grip, fist, .04, dt); if (a.grip.x > .02) man.curl(k, a.grip.x, min(1, max(a.w.x, flat))); else if (flat > .2) man.curl(k, .04, flat); }
+    this.hinges(S, pose, dt); }
+
+  /** the wrist goes straight behind a fist and the forearm rolls until the palm looks where it should: down for a straight punch, at himself for an uppercut, at the other fist in the guard. Half of the roll is the forearm's */
+  palm(S, pose, k, a, h, flat, dt) { const i = INDEX[k + '_Hand'], e = INDEX[k + '_Forearm'], o = out(k), w = clamp(a.w.x, 0, 1), d = _a.subVectors(S.P[i], S.P[e]).normalize(), rest = palmOf(k), to = _b.set(-o * .85, -.1, -.5);
+    if (a.hold) to.set(-o * .15, -.55, .8); else if (flat > 0) to.lerp(_c.set(0, 0, -1), flat); if (h) to.lerp(h.kind === 'upper' ? _c.set(-o * .1, 0, -1) : h.kind === 'hook' ? _c.set(-o * .2, -.7, -.7) : _c.set(-o * .15, -1, 0), clamp(this.drive(h), 0, 1));
+    const f = _c.copy(rest.fingers).applyQuaternion(S.W[i]); near(S.W[i], _q.setFromUnitVectors(f, d).multiply(S.W[i]), w * (1 - flat) * .8); const p = _c.copy(rest.palm).applyQuaternion(S.W[i]); p.addScaledVector(d, -p.dot(d)).normalize(); to.addScaledVector(d, -to.dot(d)); const big = to.length(); to.normalize();
+    const r = big < .05 ? a.roll.x : atan2(_d.crossVectors(p, to).dot(d), p.dot(to)) * w; ease(a.roll, clamp(r, -2.6, 2.6), .035, dt); S.W[i].premultiply(_q.setFromAxisAngle(d, a.roll.x)); S.W[e].premultiply(_q.setFromAxisAngle(d, a.roll.x * .5)); S.keep(e, pose); S.keep(i, pose); S.follow(i, pose); }
+
+  /** knees and elbows swing round, they never flip: the joint between two ends moves at most so fast round the line from hip to foot, or shoulder to hand */
+  hinges(S, pose, dt) { for (const k of SIDES) for (const [a, b, c, arm] of [[k + '_Thigh', k + '_Calf', k + '_Foot', 0], [k + '_UpperArm', k + '_Forearm', k + '_Hand', 1]]) { const A = S.P[INDEX[a]], C = S.P[INDEX[c]], d = _a.subVectors(C, A).normalize(), now = _b.subVectors(S.P[INDEX[b]], A); now.addScaledVector(d, -now.dot(d)); const out = now.length(), was = this.hinge[b] ||= V(); if (out < .004) continue; now.divideScalar(out);
+      if (was.lengthSq() > .5 && dt > 0) { was.addScaledVector(d, -was.dot(d)); if (was.lengthSq() > .01) { was.normalize(); const turn = atan2(_c.crossVectors(was, now).dot(d), was.dot(now)), most = min(60, HINGE / out) * dt; if (abs(turn) > most) { was.applyAxisAngle(d, turn > 0 ? most : -most); reach(S, pose, INDEX[a], INDEX[b], INDEX[c], _d.copy(C), { pole: _c.copy(was), loose: !!arm || C.y > .3 }); continue; } } }
+      was.copy(now); } }
 
   /** one limb on the ground while he crawls: two thirds of the time it stands still and the body goes over it */
   stride(u) { if (u < .62) return { z: 1 - 2 * u / .62, lift: 0 }; const k = (u - .62) / .38; return { z: -1 + 2 * soft(k), lift: sin(PI * k) }; }
@@ -142,4 +154,5 @@ export class Body {
   /** a leg with the foot hanging on the shin: flex 0 is a right angle, more points the toes */
   bent(S, pose, k, goal, pole, flex, flat, on) { const c = INDEX[k + '_Foot']; pose.q[c].setFromAxisAngle(LEFT, flex); reach(S, pose, INDEX[k + '_Thigh'], INDEX[k + '_Calf'], c, goal, { pole, loose: true }); if (on < 1) { near(S.W[c], flat, 1 - on); S.keep(c, pose); S.follow(c, pose); } }
 }
+const HINGE = 5;      // metres a second
 const _q = Q(), _e = Q(), _u = new THREE.Euler(), _a = V(), _b = V(), _c = V(), _d = V(), ONE_Q = Q(), CRAWLFOOT = turned(1.95, 0, 0);

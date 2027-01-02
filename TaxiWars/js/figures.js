@@ -50,7 +50,7 @@ export function picture(k) { bench ||= { S: new Skeleton(), base: MOVES.stand.at
   if (k.hip) p.p.set(...k.hip); p.q[0].copy(E(k.pitch, k.yaw, k.roll)); for (const [n, w] of [['Spine', .3], ['Spine1', .35], ['Spine2', .35]]) p.q[INDEX[n]].copy(E((k.bend || 0) * w, (k.twist || 0) * w, (k.tip || 0) * w)); const h = k.head || [0, 0, 0]; p.q[INDEX.Neck].copy(E(h[0] * .4, h[1] * .4, h[2] * .4)); p.q[INDEX.Head].copy(E(h[0] * .6, h[1] * .6, h[2] * .6)); S.lay(p);
   for (const s of ['L', 'R']) { const i = n => INDEX[`${s}_${n}`], o = sideways(s), foot = k['foot' + s], hand = k['hand' + s];
     if (foot) reach(S, p, i('Thigh'), i('Calf'), i('Foot'), V(...foot), { pole: V(...(k['knee' + s] || [o * .15, .1, 1])), turn: E(k['toe' + s] || 0, o * .12 + (k.yaw || 0) * .5, 0) }); if (hand) reach(S, p, i('UpperArm'), i('Forearm'), i('Hand'), V(...hand), { pole: V(...(k['elbow' + s] || [o * .6, -.8, -.4])), loose: true });
-    if (k.grip !== undefined) { const across = V().subVectors(REST[i('Finger1')], REST[i('Finger4')]).normalize().multiplyScalar(o); for (let f = 0; f < 5; f++) for (const [j, a] of [['', 1.1], ['1', 1.5], ['2', .9]]) p.q[i(`Finger${f}${j}`)].setFromAxisAngle(across, f ? a * k.grip : a * k.grip * .35); } }
+    if (k.grip !== undefined) { const across = V().subVectors(REST[i('Finger1')], REST[i('Finger4')]).normalize().multiplyScalar(-o); for (let f = 0; f < 5; f++) for (const [j, a] of [['', 1.1], ['1', 1.5], ['2', .9]]) p.q[i(`Finger${f}${j}`)].setFromAxisAngle(across, f ? a * k.grip : a * k.grip * .35); } }
   return p; }
 class Drawn { constructor(name, kind, keys) { this.name = name; this.kind = kind; this.keys = keys.map(k => ({ t: k.t, pose: picture(k), spin: k.spin || 0 })); for (let i = 1; i < keys.length; i++) for (let j = 0; j < COUNT; j++) { const a = this.keys[i - 1].pose.q[j], b = this.keys[i].pose.q[j]; if (a.dot(b) < 0) b.set(-b.x, -b.y, -b.z, -b.w); } this.seconds = keys.at(-1).t; this.spin = 0; }
   at(t, out) { const K = this.keys, n = K.length, loop = this.kind !== 'once', T = loop ? ((t % this.seconds) + this.seconds) % this.seconds : clamp(t, 0, this.seconds); let i = 0; while (i < n - 2 && K[i + 1].t <= T) i++; const a = K[i], b = K[i + 1], z = K[i - 1] || (loop ? K[n - 2] : a), c = K[i + 2] || (loop ? K[1] : b), h = b.t - a.t, u = clamp((T - a.t) / h, 0, 1), u2 = u * u, u3 = u2 * u, w0 = 2 * u3 - 3 * u2 + 1, w1 = u3 - 2 * u2 + u, w2 = 3 * u2 - 2 * u3, w3 = u3 - u2, dz = max(.02, i ? b.t - z.t : loop ? h + this.seconds - z.t : h), dc = max(.02, i + 2 < n ? c.t - a.t : loop ? h + c.t : h);
@@ -84,6 +84,12 @@ class Skeleton {
   /** write a joint's turn back into the pose after it was changed directly */
   keep(i, pose) { const p = PARENT[i]; if (p < 0) pose.q[i].copy(this.W[i]); else pose.q[i].copy(this.W[p]).invert().multiply(this.W[i]); }
 }
+
+/* ============ Hands ========================================================================================================= */
+/** the resting hand: which way the fingers point and which way the palm looks. From the figure itself, once */
+const PALMS = {}, THUMB = .74; function palmOf(k) { return PALMS[k] ||= (() => { const r = n => REST[INDEX[k + n]], fingers = V().subVectors(r('_Finger2'), r('_Hand')).normalize(), palm = V().subVectors(r('_Finger4'), r('_Finger1')).multiplyScalar(k === 'L' ? 1 : -1).cross(fingers).normalize(); const thumb = V().subVectors(r('_Finger02'), r('_Finger0')); thumb.addScaledVector(palm, -thumb.dot(palm)).addScaledVector(fingers, -thumb.dot(fingers) * .9).normalize().cross(palm).normalize(); return { fingers, palm, thumb, side: V().crossVectors(fingers, palm) }; })(); }
+/** the turn that points the fingers one way and the palm another */
+function handTurn(k, fingers, palm) { const h = palmOf(k), f = V().copy(fingers).normalize(), p = V().copy(palm).addScaledVector(f, -f.dot(palm)).normalize(), m = a => new THREE.Matrix4().makeBasis(...a); return Q().setFromRotationMatrix(m([f, p, V().crossVectors(f, p)]).multiply(m([h.fingers, h.palm, h.side]).transpose())); }
 
 /* ============ Limbs ========================================================================================================= */
 /** Puts the end of an arm or leg on a point. loose: the hand follows the forearm, otherwise it keeps its direction in the room. pole: which way the elbow or knee points; without it the limb keeps the plane it is in. turn: the hand's or foot's own turn. weight 0..1 */
@@ -188,7 +194,7 @@ export class Figure {
     if (name === 'gait') this.gait.phase = this.match(ph => { this.gait.phase = ph; return this.gait.at(this.speed, 0, this.t1); }, 1, 16); else p.t = from === 'match' ? this.match(t => clip.at(t, this.t1), clip.seconds, 24) : from; this.play = p; this.half = half; this.fresh = true; }
   /** which moment of a motion looks most like the body now: legs count most */
   match(at, length, n) { let best = 1e9, t0 = 0; const legs = ['L_Thigh', 'R_Thigh', 'L_Calf', 'R_Calf', 'Spine', 'L_UpperArm', 'R_UpperArm'].map(n => INDEX[n]); for (let k = 0; k < n; k++) { const t = length * k / n, p = at(t); let d = abs(p.p.y - this.shown.p.y) * 4; for (const i of legs) d += 1 - abs(p.q[i].dot(this.shown.q[i])) ** 2 + .3 * (1 - abs(p.q[i].dot(_q.copy(this.shown.q[i]).multiply(_r.copy(this.before.q[i]).invert()).multiply(this.shown.q[i]))) ** 2); if (d < best) { best = d; t0 = t; } } return t0; }
-  source(dt, out) { const p = this.play; if (p.name === 'gait') return this.gait.at(this.speed, dt, out, this.manner); p.t += dt * p.rate; if (p.clip.kind === 'loop' && p.t > p.clip.seconds - .02) { p.t = 0; this.fresh = true; this.half = .25; } return p.clip.at(p.t, out); }
+  source(dt, out) { const p = this.play; if (p.name === 'gait') { const was = this.gait.running; this.gait.at(this.speed, dt, out, this.manner); if (was !== this.gait.running && !this.fresh) { this.fresh = true; this.half = .11; } return out; } p.t += dt * p.rate; if (p.clip.kind === 'loop' && p.t > p.clip.seconds - .02) { p.t = 0; this.fresh = true; this.half = .25; } return p.clip.at(p.t, out); }
 
   /** place: where the feet stand (metres, parent's axes) and which way the body faces. */
   update(dt) { const { S, pose, shown, before, play: p } = this; this.time += dt;
@@ -198,16 +204,17 @@ export class Figure {
     if (this.fresh) { this.t1.copy(pose); if (this.play.name === 'gait') { const ph = this.gait.phase; this.gait.at(this.speed, .016, this.t2); this.gait.phase = ph; } else this.play.clip.at(this.play.t + .016, this.t2); this.fade.start(shown, before, this.t1, this.t2, .016); this.fresh = false; }
     this.fade.apply(pose, dt, this.half);
     if (this.hang) { const w = this.hangIn = min(1, (this.hangIn || 0) + dt / .25); pose.p.lerp(this.hang.hip, w); pose.p.x += this.hang.sway * w; } else this.hangIn = 0;
+    before.copy(shown); shown.copy(pose);      // remembered without lean, twist and nod: those go on by themselves, and would count twice after a change
     // the body leans into starts, stops and turns, twists to where it aims, and the head looks
     const w = this.wants, lx = ease(this.lean.x, w.lean, .12, dt), lz = ease(this.lean.z, w.side, .12, dt), tw = ease(this.twist, w.twist, .07, dt), nod = ease(this.nod, w.nod, .09, dt), hd = ease(this.turnHead, w.head, .1, dt);
     if (abs(lx) + abs(lz) > .001) { _q.setFromEuler(new THREE.Euler(lx, 0, lz)); pose.q[0].premultiply(_q); pose.p.applyQuaternion(_q); }
     const add = (n, x, y) => { if (abs(x) + abs(y) < .0005) return; const i = INDEX[n]; S.W[i].premultiply(_q.setFromAxisAngle(UP, y)); _a.copy(LEFT).applyQuaternion(_r.setFromAxisAngle(UP, this.facing || 0)); S.W[i].premultiply(_q.setFromAxisAngle(_a, x)); S.keep(i, pose); S.follow(i, pose); };
     S.lay(pose); this.facing = 0; for (const [n, k] of [['Spine', .3], ['Spine1', .35], ['Spine2', .35]]) add(n, nod * k * .6, tw * k); this.facing = tw; add('Neck', nod * .15, hd * .35); add('Head', nod * .25, hd * .65);
-    before.copy(shown); shown.copy(pose); this.shape?.(S, pose, dt);      // js/body.js bends him from here
+    this.shape?.(S, pose, dt);      // js/body.js bends him from here
     this.plant(dt); this.hold(dt); this.write(); }
 
   /** feet: a foot that carries the body stays where it stands, and both rest on the real ground */
-  plant(dt) { const { S, pose, feet, x } = this, c = cos(this.heading), s = sin(this.heading), out = p => V(x.x + p.x * c + p.z * s, 0, x.z - p.x * s + p.z * c); if (this.floating) { feet.L.on = feet.R.on = false; feet.L.off.set(0, 0, 0); feet.R.off.set(0, 0, 0); feet.L.h.x = feet.R.h.x = 0; ease(this.sink, 0, .08, dt); if (this.rungs) for (const k of ['L', 'R']) reach(S, pose, INDEX[k + '_Thigh'], INDEX[k + '_Calf'], INDEX[k + '_Foot'], this.rungs[k], { pole: _p.set(sideways(k) * .45, .1, 1), weight: this.rungs.w }); return; }
+  plant(dt) { const { S, pose, feet, x } = this, c = cos(this.heading), s = sin(this.heading), out = p => V(x.x + p.x * c + p.z * s, 0, x.z - p.x * s + p.z * c); if (this.floating) { const fade = exp(-dt * 14); for (const k of ['L', 'R']) { const f = feet[k], o = f.off.multiplyScalar(fade); f.on = false; f.h.x *= fade; f.h.v = 0; if (!this.rungs && o.lengthSq() > 1e-5) { const A = S.P[INDEX[k + '_Foot']]; reach(S, pose, INDEX[k + '_Thigh'], INDEX[k + '_Calf'], INDEX[k + '_Foot'], V(A.x + o.x * c - o.z * s, A.y + f.h.x, A.z + o.x * s + o.z * c)); } } const d = ease(this.sink, 0, .08, dt); pose.p.y += d; for (const q of S.P) q.y += d; if (this.rungs) for (const k of ['L', 'R']) reach(S, pose, INDEX[k + '_Thigh'], INDEX[k + '_Calf'], INDEX[k + '_Foot'], this.rungs[k], { pole: _p.set(sideways(k) * .45, .1, 1), weight: this.rungs.w }); return; }
     let low = 0; const goals = {}; for (const k of ['L', 'R']) { const f = feet[k], ankle = S.P[INDEX[k + '_Foot']], toe = S.P[INDEX[k + '_Toe0']], w = out(ankle), t = out(toe); const high = min(ankle.y - FOOT.ankle, toe.y - FOOT.toe), down = high < .03;
       const g = max(this.ground(w.x, w.z), this.ground(t.x, t.z) - (down ? 0 : .02)) - x.y; ease(f.h, g, down ? .03 : .05, dt);
       if (down && !f.on) { f.on = true; f.at.copy(w).add(f.off); } else if (!down && f.on) { f.on = false; }
@@ -219,7 +226,8 @@ export class Figure {
   /** hands on things: { at: V, turn: Q, pole: V, grip } in the figure's own axes, or a function giving that */
   hold(dt) { for (const k of ['L', 'R']) { const h = this.hands[k], e = this.reachIn[k]; const w = ease(e, h ? 1 : 0, h?.half ?? .07, dt); const g = typeof h === 'function' ? h() : h; if (g) this.last = { ...this.last, [k]: g }; const u = g || this.last?.[k]; if (w > .003 && u) { reach(this.S, this.pose, INDEX[k + '_UpperArm'], INDEX[k + '_Forearm'], INDEX[k + '_Hand'], u.at, { pole: u.pole, turn: u.turn, weight: min(1, w), loose: true }); if (u.grip !== undefined) this.curl(k, u.grip, w); } } }
   /** closes the fingers: 0 flat, 1 a fist. trigger: the first finger on its own */
-  curl(k, grip, w = 1, point = grip) { const S = this.S, hand = INDEX[k + '_Hand'], across = _c.subVectors(REST[INDEX[k + '_Finger1']], REST[INDEX[k + '_Finger4']]).normalize().multiplyScalar(k === 'L' ? 1 : -1); for (let f = 0; f < 5; f++) for (const [j, a] of [['', 1.1], ['1', 1.5], ['2', .9]]) { const i = INDEX[`${k}_Finger${f}${j}`], g = f === 1 ? point : grip; _q.setFromAxisAngle(across, f ? a * g : a * g * .35); near(this.pose.q[i], _q, w); } S.follow(hand, this.pose); }
+  curl(k, grip, w = 1, point = grip) { const S = this.S, hand = INDEX[k + '_Hand'], across = _c.subVectors(REST[INDEX[k + '_Finger1']], REST[INDEX[k + '_Finger4']]).normalize().multiplyScalar(k === 'L' ? -1 : 1); for (let f = 0; f < 5; f++) for (const [j, a] of [['', 1.1], ['1', 1.5], ['2', .9]]) { const i = INDEX[`${k}_Finger${f}${j}`], g = f === 1 ? point : grip; if (f) _q.setFromAxisAngle(across, a * g); else _q.setFromAxisAngle(palmOf(k).thumb, a * THUMB * grip);      // the thumb folds over the fingers
+      near(this.pose.q[i], _q, w); } S.follow(hand, this.pose); }
 
   /** where a joint is, metres, in the axes of the figure's parent */
   where(joint, out) { return out.copy(this.S.P[INDEX[joint]]).applyAxisAngle(UP, this.heading).add(this.x); }
@@ -229,4 +237,4 @@ export class Figure {
 }
 const _p = V(), _m = new THREE.Matrix4(), _n = new THREE.Matrix4(), ONE = V(1, 1, 1);
 
-export { FEET, V, Q, UP, LEFT, AHEAD, clamp, mix, step, swing, ease, near, turnOf, reach, Pose, Clip, Skeleton, Fade, Gait, INDEX, REST, PARENT, model as MODEL };
+export { FEET, V, Q, UP, LEFT, AHEAD, clamp, mix, step, swing, ease, near, turnOf, reach, palmOf, handTurn, Pose, Clip, Skeleton, Fade, Gait, INDEX, REST, PARENT, model as MODEL };

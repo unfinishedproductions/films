@@ -2,7 +2,7 @@
 // Sections (search for the name): What stands round him | Climbs | Moving | Climbing | Camera | Fingers | Shadow
 // Everything here is in feet, x east, y north, z up, like the rest of the game. His body (figures.js) is in metres and faces `heading`, 0 = south.
 import * as THREE from 'three';
-import { loadPeople, Figure, MOVES, FEET, V, Q, clamp, mix, step, swing, ease } from './figures.js';
+import { loadPeople, Figure, MOVES, FEET, V, Q, clamp, mix, step, swing, ease, handTurn } from './figures.js';
 import { Body } from './body.js';
 
 const PI = Math.PI, rad = PI / 180, { min, max, abs, sin, cos, hypot, exp, atan2, sqrt, floor, sign } = Math, G = 32.17;
@@ -139,7 +139,7 @@ export async function createPlayer({ scene, camera, canvas, top, solid = () => f
     man.hands.L = hand('L', 0); man.hands.R = hand('R', .5); const foot = (k, shift) => { const q = limb(shift, near(1.0) - rung), o = k === 'L' ? 1 : -1, g = mine(at(max(0, q.h - (shift ? rung : 0)) + .02, .34 + q.lift * .30, -o * half * .75)); g.y += .102; g.z -= .06; return g; };
     man.rungs = { L: foot('L', .5), R: foot('R', 0), w: on }; man.hang = { hip: V(0, .86 + .01 * sin(cyc * 4 * PI), .04), sway: sin(cyc * 2 * PI) * .035 };
     if (l.s >= len - 3 && f > .2 && L.over !== false && P.t > .3) return offTop(L); if (l.s <= .05 && f < -.2) return letGo(false); if (keys.Space && P.t > .4) return letGo(true); }
-  const handOnRung = { L: Q().setFromEuler(new THREE.Euler(-1.35, .25, .75, 'YXZ')), R: Q().setFromEuler(new THREE.Euler(-1.35, -.25, -.75, 'YXZ')) };
+  const handOnRung = { L: handTurn('L', V(0, .75, .65), V(0, -.65, .75)), R: handTurn('R', V(0, .75, .65), V(0, -.65, .75)) };
   /** a plain wall: he goes up it hand over hand, with the same hold as on a ladder. Returns false where there is none */
   function face(z, far = 4.6) { const hx = sin(P.heading), hy = -cos(P.heading), q = near.ray(P.x, P.y, z, hx, hy, 0, far), c = collisions?.size ? collisions.ray(P.x, P.y, z, hx, hy, 0, far) : null, r = q && c ? (q.t < c.t ? q : c) : q || c; let t = r ? r.t : far, n = r ? [r.nx, r.ny] : null;
     for (let d = .4; d < t; d += .3) if (blocked(P.x + hx * d, P.y + hy * d, z - 1.5)) { let a = d - .3, b = d; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; blocked(P.x + hx * m, P.y + hy * m, z - 1.5) ? b = m : a = m; } t = b; let ax = 0, ay = 0; for (let i = 0; i < 16; i++) { const g = i * PI / 8, X = cos(g), Y = sin(g); if (!blocked(P.x + hx * b + X * .8, P.y + hy * b + Y * .8, z - 1.5)) { ax += X; ay += Y; } } const l = hypot(ax, ay); if (l > .5) n = [ax / l, ay / l]; break; }
