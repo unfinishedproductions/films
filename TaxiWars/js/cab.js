@@ -5,6 +5,7 @@ import { modelFile } from './files.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { deinterleaveAttribute, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createTireSound } from './tire-sound.js';
+import { createHorn } from './car-horn.js';
 
 /* ============ Cab and suspension ============================================================================================ */
 // Suspension of the 1928 Model A cab: solid axles on transverse leaf springs, lever shocks, tall narrow tyres.
@@ -541,6 +542,15 @@ function mergeParts(THREE, root, keep) {
   root.traverse(o => { if (!o.isMesh || Array.isArray(o.material)) return; const h = home(o), g = o.geometry, k = h.uuid + o.material.uuid + Object.keys(g.attributes).sort() + !!g.index; if (!by.has(k)) by.set(k, { h, m: o.material, L: [] }); by.get(k).L.push(o); });
   for (const { h, m, L } of by.values()) { if (L.length < 2) continue; const inv = h.matrixWorld.clone().invert(), G = mergeGeometries(L.map(o => o.geometry.clone().applyMatrix4(inv.clone().multiply(o.matrixWorld)))); if (!G) continue; const q = new THREE.Mesh(G, m); L.forEach(o => { if (o.children.length) { const e = new THREE.Object3D(); e.name = o.name; e.position.copy(o.position); e.quaternion.copy(o.quaternion); e.scale.copy(o.scale); while (o.children.length) e.add(o.children[0]); o.parent.add(e); } o.removeFromParent(); }); h.add(q); }
 }
+/* ============ To the side and straight again: the wheel work of a swerve ===================================================== */
+/** how many feet of road a move to the side takes: quick, but inside what the tyres hold and the wheel can turn */
+const reachOf = (side, v) => Math.max(v * (.95 + .055 * Math.abs(side)) * (1 + Math.max(0, v - 45) / 110), 20 + 2.2 * Math.abs(side));
+/** the front wheels' turn, -1 left to 1 right, that takes a car from m.from to m.from + m.side feet beside a line over m.far feet, beginning at m.x0, and leaves it straight; null when it is done.
+ *  on, off: feet along and to the right of the line; angle: nose to the right of it; spin: rad/s to the left; given: a direction to hold instead */
+function swing(m, on, off, angle, spin, v, lock, length, given) {
+  const a = on - m.x0, s = a + v * .16, k = clamp(s / m.far, 0, 1), q = clamp(a / m.far, 0, 1); let bend = s > 0 && s < m.far ? m.side * 6 * (1 - 2 * k) / m.far ** 2 : 0, want = given;
+  if (want === undefined) { if (a > m.far && (Math.abs(angle) < .035 && Math.abs(spin) < .12 || a > m.far * 1.6)) return null; want = clamp(m.side * 6 * k * (1 - k) / m.far + clamp((m.side * q * q * (3 - 2 * q) - off + m.from) * .035, -.14, .14), -.5, .5); } else bend = 0;
+  return clamp((length * .66 * bend + 1.15 * (want - angle) + .16 * spin) / (lock / (1 + (v / U / 9.5) ** 2)), -1, 1); }
 function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null, traffic = () => null, walls = () => null, collisions = null, blocked = () => false, wrecks = () => [] }) {
   let S = null, now = null, mine = null;      // springs and body of what is driven: the yellow cab or a vehicle from the street
   const yellow = { root: new THREE.Group(), half: 2.8, length: 13, height: 5.9, show() {} }, root = yellow.root; root.rotation.order = 'YXZ'; root.visible = false; let fetching = null;
@@ -578,7 +588,7 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
   /** how deep a wheel works into the road: damp ruts give a little, a mud hole a lot */
   const mud = d => clamp(d.wet * (.18 + 1.05 * d.loose) - .06, 0, .85);
 
-  const voice = createTireSound({ few: phone }), note = createNote(), spray = createSpray(THREE, scene, { many: phone ? 380 : 900 }), pressed = { at: (x, z) => land.tracks ? land.tracks.at(x, -z) : 0, firm: (x, z, soft) => land.tracks ? land.tracks.firm(x, -z, soft) : 1 };
+  const voice = createTireSound({ few: phone }), horn = createHorn({ audio: () => voice.wake() }), note = createNote(), spray = createSpray(THREE, scene, { many: phone ? 380 : 900 }), pressed = { at: (x, z) => land.tracks ? land.tracks.at(x, -z) : 0, firm: (x, z, soft) => land.tracks ? land.tracks.firm(x, -z, soft) : 1 };
   const heard = e => { if (!S) return; if (e.type === 'splash') spray.slam(S.wheels[e.wheel], car, e.force); else if (e.type === 'stuck' && api.on) note('Stuck in the mud. Rock it free: forward, back, forward.'); };
   /** how much the ground takes a print: loose or damp road soil far more than turf */
   const mark = {}, give = (x, y, raw) => { const D = land.roads, top = Math.max(trails.under(x, y, lim0()), water?.top?.(x, y) ?? -1e9); let z = land.height(x, y), v = clamp(raw, .05, .85); if (D?.any(x, y)) { const h = D.height(x, y), d = D.at(x, y, mark, h); if (d.edge > .2) { z = h + d.dz; v = clamp(raw, .10 + .30 * d.loose + .55 * Math.max(0, d.wet - .3), .85); } } return top > z + .04 ? 0 : v; };
@@ -586,7 +596,9 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
   function print() { const T = land.tracks; if (!T) return; const back = S.speed < 0 ? Math.PI : 0; S.wheels.forEach((w, i) => { const x = w.X, y = -w.Z; if (!w.contact || Math.abs(S.speed) < .05 && Math.abs(w.slip) < .8) { T.lift(i); return; } const soft = give(x, y, w.raw); if (!soft) { T.lift(i); return; }
     T.roll(i, x, y, car.heading + (i < 2 ? car.steer : 0) + back, { soft, load: w.load / 4200, slip: w.slip }); }); }
   const read = () => { const p = now.root.position, o = S.origin, q = S.state; car.x = p.x + o.x; car.y = -(p.z + o.z); car.z = p.y + o.y; car.heading = q.h - Math.PI / 2; car.v = S.speed * U; car.steer = q.steer; car.pitch = -q.th; car.roll = q.ph; now.show(); };
-  const put = (x, y, heading) => { S.place(x, -y, heading + Math.PI / 2, car.z); for (let i = 0; i < 4; i++) land.tracks?.lift(i); read(); };
+  /** the street the car belongs on: where a floor lies over its roof height's reach, at less than a car needs to pass under, the car is not under that street but on it. The heights of the net of streets and of the land are up to 4 ft too low in some places, and a car that started there was caught under the paving */
+  const raised = (x, y, h, z) => { const f = Math.cos(h) * now.length * .3, s = Math.sin(h) * now.length * .3, a = Math.sin(h) * now.half * .7, b = Math.cos(h) * now.half * .7; for (let n = 0; n < 2; n++) { const t = laid(x, y, z + 6); if (!(t > z + 1.1)) break; for (const [i, j] of [[f + a, s - b], [f - a, s + b], [a - f, -b - s], [-a - f, b - s]]) { const q = laid(x + i, y + j, z + 6); if (Math.abs(q - t) > 1.3) return z; } z = t; } return z; };
+  const put = (x, y, heading) => { car.z = raised(x, y, heading, car.z); S.place(x, -y, heading + Math.PI / 2, car.z); for (let i = 0; i < 4; i++) land.tracks?.lift(i); read(); };
 
   /* ---- getting in and out ---- */
   /** the road within reach, so the cab stands in its ruts and not beside them */
@@ -606,10 +618,10 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
     /** into the yellow cab where it stands */ back(me) { glide(me); drop(); use(yellow); read(); seat(); }, /** is the yellow cab within reach of someone on foot? */ beside: (x, y, z) => root.visible && !api.on && Math.hypot(root.position.x - x, -root.position.z - y) < 8 && Math.abs(root.position.y - z) < 5,
     /** set down exactly here, looking along heading (0 = east, a quarter turn = north) */ stand(x, y, heading, z = land.height(x, y)) { car.z = z; /* z: which of two streets, one above the other */ put(x, y, heading); seat(); },
     take(c, me) { const T = traffic(); glide(me); drop(); const speed = c.u || 0, o = T.take(c), v = o.v, m = (o.T.front - o.T.back) / 2; car.z = v.z; use(mine = borrow(THREE, o, T.info(o), { x: v.x + Math.sin(v.yaw) * m, y: v.y + Math.cos(v.yaw) * m, heading: Math.PI / 2 - v.yaw }, { ground: feel, tracks: pressed, onEvent: heard })); put(v.x + Math.sin(v.yaw) * m, v.y + Math.cos(v.yaw) * m, Math.PI / 2 - v.yaw); for (let i = 0; i < 4; i++) land.tracks?.lift(i); read(); if (speed > 1) S.push(speed / U); seat(); },
-    leave(me) { const gone = now; api.on = false; api.rolling = Math.abs(S.speed) > .3 ? 6 : 0; const out = gone.half + 2.4, right = [Math.sin(car.heading), -Math.cos(car.heading)], z = feel(car.x, car.y, {}).y; let side = 1; for (const k of [1, -1]) if (!blocked(car.x + right[0] * out * k, car.y + right[1] * out * k, z + 5.5)) { side = k; break; }
+    leave(me) { move = null; horn.release(); const gone = now; api.on = false; api.rolling = Math.abs(S.speed) > .3 ? 6 : 0; const out = gone.half + 2.4, right = [Math.sin(car.heading), -Math.cos(car.heading)], z = feel(car.x, car.y, {}).y; let side = 1; for (const k of [1, -1]) if (!blocked(car.x + right[0] * out * k, car.y + right[1] * out * k, z + 5.5) && !traffic()?.solid?.(car.x + right[0] * out * k, car.y + right[1] * out * k, z)) { side = k; break; }
       me.x = car.x + right[0] * out * side; me.y = car.y + right[1] * out * side; me.z = feel(me.x, me.y, {}).y + 5.5; me.pitch = 0; cover()?.car?.(0); note(''); if (mine && !api.rolling) traffic()?.leave(mine.item); return mine; },
     /** nobody at the wheel */ roll(dt) { if (api.on || !(api.rolling > 0)) return; api.rolling -= dt; Object.assign(S.input, { steer: 0, gas: 0, brake: .25, hand: 1 }); bump(dt); S.step(dt); read(); if (Math.abs(S.speed) < .15 || api.rolling <= 0) { api.rolling = 0; if (mine) traffic()?.leave(mine.item); } },
-    step(dt, keys, stick, me) { drive(dt, keys, stick); voice.update(S.wheels, dt); spray.wheels(S.wheels, car, dt, land.roads); look(dt, me); }, look };
+    step(dt, keys, stick, me) { byKey(keys); drive(dt, keys, stick); voice.update(S.wheels, dt); spray.wheels(S.wheels, car, dt, land.roads); look(dt, me); }, look };
 
   /* ---- walls, rails, posts and other vehicles: the body is a row of three round ones. A blow takes the speed into the wall and turns the car by it ---- */
   let gap = null, beat = 0; const last = [null, null, null], RIM = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]), within = new Uint8Array(24);
@@ -630,21 +642,51 @@ function mountCab({ THREE, scene, land, trails, water, cover, phone, net = null,
       for (const w of W) q ||= w.wall(x, y, z, r);
       if (!q && post && !post.breaks) q = post;
       last[k] = [q ? q.x : x, q ? q.y : y]; if (!q) continue;
-      const l = Math.hypot(q.nx, q.ny) || 1, nx = q.nx / l, nz = -q.ny / l, ax = (x - nx * r - st.X * U) / U, az = (-y - nz * r - st.Z * U) / U, c = az * nx - ax * nz, vn = st.vx * nx + st.vz * nz + st.r * c - (q.u ? (Math.sin(q.c.v.yaw) * nx - Math.cos(q.c.v.yaw) * nz) * q.u / U : 0);
+      const l = Math.hypot(q.nx, q.ny) || 1, nx = q.nx / l, nz = -q.ny / l, ax = (x - nx * r - st.X * U) / U, az = (-y - nz * r - st.Z * U) / U, c = az * nx - ax * nz, vn = st.vx * nx + st.vz * nz + st.r * c - (q.c ? (q.vx * nx - q.vy * nz) / U : 0);
       mx += q.x - x; my += q.y - y; st.X += (q.x - x) / U; st.Z -= (q.y - y) / U;
-      if (vn < 0) { const j = -(1.18 * vn) / (1 / S.tune.mass + c * c / S.tune.Iyaw); st.vx += j * nx / S.tune.mass; st.vz += j * nz / S.tune.mass; st.r = clamp(st.r + j * c / S.tune.Iyaw, -2.5, 2.5); st.vth += clamp(vn * (nx * Math.sin(st.h) + nz * Math.cos(st.h)) * -.05, -.6, .6); const u = st.vx * Math.sin(st.h) + st.vz * Math.cos(st.h); for (const w of S.wheels) w.w = u / S.rolling; worst = Math.max(worst, -vn); }
+      if (vn < 0) { const m2 = q.c ? S.tune.mass * T.weight(q.c) / pounds : Infinity, j = -((q.c ? 1.06 : 1.18) * vn) / (1 / S.tune.mass + c * c / S.tune.Iyaw + 1 / m2);
+        if (m2 < 1e9) { const p = q.c, gx = -j * nx / m2 * U, gy = j * nz / m2 * U, X = q.x - nx * r - p.v.x, hit = move?.c === p && move.kind === 'hit' && !move.struck, Y = q.y + nz * r - p.v.y; T.shove(p, gx, gy, -(X * gy - Y * gx) * 12 / ((p.T.front + p.T.back) ** 2 + 4 * p.T.wide ** 2)); if (hit) { move.struck = 1; move.way = -nx * Math.sin(move.h) - nz * Math.cos(move.h); } }      // the other one is no wall: it takes its share of the blow
+        st.vx += j * nx / S.tune.mass; st.vz += j * nz / S.tune.mass; st.r = clamp(st.r + j * c / S.tune.Iyaw, -2.5, 2.5); st.vth += clamp(vn * (nx * Math.sin(st.h) + nz * Math.cos(st.h)) * -.05, -.6, .6); const u = st.vx * Math.sin(st.h) + st.vz * Math.cos(st.h); for (const w of S.wheels) w.w = u / S.rolling; worst = Math.max(worst, -vn); }
     }
     if (worst > 2) cam.shake = Math.min(1, worst / 9);
   }
 
+  /* ---- what a swipe or a tap on the car does: js/main.js's touch layer and the keys call these. They only turn the wheel and hold the gas; the springs, the tyres and the blows do the rest ---- */
+  // a manoeuvre: where it began, which way the street runs (h) and how far to the side it goes. side: feet, right is more than 0
+  let move = null; const MPH = 1.467;
+  const begin = (kind, more) => { move = { kind, t: 0, x: car.x, y: car.y, h: car.heading, hard: 0, from: 0, x0: 0, ...more }; return true; };
+  /** dir: -1 left, 1 right; size: .5 a twitch, 1 one lane over, 1.6 as far as it goes. false when the car stands */
+  api.swerve = (dir, size = 1) => { if (!api.on || !(car.v > 4 * MPH)) return false; const side = Math.sign(dir) * clamp(8.5 * size, 4, 14); return begin('swerve', { side, far: reachOf(side, car.v) }); };
+  /** into the side of that vehicle (an object of traffic.close, as api.pick gives it) and on along the street. Without one: the nearest on that side, dir -1 left, 1 right. false when there is none within reach */
+  api.sideSwipe = (c = null, dir = 0) => { c ||= api.rival(dir); if (!api.on || !(car.v > 2 * MPH) || !c || !within_(c)) return false; return begin('hit', { c, side: 0, far: 1 }); };
+  const seen = c => { const o = c.v, T = c.T, m = (T.front - T.back) / 2, dx = o.x + Math.sin(o.yaw) * m - car.x, dy = o.y + Math.cos(o.yaw) * m - car.y, f = Math.cos(car.heading), s = Math.sin(car.heading); return { on: dx * f + dy * s, side: dx * s - dy * f, z: o.z - car.z }; };      // on: feet ahead of us, side: feet to the right
+  const within_ = c => { const q = seen(c); return Math.abs(q.z) < 6 && Math.abs(q.side) < 45 && q.on > -22 && q.on < 110; };
+  /** the vehicle next to us on that side that a side swipe would take */
+  api.rival = (dir = 0) => { let best = null, bd = 1e9; for (const c of traffic()?.close || []) { if (c === mine?.item || c.driven || !within_(c)) continue; const q = seen(c); if (dir && Math.sign(q.side) !== Math.sign(dir) || Math.abs(q.side) < 3 && q.on > 0) continue; const d = Math.abs(q.side) + (q.on > 0 ? .5 : 1.2) * Math.abs(q.on); if (Math.abs(q.side) < 24 && q.on < 50 && d < bd) { bd = d; best = c; } } return best; };
+  /** what lies under a finger: origin and direction of the line from the eye, map feet (x east, y north, z up). { self: true } our own car, { car } another, or null */
+  api.pick = (x, y, z, dx, dy, dz) => { const f = Math.cos(car.heading), s = Math.sin(car.heading), px = x - car.x, py = y - car.y, A = [[px * f + py * s, dx * f + dy * s, -now.length / 2, now.length / 2], [px * s - py * f, dx * s - dy * f, -now.half, now.half], [z - car.z, dz, 0, now.height]]; let a = 0, b = 1e9; for (const [p, d, lo, hi] of A) { if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) b = -1; continue; } const u = (lo - p) / d, w = (hi - p) / d; a = Math.max(a, Math.min(u, w)); b = Math.min(b, Math.max(u, w)); }
+    const q = traffic()?.pick?.(x, y, z, dx, dy, dz, 300, mine?.item); return a <= b && (!q || a < q.t) ? { self: true, t: a } : q ? { car: q.c, t: q.t } : null; };
+  /** what the car is: a name of js/traffic.js */ const name = () => mine?.item.name || 'yellowcab';
+  /** one tap */ api.honk = () => api.on && horn.blow(name()); /** as long as it is held */ api.hornDown = () => api.on && horn.press(name()); api.hornUp = () => horn.release();
+  Object.defineProperty(api, 'moving', { get: () => move?.kind || null });
+  /** the wheel while a manoeuvre runs, -1 right to 1 left, or null. hand: what the driver does with it himself */
+  function steerMove(dt, hand, brake) { const m = move; if (!m) return null; m.t += dt; m.h += hand * dt * .5; if (brake > .5 || car.v < 2 * MPH || m.t > 6 || (Math.abs(hand) > .8 ? (m.hard += dt) > .5 : (m.hard = 0))) return move = null;
+    const f = Math.cos(m.h), s = Math.sin(m.h), dx = car.x - m.x, dy = car.y - m.y, on = dx * f + dy * s, off = dx * s - dy * f, angle = wrap(m.h - car.heading), spin = S.state.r; let want;
+    if (m.kind === 'hit' && !m.struck) { const o = m.c.v, T = m.c.T, mid = (T.front - T.back) / 2, ex = o.x + Math.sin(o.yaw) * mid - car.x, ey = o.y + Math.cos(o.yaw) * mid - car.y, ahead = ex * f + ey * s, gap = ex * s - ey * f; if (m.t > 2.6 || ahead < -24) return move = null; want = clamp(Math.atan2(gap, Math.max(9, ahead * .6 + car.v * .34)), -.5, .5); }
+    else if (m.struck === 1) { m.struck = 2; m.from = off; m.x0 = on; m.side = -Math.sign(m.way || 1) * 2; m.far = reachOf(4, car.v); }      // after the blow: straight again, on along the street
+    const r = swing(m, on, off, angle, spin, car.v, S.tune.lock, now.length, want); if (r === null) return move = null; return -r; }
+  // Z and C: swerve left and right, with Shift into the car on that side. H: the horn
+  const was = {}; function byKey(k) { const hit = c => !!k[c] && !was[c], up = c => !k[c] && was[c], shift = k.ShiftLeft || k.ShiftRight; for (const [c, d] of [['KeyZ', -1], ['KeyC', 1]]) if (hit(c)) (shift && api.sideSwipe(null, d)) || api.swerve(d); if (hit('KeyH')) api.hornDown(); if (up('KeyH')) api.hornUp(); for (const c of ['KeyZ', 'KeyC', 'KeyH']) was[c] = !!k[c]; }
+
   /* ---- driving ---- */
-  const input = { steer: 0 };
+  const input = { steer: 0 }; let under = 0;
   function drive(dt, k, st) {
     const side = clamp((k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0) - st.x, -1, 1), up = k.KeyW || k.ArrowUp ? 1 : clamp((-st.y - .15) / .6, 0, 1), down = k.KeyS || k.ArrowDown ? 1 : clamp((st.y - .15) / .6, 0, 1), back = down > 0 && S.speed < .6;
-    input.steer += (side - input.steer) * Math.min(1, dt * (side ? 4.2 : 7));
-    Object.assign(S.input, { steer: input.steer, gas: up || (back ? -.7 * down : 0), brake: up ? (S.speed < -.6 ? .8 : 0) : back ? 0 : down, hand: k.Space ? 1 : 0 });
+    input.steer += (side - input.steer) * Math.min(1, dt * (side ? 4.2 : 7)); const turn = steerMove(dt, side, down), go = turn === null ? up : Math.max(up, move?.kind === 'hit' ? 1 : .35);
+    Object.assign(S.input, { steer: turn === null ? input.steer : clamp(turn + side * .35, -1, 1), gas: go || (back ? -.7 * down : 0), brake: up ? (S.speed < -.6 ? .8 : 0) : back ? 0 : down, hand: k.Space ? 1 : 0 });
     if (water?.car) { const w = water.car(S.forWater(), dt); w.lift = Math.min(w.lift, .45); S.inWater(w); }      // the wheels keep over half the weight, so the cab can always wade out
     for (let n = Math.max(1, Math.ceil(dt / .036)), k = n; k--;) { bump(dt / n); S.step(dt / n); read(); print(); }      // a slow picture must not carry the car through a wall
+    if ((under += dt) > .35) { under = 0; const z = raised(car.x, car.y, car.heading, car.z); if (z > car.z + 1.1) { const v = S.speed; car.z = z; put(car.x, car.y, car.heading); S.push(v); } }      // it has slipped under the paving: up onto it, without losing way
     if (car.z < land.height(car.x, car.y) - 12 && trails.under(car.x, car.y, lim0()) < -1e8) { car.z = land.height(car.x, car.y); put(car.x, car.y, car.heading); }      // under the world: back up
   }
 
